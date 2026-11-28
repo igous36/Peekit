@@ -422,7 +422,7 @@ export const de: Record<MessageKey, string> = {
   'menu.duplicate': 'Duplizieren',
   'menu.delete': 'Löschen',
   'menu.clearSel': 'Auswahl aufheben',
-  'menu.multiHint': 'Mit Strg- oder Umschalt-Klick mehrere auswählen',
+  'menu.multiHint': 'Mit Strg- oder Umschalt-Klick mehrere auswählen, dann Rechtsklick für Aktionen',
   'sets.deletedMany': '{n} Sammlungen gelöscht',
   'sets.duplicatedMany': '{n} Sammlungen dupliziert',
   'sets.merged': '{n} Sammlungen in „{name}“ zusammengeführt',

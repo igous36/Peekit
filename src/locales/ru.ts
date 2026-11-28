@@ -422,7 +422,7 @@ export const ru: Record<MessageKey, string> = {
   'menu.duplicate': 'Дублировать',
   'menu.delete': 'Удалить',
   'menu.clearSel': 'Снять выделение',
-  'menu.multiHint': 'Ctrl или Shift + щелчок — выбрать несколько',
+  'menu.multiHint': 'Ctrl или Shift + щелчок — выбрать несколько, затем правый щелчок — действия',
   'sets.deletedMany': 'Удалено коллекций: {n}',
   'sets.duplicatedMany': 'Продублировано коллекций: {n}',
   'sets.merged': 'Коллекции ({n}) объединены в «{name}»',

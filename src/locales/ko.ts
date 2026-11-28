@@ -422,7 +422,7 @@ export const ko: Record<MessageKey, string> = {
   'menu.duplicate': '복제',
   'menu.delete': '삭제',
   'menu.clearSel': '선택 해제',
-  'menu.multiHint': 'Ctrl 또는 Shift를 누른 채 클릭하면 여러 개 선택',
+  'menu.multiHint': 'Ctrl 또는 Shift를 누른 채 클릭해 여러 개 선택하고, 오른쪽 클릭으로 한꺼번에 작업',
   'sets.deletedMany': '컬렉션 {n}개를 삭제했습니다',
   'sets.duplicatedMany': '컬렉션 {n}개를 복제했습니다',
   'sets.merged': '컬렉션 {n}개를 “{name}”(으)로 합쳤습니다',
