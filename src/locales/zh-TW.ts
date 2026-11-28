@@ -434,4 +434,7 @@ export const zhTW: Record<MessageKey, string> = {
   'board.merged': '已把 {n} 個情緒板合併成「{name}」',
   'board.deleteManyConfirm': '刪除這 {n} 個情緒板？',
   'board.mergeConfirm': '把這 {n} 個情緒板合併到「{name}」？其餘幾個合併後刪除',
+  'marks.tool.eraser': '橡皮擦',
+  'marks.undo': '復原',
+  'marks.redo': '重做',
 };

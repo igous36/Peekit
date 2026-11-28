@@ -60,7 +60,7 @@ export interface InkMark {
 }
 
 export type BoardMark = NoteMark | SwatchMark | LineMark | InkMark;
-export type MarkTool = 'select' | 'note' | 'arrow' | 'line' | 'pen';
+export type MarkTool = 'select' | 'note' | 'arrow' | 'line' | 'pen' | 'eraser';
 
 export const newMarkId = (): string => 'mk-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -115,6 +115,18 @@ export function markBox(m: BoardMark): Box {
 /** 照片和标注合起来的范围：“适应窗口”要把便签、箭头也框进来 */
 export function contentBounds(items: readonly Box[], marks: readonly BoardMark[] = []): Box {
   return bounds(marks.length ? [...items, ...marks.map(markBox)] : items);
+}
+
+/**
+ * 橡皮（2026-11-28）：以 (x, y) 为圆心、半径 r（画布坐标）的一圈碰没碰到这个标注。
+ * 便签、色卡按矩形；直线、箭头、手绘按线条本身（算上线宽的一半）
+ */
+export function hitMark(m: BoardMark, x: number, y: number, r: number): boolean {
+  if (m.kind === 'note' || m.kind === 'swatch') return x >= m.x - r && x <= m.x + m.w + r && y >= m.y - r && y <= m.y + m.h + r;
+  const reach = r + m.width / 2;
+  if (m.kind === 'line') return distToSegment(x, y, m.x1, m.y1, m.x2, m.y2) <= reach;
+  if (m.pts.length < 4) return Math.hypot(x - m.pts[0], y - m.pts[1]) <= reach;
+  return distToInk(x, y, m.pts) <= reach;
 }
 
 /** 整个标注平移 */

@@ -433,4 +433,7 @@ export const de: Record<MessageKey, string> = {
   'board.merged': '{n} Moodboards in „{name}“ zusammengeführt',
   'board.deleteManyConfirm': 'Diese {n} Moodboards löschen?',
   'board.mergeConfirm': 'Diese {n} Moodboards in „{name}“ zusammenführen? Die übrigen werden danach gelöscht',
+  'marks.tool.eraser': 'Radierer',
+  'marks.undo': 'Rückgängig',
+  'marks.redo': 'Wiederholen',
 };

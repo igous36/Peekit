@@ -10,14 +10,20 @@
 // - 点色卡上的色块复制色值
 // - Delete 删除选中的标注（可以撤销）；右键：编辑文字 / 换成箭头或直线 / 删除
 // 用别的工具时，由 BoardView 把画布上的按下、移动、松手转给这里（down / move / up）来新建标注。
+//
+// 2026-11-28：
+// - 撤销 / 重做（Ctrl+Z / Ctrl+Y、Ctrl+Shift+Z，工具条上也有）：每次改完（松手、打完字、改颜色、删除…）
+//   在 commit() 里记一份标注快照（engine/history.ts），撤销、重做就是换回前后那一份。换情绪板时清空
+// - 橡皮：按住拖过去，碰到的标注先变淡，松手一起删掉（算一步，能撤销）；悬停时要擦的那个先变淡。只擦标注，不碰照片
 import { t } from '../../i18n';
 import { el, ICON_TRASH, ICON_PENCIL } from '../dom';
 import type { CtxItem } from '../context-menu';
 import type { Board } from '../../data/boards';
 import {
-  MARK_COLORS, arrowHead, inkPath, moveMark, newMarkId, thinPoints,
+  MARK_COLORS, arrowHead, hitMark, inkPath, moveMark, newMarkId, thinPoints,
   type BoardMark, type LineMark, type InkMark, type MarkTool, type NoteMark, type SwatchMark,
 } from '../../engine/marks';
+import { SnapshotHistory } from '../../engine/history';
 import { r3 } from '../../engine/math';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -27,6 +33,8 @@ const NOTE_W = 220, NOTE_H = 150, NOTE_FONT = 15;
 const LINE_W = 3;
 /** 拖动这么多屏幕 px 才算画了一条线 */
 const MIN_LINE_PX = 8;
+/** 橡皮在屏幕上的半径（px） */
+const ERASER_PX = 10;
 
 export interface MarkHost {
   /** 当前缩放 */
@@ -41,6 +49,8 @@ export interface MarkHost {
   clearPhotoSelection(): void;
   /** 画完一笔（箭头、直线、便签）后回到选择工具 */
   toolDone(): void;
+  /** 撤销 / 重做的历史变了（工具条上的按钮马上更新，不等下一帧） */
+  historyChanged(): void;
 }
 
 interface MarkNode {
@@ -59,7 +69,8 @@ type Gesture =
   | { kind: 'create-ink'; id: number; mark: InkMark; raw: number[] }
   | { kind: 'move'; id: number; x0: number; y0: number; node: MarkNode; last: { x: number; y: number }; moved: boolean }
   | { kind: 'resize'; id: number; node: MarkNode; x0: number; y0: number; w0: number; h0: number }
-  | { kind: 'end'; id: number; node: MarkNode; which: 1 | 2 };
+  | { kind: 'end'; id: number; node: MarkNode; which: 1 | 2 }
+  | { kind: 'erase'; id: number; hits: Set<string>; last: { x: number; y: number } };
 
 export class MarkLayer {
   readonly el: HTMLElement;
@@ -73,6 +84,10 @@ export class MarkLayer {
   selected: string | null = null;
   private gesture: Gesture | null = null;
   private editing: string | null = null;
+  /** 撤销 / 重做：标注的快照 */
+  private history = new SnapshotHistory<BoardMark[]>([]);
+  /** 橡皮悬停时要擦的那个 */
+  private eraseHover: string | null = null;
 
   constructor(private host: MarkHost) {
     this.svg = document.createElementNS(NS, 'svg');
@@ -100,7 +115,50 @@ export class MarkLayer {
     this.selected = null;
     this.editing = null;
     this.gesture = null;
+    this.eraseHover = null;
+    this.history.reset(b?.marks ?? []);
     this.rebuild();
+    this.host.historyChanged();
+  }
+
+  // ───────────── 撤销 / 重做（2026-11-28） ─────────────
+
+  /** 改完一次：记进历史，保存 */
+  private commit(): void {
+    this.history.commit(this.marks);
+    this.host.changed();
+    this.host.historyChanged();
+  }
+
+  get canUndo(): boolean {
+    return this.history.canUndo;
+  }
+
+  get canRedo(): boolean {
+    return this.history.canRedo;
+  }
+
+  /** 撤销上一次改动；正在拖 / 画时不动。返回是否撤销了 */
+  undo(): boolean {
+    return this.restore(() => this.history.undo());
+  }
+
+  redo(): boolean {
+    return this.restore(() => this.history.redo());
+  }
+
+  private restore(step: () => BoardMark[] | null): boolean {
+    if (!this.board || this.gesture) return false;
+    if (this.editing) this.nodes.get(this.editing)?.text?.blur();
+    const state = step();
+    if (!state) return false;
+    this.board.marks = state;
+    this.selected = null;
+    this.eraseHover = null;
+    this.rebuild();
+    this.host.changed();
+    this.host.historyChanged();
+    return true;
   }
 
   /** 正在画 / 拖标注（BoardView 用来判断按键、光标） */
@@ -286,7 +344,7 @@ export class MarkLayer {
     if (n && n.mark.kind !== 'swatch') {
       n.mark.color = c;
       this.update(n);
-      this.host.changed();
+      this.commit();
     }
   }
 
@@ -300,7 +358,7 @@ export class MarkLayer {
     this.nodes.delete(id);
     this.selected = null;
     this.paintSelection();
-    this.host.changed();
+    this.commit();
     this.host.toast(t('marks.deleted'), {
       label: t('toast.undo'),
       run: () => {
@@ -309,7 +367,7 @@ export class MarkLayer {
         this.addNode(m);
         this.reorder();
         this.select(m.id);
-        this.host.changed();
+        this.commit();
       },
     });
   }
@@ -344,7 +402,7 @@ export class MarkLayer {
     const m = n.mark as NoteMark;
     if (m.text !== n.text.value) {
       m.text = n.text.value;
-      this.host.changed();
+      this.commit();
     }
   }
 
@@ -355,13 +413,20 @@ export class MarkLayer {
     if (!this.board || this.tool === 'select' || e.button !== 0) return false;
     const z = this.host.zoom();
     const p = this.host.toWorld(e.clientX, e.clientY);
+    if (this.tool === 'eraser') {
+      this.setEraseHover(null);
+      const g: Gesture = { kind: 'erase', id: e.pointerId, hits: new Set(), last: p };
+      this.gesture = g;
+      this.eraseAlong(g, p);
+      return true;
+    }
     if (this.tool === 'note') {
       const m: NoteMark = {
         id: newMarkId(), kind: 'note', x: p.x, y: p.y, w: NOTE_W / z, h: NOTE_H / z, text: '', color: this.color, size: NOTE_FONT / z,
       };
       this.marks.push(m);
       const n = this.addNode(m);
-      this.host.changed();
+      this.commit();
       this.host.toolDone();
       // 等这次按下结束再进编辑，不然松手时焦点会被画布抢走
       window.setTimeout(() => this.editNote(n), 0);
@@ -407,7 +472,9 @@ export class MarkLayer {
     const g = this.gesture;
     if (!g || e.pointerId !== g.id) return;
     const p = this.host.toWorld(e.clientX, e.clientY);
-    if (g.kind === 'create-line') {
+    if (g.kind === 'erase') {
+      this.eraseAlong(g, p);
+    } else if (g.kind === 'create-line') {
       g.mark.x2 = p.x;
       g.mark.y2 = p.y;
       this.update(this.nodes.get(g.mark.id)!);
@@ -446,24 +513,80 @@ export class MarkLayer {
     const g = this.gesture;
     if (!g || e.pointerId !== g.id) return;
     this.gesture = null;
+    if (g.kind === 'erase') {
+      // 松手：碰到的一起删掉，算一步
+      if (g.hits.size) {
+        this.board!.marks = this.marks.filter((m) => !g.hits.has(m.id));
+        for (const id of g.hits) {
+          this.nodes.get(id)?.el.remove();
+          this.nodes.delete(id);
+        }
+        if (this.selected && g.hits.has(this.selected)) this.selected = null;
+        this.paintSelection();
+        this.commit();
+      }
+      return;
+    }
     if (g.kind === 'create-line') {
       const m = g.mark;
       const z = this.host.zoom();
       if (Math.hypot(m.x2 - m.x1, m.y2 - m.y1) * z < MIN_LINE_PX) this.discard(m.id);
       else {
-        this.host.changed();
+        this.commit();
         this.select(m.id);
       }
       this.host.toolDone();
     } else if (g.kind === 'create-ink') {
       if (g.mark.pts.length < 4 || g.raw.length < 4) this.discard(g.mark.id);
-      else this.host.changed();
+      else this.commit();
     } else if (g.kind === 'move') {
-      if (g.moved) this.host.changed();
+      if (g.moved) this.commit();
     } else {
-      this.host.changed();
+      this.commit();
     }
   };
+
+  // ───────────── 橡皮（2026-11-28） ─────────────
+
+  /** 最上面（数据里最靠后）碰到 (x, y) 的标注 */
+  private markAt(x: number, y: number, r: number): string | null {
+    const ms = this.marks;
+    for (let i = ms.length - 1; i >= 0; i--) if (hitMark(ms[i], x, y, r)) return ms[i].id;
+    return null;
+  }
+
+  /** 从上一个点到 p 这一段扫过去，碰到的都记下、变淡（每隔半个橡皮半径查一次，快速划过也不漏） */
+  private eraseAlong(g: Extract<Gesture, { kind: 'erase' }>, p: { x: number; y: number }): void {
+    const r = ERASER_PX / this.host.zoom();
+    const d = Math.hypot(p.x - g.last.x, p.y - g.last.y);
+    const steps = Math.max(1, Math.ceil(d / (r / 2)));
+    for (let k = 1; k <= steps; k++) {
+      const x = g.last.x + ((p.x - g.last.x) * k) / steps, y = g.last.y + ((p.y - g.last.y) * k) / steps;
+      for (const m of this.marks) {
+        if (g.hits.has(m.id) || !hitMark(m, x, y, r)) continue;
+        g.hits.add(m.id);
+        this.nodes.get(m.id)?.el.classList.add('is-erasing');
+      }
+    }
+    g.last = p;
+  }
+
+  /** 橡皮悬停：要擦的那个先变淡（BoardView 在指针移动时调） */
+  hover(sx: number, sy: number): void {
+    if (this.tool !== 'eraser' || this.gesture || !this.board) {
+      this.setEraseHover(null);
+      return;
+    }
+    const p = this.host.toWorld(sx, sy);
+    this.setEraseHover(this.markAt(p.x, p.y, ERASER_PX / this.host.zoom()));
+  }
+
+  setEraseHover(id: string | null): void {
+    if (id === this.eraseHover) return;
+    if (this.eraseHover) this.nodes.get(this.eraseHover)?.el.classList.remove('is-erasing');
+    this.eraseHover = id;
+    if (id) this.nodes.get(id)?.el.classList.add('is-erasing');
+  }
 
   /** 画了一半不算数（太短）：拿掉 */
   private discard(id: string): void {
@@ -488,7 +611,7 @@ export class MarkLayer {
         run: () => {
           m.arrow = !m.arrow;
           this.update(n);
-          this.host.changed();
+          this.commit();
         },
       });
     }
@@ -508,7 +631,7 @@ export class MarkLayer {
     this.marks.push(m);
     this.addNode(m);
     this.select(m.id);
-    this.host.changed();
+    this.commit();
   }
 }
 

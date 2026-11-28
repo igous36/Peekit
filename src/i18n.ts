@@ -455,6 +455,9 @@ const zh = {
   'board.merged': '已把 {n} 个情绪板合并成「{name}」',
   'board.deleteManyConfirm': '删除这 {n} 个情绪板？',
   'board.mergeConfirm': '把这 {n} 个情绪板合并到「{name}」？其余几个合并后删掉',
+  'marks.tool.eraser': '橡皮',
+  'marks.undo': '撤销',
+  'marks.redo': '重做',
 };
 
 export type MessageKey = keyof typeof zh;
@@ -891,6 +894,9 @@ const en: Record<MessageKey, string> = {
   'board.merged': 'Merged {n} mood boards into “{name}”',
   'board.deleteManyConfirm': 'Delete these {n} mood boards?',
   'board.mergeConfirm': 'Merge these {n} mood boards into “{name}”? The others are deleted after merging',
+  'marks.tool.eraser': 'Eraser',
+  'marks.undo': 'Undo',
+  'marks.redo': 'Redo',
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = {
