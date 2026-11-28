@@ -32,6 +32,12 @@
 // - 删除预览集 / 情绪板：原来在列表里原地展开一行确认，改成屏幕中央的确认框（confirm-dialog.ts），
 //   只问“删除「xxx」？”，不再写“图片文件不会被删除”；菜单留在确认框后面，删完列表原地更新
 //
+// 2026-11-28：
+// - 预览集、情绪板多于 7 个时折叠：只显示前 5 个（当前的、选中的总在），下面一行“展开其余 N 个”，展开后变“收起”
+// - Ctrl 点击（或 ⌘）加选 / 取消选中，Shift 点击连选一段；选了之后列表下面一条“已选 N 个 · 合并 · 复制 · 删除 · ×”，
+//   右键选中的行也是这几项。合并、删除先弹确认框；合并留下排在最前面的那个。Esc 先取消选择，再按才关菜单。
+//   不按 Ctrl / Shift 直接点一行照旧打开，同时清掉选择
+//
 // 面板内容在每次打开 / 切换视图 / 改名删除后重建（用户操作时，不在每帧）。
 // 进出二级视图时有过渡（2026-11-17 新增）：旧内容滑出淡出、新内容从另一侧滑入，面板高度跟着过渡。
 import { LANGS, lang, langLocalName, LANG_NATIVE, langTag, setLang, t, type MessageKey } from '../i18n';
@@ -39,8 +45,8 @@ import { setThemePref, themePref } from '../theme';
 import { prefs, setPref, wheelCanToggleFullscreen, type Prefs } from '../prefs';
 import { toggleReduceTransparency, transparencyReduced } from '../transparency';
 import {
-  el, svgIcon, ICON_BLUR, ICON_CALENDAR, ICON_CHECK, ICON_PIN, ICON_DOWNLOAD, ICON_FLIP, ICON_GRAY, ICON_INFO, ICON_NEXT, ICON_PENCIL, ICON_PLUS, ICON_PREV,
-  ICON_SEARCH, ICON_SLIDERS, ICON_TRASH,
+  el, svgIcon, ICON_BLUR, ICON_CALENDAR, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOSE, ICON_COPY, ICON_PIN, ICON_DOWNLOAD, ICON_FLIP, ICON_GRAY,
+  ICON_INFO, ICON_MERGE, ICON_NEXT, ICON_PENCIL, ICON_PLUS, ICON_PREV, ICON_SEARCH, ICON_SLIDERS, ICON_TRASH,
 } from './dom';
 import { percentOf, type UpdateState } from '../updater';
 import { showsUpdateRow, updateRowLabel } from './update-labels';
@@ -59,6 +65,9 @@ const ICON_MENU = ['M4 7h16', 'M4 12h16', 'M4 17h16'];
 
 /** 进出二级视图的过渡时长（ms），和 CSS 里的 menu-in / menu-out 一致 */
 const VIEW_MS = 220;
+/** 列表多于这么多个就折叠，折叠时显示前几个 */
+const FOLD_AT = 7;
+const FOLD_SHOW = 5;
 /** 偏好设置的说明：悬停这么久才浮出来（快速划过不闪） */
 const TIP_DELAY = 250;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -74,14 +83,21 @@ export type ImportKind = 'files' | 'folder';
 /** 菜单面板现在显示哪一页：主视图、“导入到…”二级视图、偏好设置（2026-11-18） */
 type MenuView = 'main' | ImportKind | 'prefs';
 
+type ListKind = 'sets' | 'boards';
+
 /** 预览集 / 情绪板列表一行能做的事（两种列表共用一套行，见 listRow） */
 interface ListOps {
+  kind: ListKind;
   open: (id: string) => void;
   rename: (id: string, name: string) => void;
   remove: (id: string) => void;
   duplicate: (id: string) => string | null;
   /** 已经是当前的那一个：点了不用再打开（预览集）；情绪板每次都打开 */
   skipCurrent: boolean;
+  /** 多选后的批量操作（ids 按列表顺序） */
+  removeMany: (ids: readonly string[]) => void;
+  duplicateMany: (ids: readonly string[]) => void;
+  merge: (ids: readonly string[]) => void;
 }
 
 export interface MenuHandlers {
@@ -128,6 +144,13 @@ export interface MenuHandlers {
   openExport: () => void;
   /** 把情绪板弹成置顶参考小窗（2026-11-20） */
   openBoardReference: (id: string) => void;
+  /** 多选后批量操作（2026-11-28）：ids 按菜单里的顺序；合并留下第一个 */
+  deleteSets: (ids: readonly string[]) => void;
+  duplicateSets: (ids: readonly string[]) => void;
+  mergeSets: (ids: readonly string[]) => void;
+  deleteBoards: (ids: readonly string[]) => void;
+  duplicateBoards: (ids: readonly string[]) => void;
+  mergeBoards: (ids: readonly string[]) => void;
   /** 屏幕中央的确认框（2026-11-20，删除预览集 / 情绪板）：点了确认才调用 run */
   confirm: (opts: ConfirmOptions, run: () => void) => void;
 }
@@ -147,6 +170,12 @@ export class AppMenu {
   private button: HTMLButtonElement;
   /** 自动更新的状态（app 订阅 Updater 后传进来） */
   private update: UpdateState = { kind: 'idle' };
+  /** 列表折叠后用户点了“展开”（菜单关了也记着，直到应用重开） */
+  private expanded: Record<ListKind, boolean> = { sets: false, boards: false };
+  /** 多选（只在一种列表里选）：选中的 id、Shift 连选的起点；菜单关掉就清空 */
+  private sel: { kind: ListKind; ids: Set<string>; anchor: string | null } | null = null;
+  /** 每种列表现在显示的顺序（Shift 连选按它算） */
+  private order: Record<ListKind, string[]> = { sets: [], boards: [] };
 
   constructor(private handlers: MenuHandlers) {
     const button = el(
@@ -167,6 +196,7 @@ export class AppMenu {
     this.dropdown = new Dropdown(this.root, button, this.panel, () => {
       this.view = 'main';
       this.editing = null;
+      this.sel = null;
       this.viewFly.close();
       this.rebuild();
     });
@@ -181,6 +211,13 @@ export class AppMenu {
       size: 15,
       cls: 'menu-stars',
     });
+    // Esc：有多选时先取消选择（捕获阶段，抢在下拉菜单关面板之前）
+    this.panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !this.sel || this.editing) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      this.clearSel();
+    }, true);
     this.viewFly = new Flyout(this.root, () => this.viewItems(), () => t('menu.view'));
     // 语言列表按内容变宽（最宽 320px）：本族语名字永远完整显示，灰色副标签放不下才省略
     this.langFly = new Flyout(this.root, () => this.langItems(), () => t('view.language'), 'menu-flyout--lang');
@@ -313,7 +350,7 @@ export class AppMenu {
       this.divider(),
       this.caption('sets.title'),
     );
-    for (const s of this.handlers.sets()) out.push(this.listRow(s, this.setOps));
+    out.push(...this.listSection(this.handlers.sets(), this.setOps));
     out.push(
       this.item(t('sets.new').replace(/^\+\s*/, ''), () => {
         this.dropdown.close(true);
@@ -322,7 +359,7 @@ export class AppMenu {
       this.divider(),
       // 情绪板（2026-11-18）：和预览集同样的格式
       this.caption('board.menu'),
-      ...this.handlers.boards().map((b) => this.listRow(b, this.boardOps)),
+      ...this.listSection(this.handlers.boards(), this.boardOps),
       this.item(t('board.new'), () => {
         this.dropdown.close(true);
         this.handlers.newBoard();
@@ -507,20 +544,163 @@ export class AppMenu {
 
   /** 右键预览集：修改名称 / 创建副本 / 删除预览集 */
   private setOps: ListOps = {
+    kind: 'sets',
     open: (id) => this.handlers.switchSet(id),
     rename: (id, name) => this.handlers.renameSet(id, name),
     remove: (id) => this.handlers.deleteSet(id),
     duplicate: (id) => this.handlers.duplicateSet(id),
     skipCurrent: true,
+    removeMany: (ids) => this.handlers.deleteSets(ids),
+    duplicateMany: (ids) => this.handlers.duplicateSets(ids),
+    merge: (ids) => this.handlers.mergeSets(ids),
   };
 
   private boardOps: ListOps = {
+    kind: 'boards',
     open: (id) => this.handlers.openBoard(id),
     rename: (id, name) => this.handlers.renameBoard(id, name),
     remove: (id) => this.handlers.deleteBoard(id),
     duplicate: (id) => this.handlers.duplicateBoard(id),
     skipCurrent: false,
+    removeMany: (ids) => this.handlers.deleteBoards(ids),
+    duplicateMany: (ids) => this.handlers.duplicateBoards(ids),
+    merge: (ids) => this.handlers.mergeBoards(ids),
   };
+
+  // ───────────── 折叠和多选（2026-11-28） ─────────────
+
+  /** 一种列表：行 + 折叠行（多于 FOLD_AT 个时）+ 选中后的操作条 */
+  private listSection(list: SetInfo[], ops: ListOps): HTMLElement[] {
+    const kind = ops.kind;
+    const picked = this.sel?.kind === kind ? this.sel.ids : null;
+    const foldable = list.length > FOLD_AT;
+    const folded = foldable && !this.expanded[kind];
+    // 折叠时：前 FOLD_SHOW 个，加上当前的、选中的（不管排在哪）
+    const shown = folded ? list.filter((s, i) => i < FOLD_SHOW || s.current || picked?.has(s.id)) : list;
+    this.order[kind] = shown.map((s) => s.id);
+    const out = shown.map((s) => this.listRow(s, ops));
+    if (foldable) out.push(this.foldRow(kind, folded ? list.length - shown.length : 0));
+    if (picked?.size) out.push(this.selBar(list, ops));
+    return out;
+  }
+
+  /** “展开其余 N 个” / “收起” */
+  private foldRow(kind: ListKind, hidden: number): HTMLElement {
+    const folded = hidden > 0;
+    const b = this.item(folded ? t('menu.showMore', { n: hidden }) : t('menu.showLess'), () => {
+      this.expanded[kind] = folded;
+      this.rebuild();
+      this.dropdown.focusItem((x) => x.dataset.fold === kind);
+    }, { icon: ICON_CHEVRON_DOWN, cls: `menu-item--fold${folded ? '' : ' is-open'}` });
+    b.dataset.fold = kind;
+    b.setAttribute('aria-expanded', String(!folded));
+    return b;
+  }
+
+  /** 选中的 id，按列表顺序 */
+  private pickedIds(list: SetInfo[], kind: ListKind): string[] {
+    const ids = this.sel?.kind === kind ? this.sel.ids : null;
+    return ids ? list.filter((s) => ids.has(s.id)).map((s) => s.id) : [];
+  }
+
+  /** Ctrl 点击加选 / 取消；Shift 点击从上一次点的（没有就从当前那个）连选到这一个 */
+  private pick(s: SetInfo, list: SetInfo[], kind: ListKind, range: boolean): void {
+    if (!this.sel || this.sel.kind !== kind) this.sel = { kind, ids: new Set(), anchor: null };
+    const sel = this.sel;
+    const order = this.order[kind];
+    const anchor = sel.anchor ?? list.find((x) => x.current)?.id ?? null;
+    const a = anchor ? order.indexOf(anchor) : -1, b = order.indexOf(s.id);
+    if (range && a >= 0 && b >= 0) {
+      for (let i = Math.min(a, b); i <= Math.max(a, b); i++) sel.ids.add(order[i]);
+    } else if (sel.ids.has(s.id)) {
+      sel.ids.delete(s.id);
+    } else {
+      sel.ids.add(s.id);
+    }
+    if (!range) sel.anchor = s.id;
+    if (!sel.ids.size) this.sel = null;
+    this.rebuild();
+    this.dropdown.focusItem((x) => x.dataset.set === s.id);
+  }
+
+  private clearSel(): void {
+    this.sel = null;
+    this.rebuild();
+    this.dropdown.focusItem();
+  }
+
+  /** 列表下面的操作条：已选 N 个 · 合并 · 复制 · 删除 · ×（菜单窄，按钮只放图标，悬停有提示） */
+  private selBar(list: SetInfo[], ops: ListOps): HTMLElement {
+    const ids = this.pickedIds(list, ops.kind);
+    const btn = (label: string, icon: string[], run: () => void, opts: { disabled?: boolean; danger?: boolean } = {}) => {
+      const b = el('button', {
+        type: 'button', role: 'menuitem', class: `menu-selbar-btn${opts.danger ? ' is-danger' : ''}`, title: label, 'aria-label': label,
+      }, [svgIcon(icon, 15)]);
+      b.disabled = !!opts.disabled;
+      b.addEventListener('click', run);
+      return b;
+    };
+    const clear = el('button', {
+      type: 'button', role: 'menuitem', class: 'menu-icon menu-selbar-x', title: t('menu.clearSel'), 'aria-label': t('menu.clearSel'),
+    }, [svgIcon(ICON_CLOSE, 14)]);
+    clear.addEventListener('click', () => this.clearSel());
+    return el('div', { class: 'menu-selbar', role: 'group', 'aria-label': t('menu.selected', { n: ids.length }) }, [
+      el('span', { class: 'menu-selbar-count' }, [t('menu.selected', { n: ids.length })]),
+      btn(t('menu.merge'), ICON_MERGE, () => this.batch('merge', list, ops), { disabled: ids.length < 2 }),
+      btn(t('menu.duplicate'), ICON_COPY, () => this.batch('duplicate', list, ops)),
+      btn(t('menu.delete'), ICON_TRASH, () => this.batch('delete', list, ops), { danger: true }),
+      clear,
+    ]);
+  }
+
+  /** 右键选中的行（选了两个以上）：批量操作的菜单 */
+  private batchMenu(list: SetInfo[], ops: ListOps, e: MouseEvent, target: HTMLElement): void {
+    e.preventDefault();
+    e.stopPropagation();
+    const { x, y } = menuPoint(e, target);
+    const n = this.pickedIds(list, ops.kind).length;
+    const items: CtxItem[] = [
+      { caption: t('menu.selected', { n }) },
+      { label: t('menu.merge'), icon: ICON_MERGE, disabled: n < 2, run: () => this.batch('merge', list, ops) },
+      { label: t('menu.duplicate'), icon: ICON_COPY, run: () => this.batch('duplicate', list, ops) },
+      'divider',
+      { label: t('menu.delete'), icon: ICON_TRASH, danger: true, run: () => this.batch('delete', list, ops) },
+      'divider',
+      { label: t('menu.clearSel'), icon: ICON_CLOSE, run: () => this.clearSel() },
+    ];
+    this.handlers.contextMenu(items, x, y, t('menu.selected', { n }));
+  }
+
+  /** 批量操作：合并、删除先确认；做完清掉选择，列表原地更新 */
+  private batch(action: 'merge' | 'duplicate' | 'delete', list: SetInfo[], ops: ListOps): void {
+    const ids = this.pickedIds(list, ops.kind);
+    if (!ids.length) return;
+    const sets = ops.kind === 'sets';
+    const after = () => {
+      this.sel = null;
+      if (!this.isOpen) return;
+      this.rebuild();
+      this.dropdown.focusItem();
+    };
+    if (action === 'duplicate') {
+      ops.duplicateMany(ids);
+      after();
+    } else if (action === 'delete') {
+      this.handlers.confirm({ title: t(sets ? 'sets.deleteManyConfirm' : 'board.deleteManyConfirm', { n: ids.length }) }, () => {
+        ops.removeMany(ids);
+        after();
+      });
+    } else if (ids.length >= 2) {
+      const keep = list.find((s) => s.id === ids[0])?.name ?? '';
+      this.handlers.confirm({
+        title: t(sets ? 'sets.mergeConfirm' : 'board.mergeConfirm', { n: ids.length, name: keep }),
+        confirmLabel: t('menu.merge'),
+      }, () => {
+        ops.merge(ids);
+        after();
+      });
+    }
+  }
 
   private listMenu(s: SetInfo, ops: ListOps, e: MouseEvent, target: HTMLElement): void {
     e.preventDefault();
@@ -568,8 +748,10 @@ export class AppMenu {
     });
   }
 
-  /** 列表里的一行：预览集和情绪板共用（点名字打开 / 切换，✎ 原地改名，🗑 弹出确认框，右键菜单） */
+  /** 列表里的一行：预览集和情绪板共用（点名字打开 / 切换，Ctrl / Shift 点击多选，✎ 原地改名，🗑 弹出确认框，右键菜单） */
   private listRow(s: SetInfo, ops: ListOps): HTMLElement {
+    const list = ops.kind === 'sets' ? this.handlers.sets() : this.handlers.boards();
+    const picked = this.sel?.kind === ops.kind && this.sel.ids.has(s.id);
     if (this.editing === s.id) {
       return setRenameRow(s, (commit, value) => {
         if (commit) ops.rename(s.id, value);
@@ -583,14 +765,19 @@ export class AppMenu {
       class: 'menu-item menu-set-main',
       role: 'menuitemradio',
       'aria-checked': String(s.current),
-      title: s.name,
+      title: `${s.name}\n${t('menu.multiHint')}`,
       'data-set': s.id,
     }, [
       el('span', { class: 'menu-lead' }, s.current ? [svgIcon(ICON_CHECK, 16)] : []),
       el('span', { class: 'menu-label' }, [s.name]),
       el('span', { class: 'menu-count' }, [String(s.count)]),
     ]);
-    main.addEventListener('click', () => {
+    main.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+        this.pick(s, list, ops.kind, e.shiftKey);
+        return;
+      }
+      this.sel = null;
       this.dropdown.close(true);
       if (!s.current || !ops.skipCurrent) ops.open(s.id);
     });
@@ -604,9 +791,13 @@ export class AppMenu {
       title: t('sets.delete', { name: s.name }), 'data-delete': s.id,
     }, [svgIcon(ICON_TRASH, 15)]);
     del.addEventListener('click', () => this.beginDelete(s, ops));
-    const row = el('div', { class: 'menu-set', role: 'none' }, [main, rename, del]);
-    // 右键（或菜单键 / Shift+F10）整行都可以
-    row.addEventListener('contextmenu', (e) => this.listMenu(s, ops, e, main));
+    const row = el('div', { class: `menu-set${picked ? ' is-picked' : ''}`, role: 'none' }, [main, rename, del]);
+    if (picked) main.setAttribute('aria-selected', 'true');
+    // 右键（或菜单键 / Shift+F10）整行都可以；右键选中的行（选了两个以上）是批量操作
+    row.addEventListener('contextmenu', (e) => {
+      if (picked && (this.sel?.ids.size ?? 0) >= 2) this.batchMenu(list, ops, e, main);
+      else this.listMenu(s, ops, e, main);
+    });
     return row;
   }
 

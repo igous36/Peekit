@@ -6,7 +6,7 @@ import {
   addSources, knownMeta, markRemoved, mergeScan, restoreRemoved, updateSaved, type SavedLibrary, type Source,
 } from './library';
 import {
-  createSet, currentSet, deleteSet, duplicateSet, renameSet, setCurrent, type PreviewSet, type SavedSets,
+  createSet, currentSet, deleteSet, duplicateSet, mergeSets, renameSet, setCurrent, type PreviewSet, type SavedSets,
 } from './sets';
 import { scanSources } from './tauri-io';
 
@@ -120,6 +120,13 @@ export class LibraryService {
   /** 复制预览集（不切换过去）；找不到返回 null */
   duplicateSet(id: string): PreviewSet | null {
     const s = duplicateSet(this.data, id);
+    if (s) this.persist();
+    return s;
+  }
+
+  /** 合并几个预览集（2026-11-28）：留下列表里最靠前的那个，其余并进来后删掉；不足两个返回 null */
+  mergeSets(ids: readonly string[]): PreviewSet | null {
+    const s = mergeSets(this.data, ids);
     if (s) this.persist();
     return s;
   }

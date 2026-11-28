@@ -29,7 +29,7 @@
 // 动效：镜头是临界阻尼弹簧；照片的位置、大小各有弹簧（吸附时用更硬的磁吸弹簧），整理时按阅读顺序错开 12ms 依次滑到新位置；
 // 拿起的照片放大一点、阴影变深、按速度轻轻倾斜；打开情绪板时照片按离屏幕中心的距离依次浮现。
 import { t } from '../../i18n';
-import { el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_TRASH } from '../dom';
+import { el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_MERGE, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_TRASH } from '../dom';
 import type { CtxItem } from '../context-menu';
 import { menuPoint } from '../context-menu';
 import { scalar, stepScalar, type Scalar, type Spring } from '../../engine/springs';
@@ -61,7 +61,6 @@ const ICON_SWATCH = ['M4 6h4v12H4z', 'M10 6h4v12h-4z', 'M16 6h4v12h-4z'];
 
 const ICON_OPTIMIZE = ['M4 4h7v7H4z', 'M13 4h7v4h-7z', 'M13 10h7v10h-7z', 'M4 13h7v7H4z'];
 const ICON_FIT = ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'];
-const ICON_MERGE = ['M4 4h6v6H4z', 'M14 14h6v6h-6z', 'M10 7h4a3 3 0 0 1 3 3v4'];
 const ICON_DETACH = ['M8 8h8v8H8z', 'M3 3l3 3', 'M21 21l-3-3', 'M21 3l-3 3', 'M3 21l3-3'];
 
 export interface BoardViewHost {
@@ -1633,6 +1632,8 @@ export class BoardView {
     // 选中的照片分属好几个集合：可以合成一个新集合
     const multiGroup = new Set(sel.map((id) => this.nodes.get(id)!.it.group)).size > 1;
     const mergeItem: CtxItem = { label: t('board.mergeSel', { n: sel.length }), icon: ICON_MERGE, run: () => this.mergeSelection(sel) };
+    // 退出情绪板（2026-11-28）：三种右键菜单的最后一项，和 Esc 一样回到预览
+    const exitItems: CtxItem[] = ['divider', { label: t('board.exit'), icon: ICON_PREV, trail: 'Esc', run: () => this.host.back() }];
     if (n && sel.length > 1 && this.selected.has(n.it.id)) {
       // 多选
       items.push(
@@ -1643,6 +1644,7 @@ export class BoardView {
       items.push(
         'divider',
         { label: t('board.removeSel', { n: sel.length }), icon: ICON_TRASH, danger: true, run: () => this.removeSelection(sel) },
+        ...exitItems,
       );
       this.host.contextMenu(items, x, y, t('board.selected', { n: sel.length }));
       return;
@@ -1667,7 +1669,7 @@ export class BoardView {
           { label: t('ctx.reveal'), icon: ICON_FOLDER, run: () => this.host.reveal(it) },
         );
       }
-      items.push('divider', { label: t('board.remove'), icon: ICON_TRASH, danger: true, run: () => this.removeSelection([it.id]) });
+      items.push('divider', { label: t('board.remove'), icon: ICON_TRASH, danger: true, run: () => this.removeSelection([it.id]) }, ...exitItems);
       this.host.contextMenu(items, x, y, t('ctx.label', { name: it.title }));
       return;
     }
@@ -1689,7 +1691,7 @@ export class BoardView {
     if (this.host.exportBoard) {
       items.push({ label: t('export.boardMenu'), icon: ICON_DOWNLOAD, disabled: !b.items.length, run: () => this.host.exportBoard?.() });
     }
-    items.push('divider', { label: t('board.rename'), icon: ICON_PENCIL, run: () => this.host.rename(x, y) });
+    items.push('divider', { label: t('board.rename'), icon: ICON_PENCIL, run: () => this.host.rename(x, y) }, ...exitItems);
     this.host.contextMenu(items, x, y, t('ctx.label', { name: b.name }));
   };
 
