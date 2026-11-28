@@ -1,6 +1,6 @@
 # Peekit 架构
 
-这份文档讲代码怎么组织、一帧怎么画出来、数据存在哪里。界面的尺寸、颜色、动画参数和算法公式在 [HANDOFF.md](HANDOFF.md)，原型 `design/prototype.dc.html` 是这些数值的来源。
+这份文档讲代码怎么组织、一帧怎么画出来、数据存在哪里。界面的尺寸、颜色、动画参数和算法公式在 [HANDOFF.md](HANDOFF.md)，原型 `design/prototype.dc.html` 是这些数值的来源（原型、截图只留在本地，不在仓库里）。
 
 ## 整体
 

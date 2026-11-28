@@ -15,3 +15,10 @@ Thumbs.db
 
 # 更新签名私钥（放在用户目录，防止误放进仓库）
 *.key
+
+# 只留在本地、不放进仓库：Claude Code 的配置和工作说明、原型设计稿、早期截图和设计交接说明
+.claude/
+CLAUDE.md
+design/
+docs/
+screenshots/
