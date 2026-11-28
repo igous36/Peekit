@@ -53,7 +53,7 @@ import { spring } from '../../tokens';
 import { prefs, wheelCanToggleFullscreen } from '../../prefs';
 import { markSvg, MOOD_BOARDS, WORDMARK_HEIGHT, writeMark } from '../wordmark';
 import { MarkLayer } from './board-marks';
-import { ERASER_SIZES, MARK_COLORS, contentBounds, type MarkTool } from '../../engine/marks';
+import { ERASER_SIZES, MARK_COLORS, contentBounds, markInkCss, type MarkTool } from '../../engine/marks';
 
 /** 标注工具条的图标（2026-11-20）：选择、便签、箭头、直线、画笔、色卡 */
 const ICON_CURSOR = ['M6 3l12 9-5.5 1.2L15 19l-2.5 1.2-2.6-5.8L6 18Z'];
@@ -264,6 +264,9 @@ export class BoardView {
   /** 粗细（2026-11-28）：四个按钮，用画笔、直线、箭头、橡皮时才显示 */
   private sizeBtns: HTMLButtonElement[] = [];
   private sizeGroup!: HTMLElement;
+  private sizesOpen = false;
+  /** 选中工具的深色圆底（2026-11-28）：一块在工具之间滑过去 */
+  private toolThumb!: HTMLElement;
   /** 橡皮的光标：一个和橡皮一样大的圈，跟着指针走 */
   private ring!: HTMLElement;
   /** 撤销 / 重做标注的按钮（2026-11-28） */
@@ -415,7 +418,8 @@ export class BoardView {
     this.colorDots = MARK_COLORS.map((c, i) => {
       const label = t(`marks.color.${c.key}`);
       const b = el('button', { type: 'button', class: 'board-tool-color', 'aria-pressed': String(i === 0), 'aria-label': label, title: label }, [el('span')]);
-      (b.firstElementChild as HTMLElement).style.background = c.ink;
+      // 墨色那颗跟着深浅色变（浅色模式深、深色模式浅），和画出来的一样
+      (b.firstElementChild as HTMLElement).style.background = markInkCss(i);
       b.addEventListener('click', () => {
         this.marks.setColor(i);
         this.paintToolColors();
@@ -431,7 +435,11 @@ export class BoardView {
       b.addEventListener('click', () => this.setSize(i));
       return b;
     });
-    this.sizeGroup = el('div', { class: 'board-sizes', role: 'radiogroup', 'aria-label': t('marks.size'), title: t('marks.sizeHint') }, this.sizeBtns);
+    // 收起时宽度是 0（里面一层保持原来的宽，被裁掉），展开 / 收起都按宽度过渡，工具条跟着平滑变长变短
+    this.sizeGroup = el('div', { class: 'board-sizes', role: 'radiogroup', 'aria-label': t('marks.size'), title: t('marks.sizeHint') }, [
+      el('div', { class: 'board-sizes-inner' }, this.sizeBtns),
+    ]);
+    this.sizeGroup.inert = true;
     this.loadSizes();
     // 撤销 / 重做（2026-11-28）：没得撤销 / 重做时变灰
     const histBtn = (icon: string[], name: MessageKey, key: string, run: () => void) => {
@@ -444,8 +452,9 @@ export class BoardView {
     this.undoBtn = histBtn(ICON_UNDO, 'marks.undo', 'Ctrl+Z', () => this.marks.undo());
     this.redoBtn = histBtn(ICON_REDO, 'marks.redo', 'Ctrl+Y', () => this.marks.redo());
     const sep = () => el('span', { class: 'board-tools-sep', 'aria-hidden': 'true' });
+    this.toolThumb = el('span', { class: 'board-tools-thumb', 'aria-hidden': 'true' });
     const bar = el('div', { class: 'board-tools', role: 'toolbar', 'data-i18n-aria': 'marks.toolbar' }, [
-      ...btns, this.sizeGroup, sep(), this.undoBtn, this.redoBtn, sep(), ...this.colorDots,
+      this.toolThumb, ...btns, this.sizeGroup, sep(), this.undoBtn, this.redoBtn, sep(), ...this.colorDots,
     ]);
     bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     return bar;
@@ -454,6 +463,8 @@ export class BoardView {
   private setTool(k: MarkTool): void {
     this.marks.tool = k;
     for (const [key, b] of this.toolBtns) b.setAttribute('aria-pressed', String(key === k));
+    // 深色圆底滑到第几个工具（位置在 CSS 里按按钮宽度算）
+    this.toolThumb.style.setProperty('--i', String([...this.toolBtns.keys()].indexOf(k)));
     this.root.dataset.tool = k;
     if (k !== 'select') this.marks.select(null);
     if (k !== 'eraser') this.ring.hidden = true;
@@ -493,7 +504,15 @@ export class BoardView {
   private paintSizes(): void {
     const tool = this.marks.tool;
     const on = tool === 'pen' || tool === 'line' || tool === 'arrow' || tool === 'eraser';
-    this.sizeGroup.hidden = !on;
+    if (on !== this.sizesOpen) {
+      this.sizesOpen = on;
+      // 宽度写成具体的 px 才有过渡（auto 不能过渡）。先量（这时还是收起的宽 0，量的是里面那层），再加 is-open，
+      // 不然过渡的起点就成了 auto 的宽、一下子跳开。量不到（工具条没显示）时交给 CSS 的 auto
+      const w = on ? this.sizeGroup.scrollWidth : 0;
+      this.sizeGroup.classList.toggle('is-open', on);
+      this.sizeGroup.inert = !on;
+      this.sizeGroup.style.width = on && !w ? '' : `${w}px`;
+    }
     const cur = tool === 'eraser' ? this.marks.eraserSize : this.marks.penSize;
     this.sizeBtns.forEach((b, i) => b.setAttribute('aria-checked', String(i === cur)));
   }
@@ -1974,7 +1993,7 @@ export class BoardView {
     // 标注（2026-11-20）：工具快捷键；Esc 先退回选择工具、再取消选中的标注；Delete 删选中的标注
     const toolKey: Record<string, MarkTool> = { v: 'select', n: 'note', a: 'arrow', l: 'line', p: 'pen', e: 'eraser' };
     // [ / ] 调画笔、橡皮的粗细（2026-11-28）
-    if (!mod && !e.altKey && (e.key === '[' || e.key === ']') && !this.sizeGroup.hidden) {
+    if (!mod && !e.altKey && (e.key === '[' || e.key === ']') && this.sizesOpen) {
       e.preventDefault();
       const cur = this.marks.tool === 'eraser' ? this.marks.eraserSize : this.marks.penSize;
       this.setSize(cur + (e.key === ']' ? 1 : -1));

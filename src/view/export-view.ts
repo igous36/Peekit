@@ -23,7 +23,7 @@
 import type { Work } from '../data/types';
 import type { Board, BoardItem } from '../data/boards';
 import { groupColor } from '../data/boards';
-import { contentBounds } from '../engine/marks';
+import { autoInk, contentBounds } from '../engine/marks';
 import { t, type MessageKey } from '../i18n';
 import { displayTitle } from '../data/series-ops';
 import { el, svgIcon, ICON_PREV, ICON_NEXT } from './dom';
@@ -761,6 +761,8 @@ export class ExportView {
     const world = el('div', { class: 'export-board-world' });
     Object.assign(world.style, { transform: `translate(${plan.ox}px, ${plan.oy}px) scale(${plan.k})` });
     world.style.setProperty('--bz', String(plan.k / u));
+    // 墨色按导出底色定（深色底上是浅墨），不跟应用的深浅色走
+    world.style.setProperty('--color-mark-ink', autoInk(st.bg === 'ink'));
     for (const it of b.items) {
       const canvas = el('span', { class: 'art-canvas' });
       const node = el('div', { class: 'board-item export-board-item' }, [canvas]);

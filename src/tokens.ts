@@ -52,6 +52,8 @@ export const color = {
   'color-pick-scrim': 'rgba(213,213,211,0.40)',
   'color-pick-tile': 'rgba(255,255,255,0.40)',
   'color-pick-tile-border': 'rgba(255,255,255,0.78)',
+  // 情绪板标注的墨色（2026-11-28）：浅色模式是深墨，深色模式换成浅墨，画在画布上都看得清
+  'color-mark-ink': '#2A2A2A',
 } as const;
 
 export type ColorToken = keyof typeof color;
@@ -102,6 +104,7 @@ export const colorDark: Record<ColorToken, string> = {
   'color-pick-scrim': 'rgba(20,20,21,0.50)',
   'color-pick-tile': 'rgba(255,255,255,0.07)',
   'color-pick-tile-border': 'rgba(255,255,255,0.16)',
+  'color-mark-ink': '#ECEBE7',
 };
 
 /** 新建系列时依次取用的系列色（只用于 8px 圆点） */

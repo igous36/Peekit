@@ -4,7 +4,7 @@
 // 描边在导出图上粗细固定）。标注（便签、色卡、直线和箭头、手绘）照 board-marks.ts 的样式重画一遍。
 // 注意 canvas 的阴影不受变换影响，模糊和偏移要自己乘上缩放。
 import { groupColor, type Board } from '../data/boards';
-import { MARK_COLORS, arrowHead, inkPath, isPaint, type BoardMark, type PaintMark } from '../engine/marks';
+import { MARK_COLORS, arrowHead, inkPath, isPaint, markInk, type BoardMark, type PaintMark } from '../engine/marks';
 import type { BoardPlan } from '../engine/export-layout';
 import { font } from '../tokens';
 import {
@@ -76,9 +76,10 @@ function wrapLines(g: CanvasRenderingContext2D, text: string, maxW: number): str
 
 /**
  * 画笔层（2026-11-28 真画笔）：直线、箭头、手绘按先后画在单独一张透明图层上，橡皮那一笔用 destination-out 擦掉
- * 它划过的地方（只擦之前画的，之后画的盖在上面），最后整层叠到图上。和画布上的 SVG 遮罩效果一样
+ * 它划过的地方（只擦之前画的，之后画的盖在上面），最后整层叠到图上。和画布上的 SVG 遮罩效果一样。
+ * dark：导出底色是深色（墨色换成浅墨，和应用的深浅色无关）
  */
-function drawPaint(g: CanvasRenderingContext2D, marks: readonly BoardMark[], plan: BoardPlan): void {
+function drawPaint(g: CanvasRenderingContext2D, marks: readonly BoardMark[], plan: BoardPlan, dark: boolean): void {
   const strokes = marks.filter(isPaint);
   if (!strokes.length) return;
   const layer = document.createElement('canvas');
@@ -90,12 +91,12 @@ function drawPaint(g: CanvasRenderingContext2D, marks: readonly BoardMark[], pla
   p.scale(plan.k, plan.k);
   p.lineCap = 'round';
   p.lineJoin = 'round';
-  for (const m of strokes) drawStroke(p, m);
+  for (const m of strokes) drawStroke(p, m, dark);
   g.drawImage(layer, 0, 0);
   layer.width = layer.height = 0;
 }
 
-function drawStroke(p: CanvasRenderingContext2D, m: PaintMark): void {
+function drawStroke(p: CanvasRenderingContext2D, m: PaintMark, dark: boolean): void {
   p.lineWidth = m.width;
   if (m.kind === 'erase') {
     p.globalCompositeOperation = 'destination-out';
@@ -104,7 +105,7 @@ function drawStroke(p: CanvasRenderingContext2D, m: PaintMark): void {
     p.globalCompositeOperation = 'source-over';
     return;
   }
-  p.strokeStyle = MARK_COLORS[m.color].ink;
+  p.strokeStyle = markInk(m.color, dark);
   if (m.kind === 'line') {
     p.stroke(new Path2D(`M${m.x1} ${m.y1}L${m.x2} ${m.y2}`));
     if (m.arrow) {
@@ -260,7 +261,7 @@ export async function renderBoard(
 
   // 标注盖在照片上面：先画笔层，再便签、色卡（和画布上一样，便签、色卡在笔触上面）
   if (board.marks?.length) {
-    drawPaint(g, board.marks, plan);
+    drawPaint(g, board.marks, plan, bg === 'ink');
     g.save();
     g.translate(plan.ox, plan.oy);
     g.scale(k, k);

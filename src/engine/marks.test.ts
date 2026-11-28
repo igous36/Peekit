@@ -1,6 +1,10 @@
 // 2026-11-20：情绪板标注
 import { describe, it, expect } from 'vitest';
-import { arrowHead, contentBounds, distToInk, distToSegment, eraseRegion, inkPath, markBox, moveMark, parseMarks, thinPoints, type BoardMark } from './marks';
+import {
+  MARK_COLORS, arrowHead, autoInk, contentBounds, distToInk, distToSegment, eraseRegion, inkPath, markBox, markInk, markInkCss, moveMark,
+  parseMarks, thinPoints, type BoardMark,
+} from './marks';
+import { color, colorDark } from '../tokens';
 
 describe('情绪板标注', () => {
   it('适应窗口的范围把标注也算进去', () => {
@@ -84,5 +88,30 @@ describe('真画笔：橡皮笔触（2026-11-28）', () => {
     const e2 = structuredClone(erase);
     moveMark(e2, 10, 5);
     expect(e2.kind === 'erase' && e2.pts).toEqual([50, -5, 70, 15]);
+  });
+});
+
+describe('墨色跟着底色深浅（2026-11-28）', () => {
+  const gray = MARK_COLORS.findIndex((c) => c.key === 'gray');
+
+  it('墨色浅底上是深墨、深底上是浅墨，值来自设计变量 color-mark-ink', () => {
+    expect(markInk(gray, false)).toBe(color['color-mark-ink']);
+    expect(markInk(gray, true)).toBe(colorDark['color-mark-ink']);
+    expect(autoInk(false)).toBe(color['color-mark-ink']);
+    expect(autoInk(true)).toBe(colorDark['color-mark-ink']);
+    expect(autoInk(true)).not.toBe(autoInk(false));
+  });
+
+  it('其余四个颜色深浅底上不变', () => {
+    MARK_COLORS.forEach((c, i) => {
+      if (i === gray) return;
+      expect(markInk(i, true)).toBe(c.ink);
+      expect(markInk(i, false)).toBe(c.ink);
+      expect(markInkCss(i)).toBe(c.ink);
+    });
+  });
+
+  it('界面里墨色写成 CSS 变量，切换深浅色时自己跟着变', () => {
+    expect(markInkCss(gray)).toBe('var(--color-mark-ink)');
   });
 });

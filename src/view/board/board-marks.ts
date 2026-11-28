@@ -20,7 +20,7 @@ import { el, ICON_TRASH, ICON_PENCIL } from '../dom';
 import type { CtxItem } from '../context-menu';
 import type { Board } from '../../data/boards';
 import {
-  ERASER_SIZES, MARK_COLORS, PEN_SIZES, arrowHead, eraseRegion, inkPath, moveMark, newMarkId, thinPoints,
+  ERASER_SIZES, MARK_COLORS, PEN_SIZES, arrowHead, eraseRegion, inkPath, markInkCss, moveMark, newMarkId, thinPoints,
   type BoardMark, type EraseMark, type InkMark, type LineMark, type MarkTool, type NoteMark, type PaintMark, type SwatchMark,
 } from '../../engine/marks';
 import { SnapshotHistory } from '../../engine/history';
@@ -120,13 +120,16 @@ export function buildPaint(svg: SVGSVGElement, marks: readonly BoardMark[]): Map
       group.append(wrap);
       return;
     }
-    const color = MARK_COLORS[m.color].ink;
-    const attrs = { class: 'board-ink-path', stroke: color, 'stroke-width': r3(m.width) };
+    // 颜色写在 style 上：墨色是 CSS 变量（跟着深浅色变），属性里的 stroke 不认 var()
+    const color = markInkCss(m.color);
+    const attrs = { class: 'board-ink-path', 'stroke-width': r3(m.width) };
     const path = svgEl('path', { ...attrs, d: sd.d });
+    path.style.stroke = color;
     group.append(path);
     let head: SVGPathElement | undefined;
     if (m.kind === 'line') {
       head = svgEl('path', { ...attrs, d: sd.head ?? '' });
+      head.style.stroke = color;
       group.append(head);
     }
     out.set(m.id, { path, head });
