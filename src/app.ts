@@ -63,7 +63,7 @@ import { BoardThumbs } from './view/board/board-thumbs';
 import { fillArt } from './view/art';
 import type { BoardStore } from './data/board-store';
 import {
-  addPhotos, boardsByRecent, createBoard, deleteBoard, duplicateBoard, groupColor, hasPhoto, renameBoard, uniqueBoardName,
+  addPhotos, boardsByRecent, createBoard, deleteBoard, duplicateBoard, groupColor, hasPhoto, mergeBoards, renameBoard, uniqueBoardName,
   type Board, type BoardItem, type PhotoSource,
 } from './data/boards';
 import { bounds } from './engine/board-layout';
@@ -351,6 +351,13 @@ export class App {
       renameBoard: this.renameBoard,
       deleteBoard: this.deleteBoard,
       duplicateBoard: this.duplicateBoard,
+      // 多选后批量操作（2026-11-28）
+      deleteSets: this.deleteSets,
+      duplicateSets: this.duplicateSets,
+      mergeSets: this.mergeSets,
+      deleteBoards: this.deleteBoards,
+      duplicateBoards: this.duplicateBoards,
+      mergeBoards: this.mergeBoards,
       ratingFilter: () => this.ratingMin,
       setRatingFilter: (n) => this.setRatingFilter(n),
       colorFilter: () => this.colorFilter,
@@ -1423,6 +1430,85 @@ export class App {
     this.toast.show(t('sets.deleted', { name }));
     this.updateSetChip();
     if (changed) void this.reloadCurrent();
+  };
+
+  // ───────────── 多选预览集 / 情绪板（2026-11-28，三道杠菜单里 Ctrl / Shift 多选） ─────────────
+
+  /** 一次删掉几个预览集：全删完才重新加载一次 */
+  private deleteSets = (ids: readonly string[]): void => {
+    this.flushSave();
+    let changed = false;
+    for (const id of ids) changed = this.service.deleteSet(id) || changed;
+    this.toast.show(t('sets.deletedMany', { n: ids.length }));
+    this.updateSetChip();
+    if (changed) void this.reloadCurrent();
+  };
+
+  private duplicateSets = (ids: readonly string[]): void => {
+    this.flushSave();
+    let n = 0;
+    for (const id of ids) if (this.service.duplicateSet(id)) n++;
+    if (n) this.toast.show(t('sets.duplicatedMany', { n }));
+  };
+
+  /** 合并预览集：留下列表里最靠前的那个；它是当前预览集（或当前的被并进去了）就重新扫描 */
+  private mergeSets = (ids: readonly string[]): void => {
+    this.flushSave();
+    const m = this.service.mergeSets(ids);
+    if (!m) return;
+    this.toast.show(t('sets.merged', { n: ids.length, name: m.name }));
+    this.updateSetChip();
+    if (this.service.current.id === m.id) void this.reloadCurrent();
+  };
+
+  /** 一次删掉几个情绪板，提示条里可以一起撤销 */
+  private deleteBoards = (ids: readonly string[]): void => {
+    const open = this.boardView.board;
+    if (open && ids.includes(open.id)) {
+      if (this.boardView.isOpen) this.hud.writeWordmark(0);
+      this.boardView.detach();
+    }
+    const gone: { i: number; b: Board }[] = [];
+    for (const id of ids) {
+      const i = this.boards.data.boards.findIndex((b) => b.id === id);
+      const b = deleteBoard(this.boards.data, id);
+      if (b) gone.push({ i, b });
+    }
+    if (!gone.length) return;
+    this.boards.saveSoon();
+    this.controller.kick();
+    this.toast.show(t('board.deletedMany', { n: gone.length }), {
+      action: {
+        label: t('toast.undo'),
+        run: () => {
+          // 按删的反序放回原来的位置
+          for (const { i, b } of [...gone].reverse()) this.boards.data.boards.splice(Math.min(i, this.boards.data.boards.length), 0, b);
+          this.boards.saveSoon();
+          this.toast.show(t('toast.undone'));
+        },
+      },
+    });
+  };
+
+  private duplicateBoards = (ids: readonly string[]): void => {
+    let n = 0;
+    for (const id of ids) if (duplicateBoard(this.boards.data, id)) n++;
+    if (!n) return;
+    this.boards.saveSoon();
+    this.toast.show(t('board.duplicatedMany', { n }));
+  };
+
+  /** 合并情绪板：留下 ids 里第一个（菜单里排在最前面的），正开着其中一个就打开合并后的 */
+  private mergeBoards = (ids: readonly string[]): void => {
+    const open = this.boardView.board;
+    const wasOpen = !!open && this.boardView.isOpen && ids.includes(open.id);
+    if (open && ids.includes(open.id) && open.id !== ids[0]) this.boardView.detach();
+    const m = mergeBoards(this.boards.data, ids);
+    if (!m) return;
+    this.boards.saveSoon();
+    this.toast.show(t('board.merged', { n: ids.length, name: m.name }));
+    if (wasOpen) this.openBoard(m.id);
+    this.controller.kick();
   };
 
   // ───────────── 图片 ─────────────

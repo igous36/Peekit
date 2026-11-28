@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
-  loadSets, parseSets, currentSet, createSet, renameSet, deleteSet, duplicateSet, setCurrent, uniqueSetName, nameFromSources,
+  loadSets, parseSets, currentSet, createSet, renameSet, deleteSet, duplicateSet, mergeSets, setCurrent, uniqueSetName, nameFromSources,
   SET_NAME_MAX, SETS_VERSION,
 } from './sets';
 import { emptySaved, addSources } from './library';
@@ -128,5 +128,47 @@ describe('复制预览集（2026-11-18）', () => {
     // 再复制一次：重名加序号
     expect(duplicateSet(s, s.sets[0].id, ids)!.name).toBe('我的作品 副本 2');
     expect(duplicateSet(s, 'nope', ids)).toBeNull();
+  });
+});
+
+describe('合并预览集（2026-11-28）', () => {
+  function threeSets() {
+    const s = loadSets(null, null, ids);
+    const a = s.sets[0];
+    a.name = 'A';
+    a.library.sources.push({ path: 'D:/art/a', kind: 'folder' });
+    a.library.series.push({ id: 'sr1', name: '夏日', color: '#111111' });
+    a.library.works['D:/art/a/1.png'] = { series: 'sr1', customTitle: 'A 的标题', rating: 3 };
+    a.library.works['D:/art/shared.png'] = { removed: true };
+    const b = createSet(s, 'B', ids);
+    b.library.sources.push({ path: 'D:/ART/A', kind: 'folder' }, { path: 'D:/art/b', kind: 'folder' });
+    b.library.series.push({ id: 'sr1', name: '改过名', color: '#222222' }, { id: 'sr2', name: '夜行', color: '#333333' });
+    b.library.works['D:/art/a/1.png'] = { customTitle: 'B 的标题' };
+    b.library.works['D:/art/shared.png'] = { rating: 5 };
+    b.library.works['D:/art/b/2.png'] = { series: 'sr2' };
+    const c = createSet(s, 'C', ids);
+    return { s, a, b, c };
+  }
+
+  it('来源取并集，系列和作品先出现的为准，移除标记被没移除的覆盖', () => {
+    const { s, a, b } = threeSets();
+    const m = mergeSets(s, [b.id, a.id])!;
+    expect(m).toBe(a);
+    expect(s.sets.map((x) => x.name)).toEqual(['A', 'C']);
+    expect(a.library.sources.map((x) => x.path)).toEqual(['D:/art/a', 'D:/art/b']);
+    expect(a.library.series.map((x) => x.name)).toEqual(['夏日', '夜行']);
+    expect(a.library.works['D:/art/a/1.png'].customTitle).toBe('A 的标题');
+    expect(a.library.works['D:/art/shared.png']).toEqual({ rating: 5 });
+    expect(a.library.works['D:/art/b/2.png'].series).toBe('sr2');
+    expect(a.count).toBe(3);
+  });
+
+  it('当前预览集被并掉就换成留下的那个；不足两个不合并', () => {
+    const { s, a, b, c } = threeSets();
+    s.current = c.id;
+    expect(mergeSets(s, [c.id])).toBeNull();
+    mergeSets(s, [b.id, c.id]);
+    expect(s.current).toBe(b.id);
+    expect(s.sets.map((x) => x.id)).toEqual([a.id, b.id]);
   });
 });

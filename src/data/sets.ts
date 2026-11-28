@@ -2,7 +2,7 @@
 // 全部存在同一个 library.json 里（key "sets"，version 3）。纯函数，直接改传进来的数据。
 //
 // 旧版（v2，只有一个作品库，key "library"）会迁移成第一个预览集；旧 key 原样保留不删，方便回退。
-import { emptySaved, parseSaved, type SavedLibrary } from './library';
+import { addSources, emptySaved, parseSaved, type SavedLibrary } from './library';
 import { t } from '../i18n';
 
 export const SETS_VERSION = 3;
@@ -107,6 +107,34 @@ export function duplicateSet(s: SavedSets, id: string, makeId: () => string = ne
   };
   s.sets.splice(i + 1, 0, copy);
   return copy;
+}
+
+/**
+ * 合并预览集（2026-11-28，三道杠菜单里多选后“合并”）：按列表顺序最靠前的那个留下（名字、位置不变），
+ * 其余几个并进来——
+ * - 导入来源取并集（同一个路径只留一个）；
+ * - 系列按 id 合并，先出现的为准；按文件夹自动建的系列（folderSeries）也是先出现的为准；
+ * - 作品记录（标题、星级、系列归属…）按文件路径合并，先出现的为准；但先出现的那条是“已移除”、后来的没移除，就用后来的。
+ * 其余几个删掉；当前预览集被并掉了就换成留下的那个。返回留下的那个；找得到的不足两个返回 null
+ */
+export function mergeSets(s: SavedSets, ids: readonly string[]): PreviewSet | null {
+  const picked = s.sets.filter((x) => ids.includes(x.id));
+  if (picked.length < 2) return null;
+  const [dst, ...rest] = picked;
+  const lib = dst.library;
+  for (const src of rest) {
+    addSources(lib, src.library.sources.map((x) => ({ ...x })));
+    for (const sr of src.library.series) if (!lib.series.some((x) => x.id === sr.id)) lib.series.push({ ...sr });
+    for (const [k, v] of Object.entries(src.library.folderSeries)) if (!(k in lib.folderSeries)) lib.folderSeries[k] = v;
+    for (const [p, w] of Object.entries(src.library.works)) {
+      const have = lib.works[p];
+      if (!have || (have.removed && !w.removed)) lib.works[p] = structuredClone(w);
+    }
+  }
+  dst.count = Object.values(lib.works).filter((w) => !w.removed).length;
+  if (rest.some((x) => x.id === s.current)) s.current = dst.id;
+  s.sets = s.sets.filter((x) => !rest.includes(x));
+  return dst;
 }
 
 /** 改名：去掉首尾空白；空名字不改，返回是否改了 */

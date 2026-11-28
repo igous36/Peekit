@@ -11,7 +11,7 @@ import {
   BOARD_GAP, GROUP_GAP, adjacent, bounds, components, fitSize, justify, overlap, type Box,
 } from '../engine/board-layout';
 import { BoxGrid } from '../engine/box-grid';
-import { parseMarks, type BoardMark } from '../engine/marks';
+import { contentBounds, moveMark, newMarkId, parseMarks, type BoardMark } from '../engine/marks';
 
 export const BOARDS_VERSION = 1;
 /** 情绪板名字的长度上限（和预览集一样） */
@@ -200,6 +200,52 @@ export function deleteBoard(data: SavedBoards, id: string): Board | null {
   const i = data.boards.findIndex((x) => x.id === id);
   if (i < 0) return null;
   return data.boards.splice(i, 1)[0];
+}
+
+/**
+ * 合并情绪板（2026-11-28，三道杠菜单里多选后“合并”）：ids 里第一个留下（名字、镜头不变），其余几个的照片、集合、
+ * 标注搬过来，按顺序一块一块摆在它右边（顶对齐，中间隔 GROUP_GAP × 2），不和原有的重叠。
+ * 已经在里面的同一张图跳过（那张图上的标注照样搬）。照片、集合、标注都换新 id，避免撞号；集合颜色照旧。
+ * 搬完把其余几个删掉。返回留下的那个；找得到的不足两个返回 null
+ */
+export function mergeBoards(data: SavedBoards, ids: readonly string[], now = Date.now()): Board | null {
+  const list = ids.map((id) => data.boards.find((b) => b.id === id)).filter((b): b is Board => !!b);
+  if (list.length < 2) return null;
+  const [dst, ...rest] = list;
+  const empty = (b: Board) => !b.items.length && !b.marks?.length;
+  let right = 0, top = 0, started = !empty(dst);
+  if (started) {
+    const bb = contentBounds(dst.items, dst.marks);
+    right = bb.x + bb.w;
+    top = bb.y;
+  }
+  for (const src of rest) {
+    if (empty(src)) continue;
+    const sb = contentBounds(src.items, src.marks);
+    const dx = right + (started ? GROUP_GAP * 2 : 0) - sb.x, dy = top - sb.y;
+    const gmap = new Map<string, string>();
+    for (const g of src.groups) {
+      const id = newGroupId();
+      gmap.set(g.id, id);
+      dst.groups.push({ id, color: g.color });
+    }
+    for (const it of src.items) {
+      if (hasPhoto(dst, it)) continue;
+      dst.items.push({ ...structuredClone(it), id: newItemId(), x: it.x + dx, y: it.y + dy, group: gmap.get(it.group) ?? addGroup(dst).id });
+    }
+    for (const m of src.marks ?? []) {
+      const c = structuredClone(m);
+      moveMark(c, dx, dy);
+      c.id = newMarkId();
+      (dst.marks ??= []).push(c);
+    }
+    right = sb.x + dx + sb.w;
+    started = true;
+  }
+  pruneGroups(dst);
+  dst.updatedAt = now;
+  for (const src of rest) deleteBoard(data, src.id);
+  return dst;
 }
 
 /** 同一张图（同一个文件 / 同一幅示例作品）已经在这个情绪板里了 */

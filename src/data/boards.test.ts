@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addPhotos, createBoard, deleteBoard, duplicateBoard, emptyBoards, hasPhoto, mergeGroups, parseBoards, pickGroupColor,
+  addPhotos, createBoard, deleteBoard, duplicateBoard, emptyBoards, hasPhoto, mergeBoards, mergeGroups, parseBoards, pickGroupColor,
   removeItems, renameBoard, splitGroups, uniqueBoardName, type PhotoSource,
 } from './boards';
 import { BOARD_GAP, components, overlap } from '../engine/board-layout';
@@ -126,5 +126,43 @@ describe('读回来的数据', () => {
     expect(d.boards).toHaveLength(1);
     expect(d.boards[0].items.map((it) => it.id)).toEqual(['i1']);
     expect(d.boards[0].groups.map((g) => g.id)).toEqual(['g1']);
+  });
+});
+
+describe('合并情绪板（2026-11-28）', () => {
+  it('其余几个的照片、集合、标注搬到第一个右边，不重叠，id 换新，同一张图跳过，然后删掉', () => {
+    const d = emptyBoards();
+    const a = createBoard(d, 'A');
+    addPhotos(a, [photo(1), photo(2)]);
+    const b = createBoard(d, 'B');
+    addPhotos(b, [photo(2), photo(3), photo(4)]);
+    b.marks = [{ id: 'mk-1', kind: 'note', x: b.items[0].x, y: b.items[0].y, w: 100, h: 80, text: '看这里', color: 0, size: 16 }];
+    const c = createBoard(d, 'C');
+    addPhotos(c, [photo(5)]);
+    const bGroups = b.groups.map((g) => g.id);
+    const m = mergeBoards(d, [a.id, b.id, c.id])!;
+    expect(m).toBe(a);
+    expect(d.boards.map((x) => x.name)).toEqual(['A']);
+    expect(a.items.map((it) => it.path)).toEqual(['C:/img/1.png', 'C:/img/2.png', 'C:/img/3.png', 'C:/img/4.png', 'C:/img/5.png']);
+    expect(new Set(a.items.map((it) => it.id)).size).toBe(5);
+    for (let i = 0; i < a.items.length; i++) {
+      for (let j = i + 1; j < a.items.length; j++) expect(overlap(a.items[i], a.items[j])).toBe(false);
+    }
+    // 集合：每张照片都有集合，没有沿用 B 的旧 id
+    for (const it of a.items) expect(a.groups.some((g) => g.id === it.group)).toBe(true);
+    expect(a.groups.some((g) => bGroups.includes(g.id))).toBe(false);
+    // 标注跟着 B 的照片一起挪了位置，id 换新
+    expect(a.marks).toHaveLength(1);
+    expect(a.marks![0].id).not.toBe('mk-1');
+    const moved = a.items.find((it) => it.path === 'C:/img/3.png')!;
+    expect(a.marks![0].kind === 'note' && a.marks![0].x).toBeGreaterThan(Math.max(...a.items.slice(0, 2).map((it) => it.x + it.w)));
+    expect(moved.x).toBeGreaterThan(Math.max(...a.items.slice(0, 2).map((it) => it.x + it.w)));
+  });
+
+  it('不足两个不合并', () => {
+    const d = emptyBoards();
+    const a = createBoard(d, 'A');
+    expect(mergeBoards(d, [a.id, 'nope'])).toBeNull();
+    expect(d.boards).toHaveLength(1);
   });
 });
