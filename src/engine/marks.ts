@@ -5,6 +5,7 @@
 //
 // 2026-11-28 改成“真画笔”：直线、箭头、手绘是画上去的笔触，画完就固定（不能选中、拖动）；
 // 橡皮也是一笔（EraseMark），擦掉它之前画的笔触里它划过的地方，之后再画的不受影响。便签、色卡还是可以拖动的对象，橡皮不擦它们。
+import { color as lightColor, colorDark } from '../tokens';
 import { bounds, type Box } from './board-layout';
 import { normalizeHex } from './color';
 
@@ -13,8 +14,25 @@ export const MARK_COLORS = [
   { key: 'pink', note: '#FFC9D6', ink: '#D9436F' },
   { key: 'blue', note: '#C7E3FF', ink: '#2F7AD6' },
   { key: 'green', note: '#CDEDC4', ink: '#3A9447' },
-  { key: 'gray', note: '#F2F1EE', ink: '#2A2A2A' },
+  { key: 'gray', note: '#F2F1EE', ink: lightColor['color-mark-ink'] },
 ] as const;
+
+// 墨色（2026-11-28）：跟着底色深浅走，浅底上是深墨、深底上是浅墨（设计变量 color-mark-ink）。
+// 其余四个颜色深浅底上都一样。存的还是下标，换深浅色不用改数据。
+const isAutoInk = (i: number): boolean => MARK_COLORS[i]?.key === 'gray';
+
+/** 墨色在浅底 / 深底上的颜色 */
+export const autoInk = (dark: boolean): string => (dark ? colorDark : lightColor)['color-mark-ink'];
+
+/** 线和涂鸦实际画出来的颜色；dark = 画在深色底上（导出时按导出底色定） */
+export function markInk(i: number, dark: boolean): string {
+  return isAutoInk(i) ? autoInk(dark) : MARK_COLORS[i].ink;
+}
+
+/** 界面里（画布、置顶小窗、导出预览）用的颜色：墨色写成 CSS 变量，切换深浅色时自己跟着变 */
+export function markInkCss(i: number): string {
+  return isAutoInk(i) ? 'var(--color-mark-ink)' : MARK_COLORS[i].ink;
+}
 
 export interface NoteMark {
   id: string;
