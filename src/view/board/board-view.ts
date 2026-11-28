@@ -37,6 +37,10 @@ import { clamp, r3 } from '../../engine/math';
 import { isWheelNotch } from '../../engine/discrete';
 import { magnifyTargets } from '../../engine/magnify';
 import {
+  BADGE_HIDE_MS, FIT, RUBBER_RESET_MS, ZOOM_PER_PX, feedWheelGate, landWheelGate, maxZoom, newWheelGate, panBy, resetWheelGate,
+  rubberZoom, wheelPx, zoomAt, zoomPercent, type FsView, type FsWheelGate,
+} from '../../engine/fszoom';
+import {
   BOARD_GAP, GROUP_GAP, PHOTO_MAX_RESIZE, PHOTO_MIN_SIDE, SNAP_PX, UNSNAP_PX, bounds, fitCam, focusCam, gather, nearestBox,
   neighborIn, overlap, readingOrder, repack, separate, shelfPack, snapPosition, toWorld, zoomAround,
   type Box, type Cam, type Guide, type Snap,
@@ -49,7 +53,7 @@ import { spring } from '../../tokens';
 import { prefs, wheelCanToggleFullscreen } from '../../prefs';
 import { markSvg, MOOD_BOARDS, WORDMARK_HEIGHT, writeMark } from '../wordmark';
 import { MarkLayer } from './board-marks';
-import { MARK_COLORS, contentBounds, type MarkTool } from '../../engine/marks';
+import { ERASER_SIZES, MARK_COLORS, contentBounds, type MarkTool } from '../../engine/marks';
 
 /** 标注工具条的图标（2026-11-20）：选择、便签、箭头、直线、画笔、色卡 */
 const ICON_CURSOR = ['M6 3l12 9-5.5 1.2L15 19l-2.5 1.2-2.6-5.8L6 18Z'];
@@ -207,6 +211,18 @@ export class BoardView {
   private selected = new Set<string>();
   private focus: { id: string; prev: Cam } | null = null;
   private fullState: { id: string; t: Scalar; rect0: { cx: number; cy: number; w: number; h: number } } | null = null;
+  /**
+   * 全屏照片的缩放（2026-11-28，和预览里的全屏一样）：z = 1 是适应屏幕，(px, py) 是画面中心相对屏幕中心的偏移（屏幕 px）。
+   * 三个弹簧；滚轮闸门管“适应屏幕后继续往下滚：先回弹、再退出”
+   */
+  private fz = scalar(1);
+  private fpx = scalar(0);
+  private fpy = scalar(0);
+  private fsGate: FsWheelGate = newWheelGate();
+  private fsUnderTimer = 0;
+  private fsPan: { id: number; x0: number; y0: number; px0: number; py0: number } | null = null;
+  private fullBadge!: HTMLElement;
+  private badgeTimer = 0;
   private hiResUrl: { id: string; url: string } | null = null;
   private hiResTimer = 0;
   private targetGroup: string | null = null;
@@ -245,6 +261,11 @@ export class BoardView {
   private marks: MarkLayer;
   private toolBtns = new Map<MarkTool, HTMLButtonElement>();
   private colorDots: HTMLButtonElement[] = [];
+  /** 粗细（2026-11-28）：四个按钮，用画笔、直线、箭头、橡皮时才显示 */
+  private sizeBtns: HTMLButtonElement[] = [];
+  private sizeGroup!: HTMLElement;
+  /** 橡皮的光标：一个和橡皮一样大的圈，跟着指针走 */
+  private ring!: HTMLElement;
   /** 撤销 / 重做标注的按钮（2026-11-28） */
   private undoBtn!: HTMLButtonElement;
   private redoBtn!: HTMLButtonElement;
@@ -304,12 +325,18 @@ export class BoardView {
     this.fullImg = el('img', { class: 'board-full-img', alt: '', draggable: 'false', decoding: 'async' });
     this.fullCanvas.append(this.fullImg);
     this.fullSt = new Styled(this.fullCanvas);
-    this.full = el('div', { class: 'board-full', hidden: true }, [this.fullBg.el, this.fullCanvas]);
+    this.fullBadge = el('div', { class: 'zoom-badge board-full-badge', 'aria-hidden': 'true' });
+    this.full = el('div', { class: 'board-full', hidden: true }, [this.fullBg.el, this.fullCanvas, this.fullBadge]);
     this.full.addEventListener('dblclick', () => this.closeFull());
+    // 滚轮缩放、放大后拖动平移（2026-11-28，和预览里的全屏一样）
     this.full.addEventListener('wheel', (e) => {
       e.preventDefault();
-      if (e.deltaY > 0) this.closeFull();
+      this.fullWheel(e);
     }, { passive: false });
+    this.full.addEventListener('pointerdown', this.onFullDown);
+    this.full.addEventListener('pointermove', this.onFullMove);
+    this.full.addEventListener('pointerup', this.onFullUp);
+    this.full.addEventListener('pointercancel', this.onFullUp);
 
     // 标注层（2026-11-20）：在画布里、所有照片上面
     this.marks = new MarkLayer({
@@ -332,16 +359,20 @@ export class BoardView {
     const canvas = el('div', { class: 'board-canvas', tabindex: 0, 'data-i18n-aria': 'board.aria' }, [
       dots, major, world, this.guides, marquee, this.empty, ...edges,
     ]);
+    this.ring = el('div', { class: 'board-brush-ring', 'aria-hidden': 'true', hidden: true });
     this.root = el('section', { class: 'board', hidden: true }, [
       canvas,
       el('div', { class: 'board-drag', 'data-tauri-drag-region': '' }),
       this.bar,
       this.zoomBtn,
       tools,
+      this.ring,
       this.full,
     ]);
     canvas.addEventListener('pointerdown', this.onDown);
     canvas.addEventListener('pointermove', this.onHover);
+    canvas.addEventListener('pointermove', this.moveRing);
+    canvas.addEventListener('pointerleave', () => (this.ring.hidden = true));
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onUp);
@@ -391,6 +422,17 @@ export class BoardView {
       });
       return b;
     });
+    // 粗细（2026-11-28）：四档；画笔（直线、箭头、手绘共用）和橡皮各记各的
+    const sizeKeys = ['marks.size.0', 'marks.size.1', 'marks.size.2', 'marks.size.3'] as const;
+    this.sizeBtns = sizeKeys.map((key, i) => {
+      const label = t(key);
+      const b = el('button', { type: 'button', role: 'radio', class: 'board-size', 'aria-label': label, title: label }, [el('span')]);
+      (b.firstElementChild as HTMLElement).style.setProperty('--d', `${[4, 7, 11, 16][i]}px`);
+      b.addEventListener('click', () => this.setSize(i));
+      return b;
+    });
+    this.sizeGroup = el('div', { class: 'board-sizes', role: 'radiogroup', 'aria-label': t('marks.size'), title: t('marks.sizeHint') }, this.sizeBtns);
+    this.loadSizes();
     // 撤销 / 重做（2026-11-28）：没得撤销 / 重做时变灰
     const histBtn = (icon: string[], name: MessageKey, key: string, run: () => void) => {
       const label = t('check.withKey', { name: t(name), key });
@@ -403,7 +445,7 @@ export class BoardView {
     this.redoBtn = histBtn(ICON_REDO, 'marks.redo', 'Ctrl+Y', () => this.marks.redo());
     const sep = () => el('span', { class: 'board-tools-sep', 'aria-hidden': 'true' });
     const bar = el('div', { class: 'board-tools', role: 'toolbar', 'data-i18n-aria': 'marks.toolbar' }, [
-      ...btns, sep(), this.undoBtn, this.redoBtn, sep(), ...this.colorDots,
+      ...btns, this.sizeGroup, sep(), this.undoBtn, this.redoBtn, sep(), ...this.colorDots,
     ]);
     bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     return bar;
@@ -411,11 +453,71 @@ export class BoardView {
 
   private setTool(k: MarkTool): void {
     this.marks.tool = k;
-    if (k !== 'eraser') this.marks.setEraseHover(null);
     for (const [key, b] of this.toolBtns) b.setAttribute('aria-pressed', String(key === k));
     this.root.dataset.tool = k;
     if (k !== 'select') this.marks.select(null);
+    if (k !== 'eraser') this.ring.hidden = true;
+    this.paintSizes();
   }
+
+  // ───────────── 粗细（2026-11-28） ─────────────
+
+  private static readonly SIZE_KEY = 'peekit:brush';
+
+  /** 上次用的粗细（只在本机记） */
+  private loadSizes(): void {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BoardView.SIZE_KEY) ?? 'null') as { pen?: unknown; eraser?: unknown } | null;
+      const ok = (v: unknown) => typeof v === 'number' && v >= 0 && v <= 3 && Number.isInteger(v);
+      if (raw && ok(raw.pen)) this.marks.penSize = raw.pen as number;
+      if (raw && ok(raw.eraser)) this.marks.eraserSize = raw.eraser as number;
+    } catch {
+      /* 读不了就用默认的 */
+    }
+  }
+
+  private setSize(i: number): void {
+    const k = Math.max(0, Math.min(3, i));
+    if (this.marks.tool === 'eraser') this.marks.eraserSize = k;
+    else this.marks.penSize = k;
+    try {
+      localStorage.setItem(BoardView.SIZE_KEY, JSON.stringify({ pen: this.marks.penSize, eraser: this.marks.eraserSize }));
+    } catch {
+      /* 存不了就算了 */
+    }
+    this.paintSizes();
+    this.sizeRing();
+  }
+
+  /** 粗细按钮：只在画笔类工具和橡皮时显示，亮当前这一档 */
+  private paintSizes(): void {
+    const tool = this.marks.tool;
+    const on = tool === 'pen' || tool === 'line' || tool === 'arrow' || tool === 'eraser';
+    this.sizeGroup.hidden = !on;
+    const cur = tool === 'eraser' ? this.marks.eraserSize : this.marks.penSize;
+    this.sizeBtns.forEach((b, i) => b.setAttribute('aria-checked', String(i === cur)));
+  }
+
+  /** 光标圈的大小 = 橡皮在屏幕上的直径 */
+  private sizeRing(): void {
+    const d = ERASER_SIZES[this.marks.eraserSize];
+    this.ring.style.width = this.ring.style.height = `${d}px`;
+    this.ring.style.marginLeft = this.ring.style.marginTop = `${-d / 2}px`;
+  }
+
+  /** 用橡皮时光标圈跟着指针（画的时候也跟） */
+  private moveRing = (e: PointerEvent): void => {
+    if (this.marks.tool !== 'eraser' || this.fullState || this.focus) {
+      this.ring.hidden = true;
+      return;
+    }
+    const r = this.root.getBoundingClientRect();
+    if (this.ring.hidden) {
+      this.sizeRing();
+      this.ring.hidden = false;
+    }
+    this.ring.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px)`;
+  };
 
   /** 撤销 / 重做按钮能不能点（每帧调，没变不改 DOM） */
   private paintHistory(): void {
@@ -831,6 +933,7 @@ export class BoardView {
   }
 
   openFull(n: Node): void {
+    this.resetFullView();
     const rect0 = this.screenRect(n.it);
     this.fullState = { id: n.it.id, t: scalar(0), rect0 };
     this.fullState.t.t = 1;
@@ -876,6 +979,10 @@ export class BoardView {
     const f = this.fullState;
     if (!f || f.t.t === 0) return;
     f.t.t = 0;
+    // 缩小回照片原位的同时，放大的画面也弹回适应屏幕
+    this.setFullView(FIT);
+    this.fsPan = null;
+    this.full.classList.remove('is-zoomed', 'is-panning');
     const n = this.nodes.get(f.id);
     if (n) f.rect0 = this.screenRect(n.it);
     this.host.setFullscreen(false);
@@ -897,12 +1004,115 @@ export class BoardView {
     const j = neighborIn(list, i, dx, dy);
     if (j < 0) return;
     f.id = list[j].id;
+    this.resetFullView();
     this.paintFull();
     this.layoutFull();
     this.requestHiRes(list[j]);
     this.fullCanvas.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     this.host.kick();
   }
+
+  // ───────────── 全屏照片的缩放（2026-11-28） ─────────────
+
+  /** 全屏照片适应屏幕时在屏幕上的大小（缩放的基准） */
+  private fullBase(): { w: number; h: number; naturalW?: number } {
+    const n = this.fullState && this.nodes.get(this.fullState.id);
+    if (!n) return { w: this.vw, h: this.vh };
+    const r = magnifyTargets(n.it.w / n.it.h, this.vw, this.vh).full;
+    return { w: r.w, h: r.h, naturalW: n.it.pw };
+  }
+
+  private setFullView(v: FsView): void {
+    this.fz.t = v.z;
+    this.fpx.t = v.px;
+    this.fpy.t = v.py;
+    this.full.classList.toggle('is-zoomed', v.z > 1.01);
+    this.host.kick();
+  }
+
+  /** 换了一张 / 刚打开：直接回到适应屏幕（不做动画） */
+  private resetFullView(): void {
+    for (const sc of [this.fz, this.fpx, this.fpy]) sc.vel = 0;
+    this.fz.v = this.fz.t = 1;
+    this.fpx.v = this.fpx.t = 0;
+    this.fpy.v = this.fpy.t = 0;
+    resetWheelGate(this.fsGate);
+    window.clearTimeout(this.fsUnderTimer);
+    this.fsPan = null;
+    this.full.classList.remove('is-zoomed', 'is-panning');
+  }
+
+  /**
+   * 全屏时的滚轮：以光标为中心缩放；已经是适应屏幕时往下滚，先缩一点点（橡皮筋），
+   * 继续往下（累计超过 EXIT_UNDER）就退出全屏，回到情绪板；停下一会儿橡皮筋弹回。规则见 engine/fszoom.ts
+   */
+  private fullWheel(e: WheelEvent): void {
+    const f = this.fullState;
+    if (!f || f.t.t !== 1) return;
+    const now = performance.now();
+    const b = this.fullBase();
+    const dy = wheelPx(e.deltaY, e.deltaMode, this.vh);
+    const view: FsView = { z: this.fz.t, px: this.fpx.t, py: this.fpy.t };
+    window.clearTimeout(this.fsUnderTimer);
+    let act = feedWheelGate(this.fsGate, dy, now, view.z);
+    if (act === 'exit' && !wheelCanToggleFullscreen(prefs())) act = 'rubber';
+    if (act === 'exit') {
+      this.closeFull();
+      return;
+    }
+    if (act === 'zoom') {
+      const zMax = maxZoom(b.w, b.naturalW, window.devicePixelRatio || 1);
+      const next = zoomAt(view, Math.exp(-dy * ZOOM_PER_PX), e.clientX, e.clientY, b.w, b.h, this.vw, this.vh, zMax);
+      if (dy > 0 && view.z > 1.0001 && next.z <= 1.0001) landWheelGate(this.fsGate, now);
+      this.setFullView(next);
+    } else {
+      this.setFullView({ z: rubberZoom(this.fsGate.under), px: 0, py: 0 });
+    }
+    this.showFullBadge();
+    this.fsUnderTimer = window.setTimeout(() => {
+      resetWheelGate(this.fsGate);
+      if (this.fz.t < 1) this.setFullView(FIT);
+    }, RUBBER_RESET_MS);
+  }
+
+  /** 缩放时屏幕底部显示倍率（原图像素的百分比），停下后隐藏 */
+  private showFullBadge(): void {
+    const b = this.fullBase();
+    this.fullBadge.textContent = `${zoomPercent(Math.max(1, this.fz.t), b.w, b.naturalW, window.devicePixelRatio || 1)}%`;
+    this.fullBadge.classList.add('is-visible');
+    window.clearTimeout(this.badgeTimer);
+    this.badgeTimer = window.setTimeout(() => this.fullBadge.classList.remove('is-visible'), BADGE_HIDE_MS);
+  }
+
+  /** 放大了：按住拖动平移画面（跟手） */
+  private onFullDown = (e: PointerEvent): void => {
+    if (e.button !== 0 || !this.fullState || this.fz.t <= 1.01) return;
+    e.preventDefault();
+    this.fsPan = { id: e.pointerId, x0: e.clientX, y0: e.clientY, px0: this.fpx.t, py0: this.fpy.t };
+    try {
+      this.full.setPointerCapture(e.pointerId);
+    } catch {
+      /* 忽略 */
+    }
+    this.full.classList.add('is-panning');
+  };
+
+  private onFullMove = (e: PointerEvent): void => {
+    const p = this.fsPan;
+    if (!p || e.pointerId !== p.id) return;
+    const b = this.fullBase();
+    const v = panBy({ z: this.fz.t, px: p.px0, py: p.py0 }, e.clientX - p.x0, e.clientY - p.y0, b.w, b.h, this.vw, this.vh);
+    this.fpx.v = this.fpx.t = v.px;
+    this.fpy.v = this.fpy.t = v.py;
+    this.fpx.vel = this.fpy.vel = 0;
+    this.host.kick();
+  };
+
+  private onFullUp = (e: PointerEvent): void => {
+    if (!this.fsPan || e.pointerId !== this.fsPan.id) return;
+    this.fsPan = null;
+    this.full.classList.remove('is-panning');
+  };
 
   // ───────────── 改动：加照片、移除、整理 ─────────────
 
@@ -1188,10 +1398,10 @@ export class BoardView {
 
   private onHover = (e: PointerEvent): void => {
     if (this.drag || e.buttons) return;
-    this.marks.hover(e.clientX, e.clientY);
     let cursor = '';
     if (this.space) cursor = 'grab';
     else if (this.focus) cursor = 'grab';
+    else if (this.marks.tool === 'eraser') cursor = 'none';
     else if (this.marks.tool !== 'select') cursor = 'crosshair';
     else {
       const h = this.handleAt(e.clientX, e.clientY);
@@ -1763,6 +1973,13 @@ export class BoardView {
     const mod = e.ctrlKey || e.metaKey;
     // 标注（2026-11-20）：工具快捷键；Esc 先退回选择工具、再取消选中的标注；Delete 删选中的标注
     const toolKey: Record<string, MarkTool> = { v: 'select', n: 'note', a: 'arrow', l: 'line', p: 'pen', e: 'eraser' };
+    // [ / ] 调画笔、橡皮的粗细（2026-11-28）
+    if (!mod && !e.altKey && (e.key === '[' || e.key === ']') && !this.sizeGroup.hidden) {
+      e.preventDefault();
+      const cur = this.marks.tool === 'eraser' ? this.marks.eraserSize : this.marks.penSize;
+      this.setSize(cur + (e.key === ']' ? 1 : -1));
+      return;
+    }
     // 撤销 / 重做标注（2026-11-28）：Ctrl+Z；Ctrl+Y 或 Ctrl+Shift+Z
     const k = e.key.toLowerCase();
     if (mod && !e.altKey && (k === 'z' || k === 'y') && !this.fullState) {
@@ -1892,6 +2109,9 @@ export class BoardView {
     const f = this.fullState;
     if (f) {
       busy = !stepScalar(f.t, spring.magnify, dt) || busy;
+      busy = !stepScalar(this.fz, spring.fsZoom, dt, 1e-4) || busy;
+      busy = !stepScalar(this.fpx, spring.fsZoom, dt, 0.05) || busy;
+      busy = !stepScalar(this.fpy, spring.fsZoom, dt, 0.05) || busy;
       if (f.t.t === 0 && f.t.v === 0) {
         const fn = this.nodes.get(f.id);
         if (fn) {
@@ -2012,8 +2232,10 @@ export class BoardView {
         if (f.t.t === 0) f.rect0 = from;
         const to = magnifyTargets(n.it.w / n.it.h, vw, vh).full;
         const W = parseFloat(this.fullCanvas.style.width) || to.w;
-        const cx = from.cx + (to.cx - from.cx) * ft, cy = from.cy + (to.cy - from.cy) * ft;
-        const cw = from.w + (to.w - from.w) * ft;
+        // 全屏后的缩放和平移（适应屏幕时 z = 1、偏移 0）
+        const tcx = to.cx + this.fpx.v, tcy = to.cy + this.fpy.v, tw = to.w * this.fz.v;
+        const cx = from.cx + (tcx - from.cx) * ft, cy = from.cy + (tcy - from.cy) * ft;
+        const cw = from.w + (tw - from.w) * ft;
         const s = cw / W;
         const H = parseFloat(this.fullCanvas.style.height) || to.h;
         this.fullSt.set('transform', `translate(${r3(cx - W / 2)}px, ${r3(cy - H / 2)}px) scale(${r3(s)})`);

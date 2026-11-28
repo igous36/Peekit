@@ -1,27 +1,27 @@
 // 情绪板标注层（2026-11-20）：文字便签、箭头和直线、色卡、手绘涂鸦。数据和几何在 engine/marks.ts。
 //
 // 标注层是画布（board-world）里的一个子元素，在所有照片上面，跟着画布一起平移缩放（坐标就是画布坐标）。
-// 便签、色卡是 div；箭头、直线、手绘画在一张 SVG 里（线宽是画布单位，跟着缩放变粗变细，像真的画在画布上），
-// 每条线另有一条看不见的粗线（14 屏幕 px，不随缩放）用来点选。
+// 便签、色卡是 div，可以选中、拖动、改大小；直线、箭头、手绘是“画笔层”里的笔触。
 //
-// 交互（选择工具时）：
-// - 点一下选中（选中的便签 / 色卡有一圈蓝色描边，线两端出现把手），拖动挪位置；拖线两端的把手改端点
-// - 双击便签改文字（Esc / 点外面结束）；拖便签右下角改大小
+// 2026-11-28 改成真画笔：
+// - 直线、箭头、手绘画上去就固定，不能选中、拖动（点上去点到的是下面的照片 / 画布）；画完不切回选择，可以连着画
+// - 橡皮也是一笔：擦掉它之前画的笔触里它划过的地方（SVG 遮罩，见 buildPaint），之后再画的不受影响；便签、色卡不擦
+// - 画笔（直线、箭头、手绘共用）和橡皮的粗细各四档（PEN_SIZES / ERASER_SIZES），画的时候按当时的缩放换成画布单位
+// - 撤销 / 重做（Ctrl+Z / Ctrl+Y、Ctrl+Shift+Z，工具条上也有）：每次改完在 commit() 里记一份标注快照
+//   （engine/history.ts），撤销、重做就是换回前后那一份。换情绪板时清空
+//
+// 交互（选择工具时，只对便签、色卡）：
+// - 点一下选中（一圈蓝色描边），拖动挪位置；双击便签改文字（Esc / 点外面结束）；拖便签右下角改大小
 // - 点色卡上的色块复制色值
-// - Delete 删除选中的标注（可以撤销）；右键：编辑文字 / 换成箭头或直线 / 删除
-// 用别的工具时，由 BoardView 把画布上的按下、移动、松手转给这里（down / move / up）来新建标注。
-//
-// 2026-11-28：
-// - 撤销 / 重做（Ctrl+Z / Ctrl+Y、Ctrl+Shift+Z，工具条上也有）：每次改完（松手、打完字、改颜色、删除…）
-//   在 commit() 里记一份标注快照（engine/history.ts），撤销、重做就是换回前后那一份。换情绪板时清空
-// - 橡皮：按住拖过去，碰到的标注先变淡，松手一起删掉（算一步，能撤销）；悬停时要擦的那个先变淡。只擦标注，不碰照片
+// - Delete 删除选中的（可以撤销）；右键：编辑文字 / 删除
+// 用别的工具时，由 BoardView 把画布上的按下转给这里（down），移动、松手这里自己听。
 import { t } from '../../i18n';
 import { el, ICON_TRASH, ICON_PENCIL } from '../dom';
 import type { CtxItem } from '../context-menu';
 import type { Board } from '../../data/boards';
 import {
-  MARK_COLORS, arrowHead, hitMark, inkPath, moveMark, newMarkId, thinPoints,
-  type BoardMark, type LineMark, type InkMark, type MarkTool, type NoteMark, type SwatchMark,
+  ERASER_SIZES, MARK_COLORS, PEN_SIZES, arrowHead, eraseRegion, inkPath, moveMark, newMarkId, thinPoints,
+  type BoardMark, type EraseMark, type InkMark, type LineMark, type MarkTool, type NoteMark, type PaintMark, type SwatchMark,
 } from '../../engine/marks';
 import { SnapshotHistory } from '../../engine/history';
 import { r3 } from '../../engine/math';
@@ -29,12 +29,8 @@ import { r3 } from '../../engine/math';
 const NS = 'http://www.w3.org/2000/svg';
 /** 新便签在屏幕上的大小、字号（px），按当时的缩放换成画布单位 */
 const NOTE_W = 220, NOTE_H = 150, NOTE_FONT = 15;
-/** 新线条在屏幕上的粗细（px） */
-const LINE_W = 3;
-/** 拖动这么多屏幕 px 才算画了一条线 */
+/** 拖动这么多屏幕 px 才算画了一条直线 / 箭头 */
 const MIN_LINE_PX = 8;
-/** 橡皮在屏幕上的半径（px） */
-const ERASER_PX = 10;
 
 export interface MarkHost {
   /** 当前缩放 */
@@ -47,56 +43,124 @@ export interface MarkHost {
   contextMenu(items: CtxItem[], x: number, y: number, label: string): void;
   /** 选中了一个标注：照片的选中取消 */
   clearPhotoSelection(): void;
-  /** 画完一笔（箭头、直线、便签）后回到选择工具 */
+  /** 放好一张便签后回到选择工具 */
   toolDone(): void;
   /** 撤销 / 重做的历史变了（工具条上的按钮马上更新，不等下一帧） */
   historyChanged(): void;
 }
 
+/** 便签、色卡的节点 */
 interface MarkNode {
-  mark: BoardMark;
-  /** 便签、色卡是 div；线、手绘是 SVG 的 g */
-  el: HTMLElement | SVGGElement;
-  /** 线、手绘里看得见的那条 */
-  path?: SVGPathElement;
-  head?: SVGPathElement;
-  hit?: SVGPathElement;
+  mark: NoteMark | SwatchMark;
+  el: HTMLElement;
   text?: HTMLTextAreaElement;
+}
+
+/** 画笔层里一笔的 SVG 元素（画的过程中只改它们的 d） */
+interface PaintEls {
+  path: SVGPathElement;
+  head?: SVGPathElement;
 }
 
 type Gesture =
   | { kind: 'create-line'; id: number; mark: LineMark }
-  | { kind: 'create-ink'; id: number; mark: InkMark; raw: number[] }
+  | { kind: 'create-stroke'; id: number; mark: InkMark | EraseMark; raw: number[] }
   | { kind: 'move'; id: number; x0: number; y0: number; node: MarkNode; last: { x: number; y: number }; moved: boolean }
-  | { kind: 'resize'; id: number; node: MarkNode; x0: number; y0: number; w0: number; h0: number }
-  | { kind: 'end'; id: number; node: MarkNode; which: 1 | 2 }
-  | { kind: 'erase'; id: number; hits: Set<string>; last: { x: number; y: number } };
+  | { kind: 'resize'; id: number; node: MarkNode; x0: number; y0: number; w0: number; h0: number };
+
+let maskSeq = 0;
+
+/** 一笔的路径（直线 / 手绘 / 橡皮）和箭头头 */
+function strokeD(m: PaintMark): { d: string; head?: string } {
+  if (m.kind === 'line') {
+    const d = `M${r3(m.x1)} ${r3(m.y1)}L${r3(m.x2)} ${r3(m.y2)}`;
+    if (!m.arrow) return { d };
+    const [ax, ay, tx, ty, bx, by] = arrowHead(m);
+    return { d, head: `M${r3(ax)} ${r3(ay)}L${r3(tx)} ${r3(ty)}L${r3(bx)} ${r3(by)}` };
+  }
+  return { d: inkPath(m.pts) };
+}
+
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+
+/**
+ * 画笔层（2026-11-28）：按画的先后把笔触画进 svg。每遇到一笔橡皮，就把目前为止画的整组包进一个 g，
+ * 套上遮罩（白底，橡皮划过的地方是黑的 = 擦掉），后面再画的笔触接在外面，不受这一笔橡皮影响。
+ * 遮罩的范围是它之前所有笔触的外框（eraseRegion）。返回每一笔的元素（画的过程中只改 d，不用重建）
+ */
+export function buildPaint(svg: SVGSVGElement, marks: readonly BoardMark[]): Map<string, PaintEls> {
+  svg.replaceChildren();
+  const defs = svgEl('defs', {});
+  svg.append(defs);
+  const out = new Map<string, PaintEls>();
+  let group = svgEl('g', {});
+  marks.forEach((m, i) => {
+    if (m.kind === 'note' || m.kind === 'swatch') return;
+    const sd = strokeD(m);
+    if (m.kind === 'erase') {
+      const region = eraseRegion(marks, i);
+      const path = svgEl('path', {
+        d: sd.d, fill: 'none', stroke: '#000', 'stroke-width': r3(m.width), 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      });
+      out.set(m.id, { path });
+      // 之前没有笔触：这一笔什么也擦不到（元素不挂上去，画的时候照样能改 d）
+      if (!region) return;
+      const id = `peekit-erase-${++maskSeq}`;
+      const box = { x: r3(region.x - 1), y: r3(region.y - 1), width: r3(region.w + 2), height: r3(region.h + 2) };
+      const mask = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', ...box });
+      mask.append(svgEl('rect', { ...box, fill: '#fff' }), path);
+      defs.append(mask);
+      const wrap = svgEl('g', { mask: `url(#${id})` });
+      wrap.append(group);
+      group = svgEl('g', {});
+      group.append(wrap);
+      return;
+    }
+    const color = MARK_COLORS[m.color].ink;
+    const attrs = { class: 'board-ink-path', stroke: color, 'stroke-width': r3(m.width) };
+    const path = svgEl('path', { ...attrs, d: sd.d });
+    group.append(path);
+    let head: SVGPathElement | undefined;
+    if (m.kind === 'line') {
+      head = svgEl('path', { ...attrs, d: sd.head ?? '' });
+      group.append(head);
+    }
+    out.set(m.id, { path, head });
+  });
+  svg.append(group);
+  return out;
+}
 
 export class MarkLayer {
   readonly el: HTMLElement;
   private svg: SVGSVGElement;
-  private ends: [HTMLElement, HTMLElement];
   private board: Board | null = null;
+  /** 便签、色卡 */
   private nodes = new Map<string, MarkNode>();
+  /** 画笔层里每一笔的元素 */
+  private paint = new Map<string, PaintEls>();
   tool: MarkTool = 'select';
-  /** 新标注用的颜色（MARK_COLORS 的下标）；选中了标注时改的是它的颜色 */
+  /** 新标注用的颜色（MARK_COLORS 的下标）；选中了便签时改的是它的颜色 */
   color = 0;
+  /** 画笔、橡皮的粗细（PEN_SIZES / ERASER_SIZES 的下标） */
+  penSize = 1;
+  eraserSize = 1;
   selected: string | null = null;
   private gesture: Gesture | null = null;
   private editing: string | null = null;
   /** 撤销 / 重做：标注的快照 */
   private history = new SnapshotHistory<BoardMark[]>([]);
-  /** 橡皮悬停时要擦的那个 */
-  private eraseHover: string | null = null;
 
   constructor(private host: MarkHost) {
     this.svg = document.createElementNS(NS, 'svg');
     this.svg.setAttribute('class', 'board-ink');
     this.svg.setAttribute('width', '1');
     this.svg.setAttribute('height', '1');
-    this.ends = [el('span', { class: 'board-mark-end' }), el('span', { class: 'board-mark-end' })];
-    this.ends.forEach((h, i) => h.addEventListener('pointerdown', (e) => this.onEndDown(e, (i + 1) as 1 | 2)));
-    this.el = el('div', { class: 'board-marks' }, [this.svg as unknown as HTMLElement, ...this.ends]);
+    this.el = el('div', { class: 'board-marks' }, [this.svg as unknown as HTMLElement]);
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onUp);
@@ -115,10 +179,14 @@ export class MarkLayer {
     this.selected = null;
     this.editing = null;
     this.gesture = null;
-    this.eraseHover = null;
     this.history.reset(b?.marks ?? []);
     this.rebuild();
     this.host.historyChanged();
+  }
+
+  /** 正在画 / 拖标注（BoardView 用来判断按键、光标） */
+  get busy(): boolean {
+    return !!this.gesture || !!this.editing;
   }
 
   // ───────────── 撤销 / 重做（2026-11-28） ─────────────
@@ -138,7 +206,7 @@ export class MarkLayer {
     return this.history.canRedo;
   }
 
-  /** 撤销上一次改动；正在拖 / 画时不动。返回是否撤销了 */
+  /** 撤销上一次改动；正在画 / 拖时不动。返回是否撤销了 */
   undo(): boolean {
     return this.restore(() => this.history.undo());
   }
@@ -154,16 +222,10 @@ export class MarkLayer {
     if (!state) return false;
     this.board.marks = state;
     this.selected = null;
-    this.eraseHover = null;
     this.rebuild();
     this.host.changed();
     this.host.historyChanged();
     return true;
-  }
-
-  /** 正在画 / 拖标注（BoardView 用来判断按键、光标） */
-  get busy(): boolean {
-    return !!this.gesture || !!this.editing;
   }
 
   // ───────────── 建节点 ─────────────
@@ -171,12 +233,17 @@ export class MarkLayer {
   private rebuild(): void {
     for (const n of this.nodes.values()) n.el.remove();
     this.nodes.clear();
-    for (const m of this.marks) this.addNode(m);
+    for (const m of this.marks) if (m.kind === 'note' || m.kind === 'swatch') this.addNode(m);
+    this.rebuildPaint();
     this.paintSelection();
   }
 
-  private addNode(m: BoardMark): MarkNode {
-    const n: MarkNode = m.kind === 'note' ? this.noteNode(m) : m.kind === 'swatch' ? this.swatchNode(m) : this.lineNode(m);
+  private rebuildPaint(): void {
+    this.paint = buildPaint(this.svg, this.marks);
+  }
+
+  private addNode(m: NoteMark | SwatchMark): MarkNode {
+    const n: MarkNode = m.kind === 'note' ? this.noteNode(m) : this.swatchNode(m);
     this.nodes.set(m.id, n);
     this.update(n);
     return n;
@@ -196,7 +263,7 @@ export class MarkLayer {
     });
     node.addEventListener('contextmenu', (e) => this.onMarkMenu(e, n));
     grip.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || this.tool !== 'select') return;
       e.stopPropagation();
       e.preventDefault();
       this.select(m.id);
@@ -241,67 +308,33 @@ export class MarkLayer {
     return n;
   }
 
-  private lineNode(m: LineMark | InkMark): MarkNode {
-    const g = document.createElementNS(NS, 'g');
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('class', 'board-ink-path');
-    const hit = document.createElementNS(NS, 'path');
-    hit.setAttribute('class', 'board-ink-hit');
-    g.append(path);
-    let head: SVGPathElement | undefined;
-    if (m.kind === 'line') {
-      head = document.createElementNS(NS, 'path');
-      head.setAttribute('class', 'board-ink-path');
-      g.append(head);
-    }
-    g.append(hit);
-    this.svg.append(g);
-    const n: MarkNode = { mark: m, el: g, path, head, hit };
-    hit.addEventListener('pointerdown', (e) => this.onMarkDown(e as PointerEvent, n));
-    hit.addEventListener('contextmenu', (e) => this.onMarkMenu(e as MouseEvent, n));
-    return n;
-  }
-
-  /** 把数据写进节点（位置、大小、颜色、路径） */
+  /** 把数据写进便签、色卡的节点（位置、大小、颜色） */
   private update(n: MarkNode): void {
     const m = n.mark;
-    if (m.kind === 'note' || m.kind === 'swatch') {
-      const s = (n.el as HTMLElement).style;
-      s.left = `${r3(m.x)}px`;
-      s.top = `${r3(m.y)}px`;
-      s.width = `${r3(m.w)}px`;
-      s.height = `${r3(m.h)}px`;
-      if (m.kind === 'note') {
-        s.background = MARK_COLORS[m.color].note;
-        if (n.text) n.text.style.fontSize = `${r3(m.size)}px`;
-      } else {
-        // 色卡里的字号、内边距都按卡片宽度定
-        s.setProperty('--sw', `${r3(m.w)}px`);
-      }
-      return;
-    }
-    const color = MARK_COLORS[m.color].ink;
-    for (const p of [n.path, n.head]) {
-      if (!p) continue;
-      p.setAttribute('stroke', color);
-      p.setAttribute('stroke-width', String(r3(m.width)));
-    }
-    if (m.kind === 'line') {
-      const d = `M${r3(m.x1)} ${r3(m.y1)}L${r3(m.x2)} ${r3(m.y2)}`;
-      n.path!.setAttribute('d', d);
-      n.hit!.setAttribute('d', d);
-      if (m.arrow) {
-        const [ax, ay, tx, ty, bx, by] = arrowHead(m);
-        n.head!.setAttribute('d', `M${r3(ax)} ${r3(ay)}L${r3(tx)} ${r3(ty)}L${r3(bx)} ${r3(by)}`);
-      } else n.head!.setAttribute('d', '');
+    const s = n.el.style;
+    s.left = `${r3(m.x)}px`;
+    s.top = `${r3(m.y)}px`;
+    s.width = `${r3(m.w)}px`;
+    s.height = `${r3(m.h)}px`;
+    if (m.kind === 'note') {
+      s.background = MARK_COLORS[m.color].note;
+      if (n.text) n.text.style.fontSize = `${r3(m.size)}px`;
     } else {
-      const d = inkPath(m.pts);
-      n.path!.setAttribute('d', d);
-      n.hit!.setAttribute('d', d);
+      // 色卡里的字号、内边距都按卡片宽度定
+      s.setProperty('--sw', `${r3(m.w)}px`);
     }
   }
 
-  // ───────────── 选中 ─────────────
+  /** 画的过程中：只改这一笔的路径 */
+  private updateStroke(m: PaintMark): void {
+    const e = this.paint.get(m.id);
+    if (!e) return;
+    const sd = strokeD(m);
+    e.path.setAttribute('d', sd.d);
+    if (e.head) e.head.setAttribute('d', sd.head ?? '');
+  }
+
+  // ───────────── 选中（便签、色卡） ─────────────
 
   select(id: string | null): void {
     if (this.editing && this.editing !== id) {
@@ -315,33 +348,19 @@ export class MarkLayer {
 
   private paintSelection(): void {
     for (const [id, n] of this.nodes) n.el.classList.toggle('is-selected', id === this.selected);
-    this.paintEnds();
   }
 
-  /** 选中的线：两端的把手（屏幕上大小不变，靠 CSS 的 --bz） */
-  private paintEnds(): void {
-    const m = this.selected ? this.nodes.get(this.selected)?.mark : undefined;
-    const on = m?.kind === 'line';
-    this.ends.forEach((h, i) => {
-      h.hidden = !on;
-      if (on) {
-        h.style.left = `${r3(i ? m.x2 : m.x1)}px`;
-        h.style.top = `${r3(i ? m.y2 : m.y1)}px`;
-      }
-    });
-  }
-
-  /** 选中的标注的颜色（工具条上的色点用） */
+  /** 选中的便签的颜色（工具条上的色点用） */
   selectedColor(): number | null {
     const m = this.selected ? this.nodes.get(this.selected)?.mark : undefined;
-    return m && m.kind !== 'swatch' ? m.color : null;
+    return m?.kind === 'note' ? m.color : null;
   }
 
-  /** 工具条上点了色点：选中了标注就改它，否则作为新标注的颜色 */
+  /** 工具条上点了色点：选中了便签就改它，否则作为之后新画的颜色 */
   setColor(c: number): void {
     this.color = c;
     const n = this.selected ? this.nodes.get(this.selected) : undefined;
-    if (n && n.mark.kind !== 'swatch') {
+    if (n && n.mark.kind === 'note') {
       n.mark.color = c;
       this.update(n);
       this.commit();
@@ -362,7 +381,7 @@ export class MarkLayer {
     this.host.toast(t('marks.deleted'), {
       label: t('toast.undo'),
       run: () => {
-        if (!this.board) return;
+        if (!this.board || (m.kind !== 'note' && m.kind !== 'swatch')) return;
         this.marks.splice(Math.min(i, this.marks.length), 0, m);
         this.addNode(m);
         this.reorder();
@@ -372,13 +391,11 @@ export class MarkLayer {
     });
   }
 
-  /** SVG 里线的先后、便签的先后按数据顺序 */
+  /** 便签、色卡的先后按数据顺序 */
   private reorder(): void {
     for (const m of this.marks) {
       const n = this.nodes.get(m.id);
-      if (!n) continue;
-      if (m.kind === 'line' || m.kind === 'ink') this.svg.append(n.el);
-      else this.el.insertBefore(n.el, this.ends[0]);
+      if (n) this.el.append(n.el);
     }
   }
 
@@ -406,20 +423,13 @@ export class MarkLayer {
     }
   }
 
-  // ───────────── 新建（BoardView 转过来的按下 / 移动 / 松手） ─────────────
+  // ───────────── 新建（BoardView 转过来的按下） ─────────────
 
   /** 用非选择工具在画布上按下：开始画；返回是否接手了这次按下 */
   down(e: PointerEvent): boolean {
     if (!this.board || this.tool === 'select' || e.button !== 0) return false;
     const z = this.host.zoom();
     const p = this.host.toWorld(e.clientX, e.clientY);
-    if (this.tool === 'eraser') {
-      this.setEraseHover(null);
-      const g: Gesture = { kind: 'erase', id: e.pointerId, hits: new Set(), last: p };
-      this.gesture = g;
-      this.eraseAlong(g, p);
-      return true;
-    }
     if (this.tool === 'note') {
       const m: NoteMark = {
         id: newMarkId(), kind: 'note', x: p.x, y: p.y, w: NOTE_W / z, h: NOTE_H / z, text: '', color: this.color, size: NOTE_FONT / z,
@@ -432,23 +442,29 @@ export class MarkLayer {
       window.setTimeout(() => this.editNote(n), 0);
       return true;
     }
-    if (this.tool === 'pen') {
-      const m: InkMark = { id: newMarkId(), kind: 'ink', pts: [p.x, p.y, p.x, p.y], color: this.color, width: LINE_W / z };
+    this.select(null);
+    if (this.tool === 'pen' || this.tool === 'eraser') {
+      // 手绘、橡皮：按下就留一个点（点一下也算一笔）
+      const pts = [p.x, p.y, p.x, p.y];
+      const m: InkMark | EraseMark = this.tool === 'eraser'
+        ? { id: newMarkId(), kind: 'erase', pts, width: ERASER_SIZES[this.eraserSize] / z }
+        : { id: newMarkId(), kind: 'ink', pts, color: this.color, width: PEN_SIZES[this.penSize] / z };
       this.marks.push(m);
-      this.addNode(m);
-      this.gesture = { kind: 'create-ink', id: e.pointerId, mark: m, raw: [p.x, p.y] };
+      this.rebuildPaint();
+      this.gesture = { kind: 'create-stroke', id: e.pointerId, mark: m, raw: [p.x, p.y] };
       return true;
     }
     const m: LineMark = {
-      id: newMarkId(), kind: 'line', x1: p.x, y1: p.y, x2: p.x, y2: p.y, arrow: this.tool === 'arrow', color: this.color, width: LINE_W / z,
+      id: newMarkId(), kind: 'line', x1: p.x, y1: p.y, x2: p.x, y2: p.y, arrow: this.tool === 'arrow', color: this.color,
+      width: PEN_SIZES[this.penSize] / z,
     };
     this.marks.push(m);
-    this.addNode(m);
+    this.rebuildPaint();
     this.gesture = { kind: 'create-line', id: e.pointerId, mark: m };
     return true;
   }
 
-  // ───────────── 拖动标注 ─────────────
+  // ───────────── 拖动便签、色卡 ─────────────
 
   private onMarkDown(e: PointerEvent, n: MarkNode): void {
     if (this.tool !== 'select' || e.button !== 0) return;
@@ -460,52 +476,31 @@ export class MarkLayer {
     this.gesture = { kind: 'move', id: e.pointerId, x0: e.clientX, y0: e.clientY, node: n, last: p, moved: false };
   }
 
-  private onEndDown(e: PointerEvent, which: 1 | 2): void {
-    const n = this.selected ? this.nodes.get(this.selected) : undefined;
-    if (!n || n.mark.kind !== 'line' || e.button !== 0) return;
-    e.stopPropagation();
-    e.preventDefault();
-    this.gesture = { kind: 'end', id: e.pointerId, node: n, which };
-  }
-
   private onMove = (e: PointerEvent): void => {
     const g = this.gesture;
     if (!g || e.pointerId !== g.id) return;
     const p = this.host.toWorld(e.clientX, e.clientY);
-    if (g.kind === 'erase') {
-      this.eraseAlong(g, p);
-    } else if (g.kind === 'create-line') {
+    if (g.kind === 'create-line') {
       g.mark.x2 = p.x;
       g.mark.y2 = p.y;
-      this.update(this.nodes.get(g.mark.id)!);
-    } else if (g.kind === 'create-ink') {
+      this.updateStroke(g.mark);
+    } else if (g.kind === 'create-stroke') {
       g.raw.push(p.x, p.y);
-      g.mark.pts = thinPoints(g.raw, 1.5 / this.host.zoom());
-      this.update(this.nodes.get(g.mark.id)!);
+      const thin = thinPoints(g.raw, 1.5 / this.host.zoom());
+      g.mark.pts = thin.length >= 4 ? thin : [...thin, ...thin];
+      this.updateStroke(g.mark);
     } else if (g.kind === 'move') {
       if (!g.moved && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 3) return;
       g.moved = true;
       moveMark(g.node.mark, p.x - g.last.x, p.y - g.last.y);
       g.last = p;
       this.update(g.node);
-      this.paintEnds();
     } else if (g.kind === 'resize') {
       const m = g.node.mark as NoteMark;
       const z = this.host.zoom();
       m.w = Math.max(80 / z, g.w0 + (e.clientX - g.x0) / z);
       m.h = Math.max(48 / z, g.h0 + (e.clientY - g.y0) / z);
       this.update(g.node);
-    } else if (g.kind === 'end') {
-      const m = g.node.mark as LineMark;
-      if (g.which === 1) {
-        m.x1 = p.x;
-        m.y1 = p.y;
-      } else {
-        m.x2 = p.x;
-        m.y2 = p.y;
-      }
-      this.update(g.node);
-      this.paintEnds();
     }
   };
 
@@ -513,31 +508,14 @@ export class MarkLayer {
     const g = this.gesture;
     if (!g || e.pointerId !== g.id) return;
     this.gesture = null;
-    if (g.kind === 'erase') {
-      // 松手：碰到的一起删掉，算一步
-      if (g.hits.size) {
-        this.board!.marks = this.marks.filter((m) => !g.hits.has(m.id));
-        for (const id of g.hits) {
-          this.nodes.get(id)?.el.remove();
-          this.nodes.delete(id);
-        }
-        if (this.selected && g.hits.has(this.selected)) this.selected = null;
-        this.paintSelection();
-        this.commit();
-      }
-      return;
-    }
     if (g.kind === 'create-line') {
       const m = g.mark;
-      const z = this.host.zoom();
-      if (Math.hypot(m.x2 - m.x1, m.y2 - m.y1) * z < MIN_LINE_PX) this.discard(m.id);
-      else {
-        this.commit();
-        this.select(m.id);
-      }
-      this.host.toolDone();
-    } else if (g.kind === 'create-ink') {
-      if (g.mark.pts.length < 4 || g.raw.length < 4) this.discard(g.mark.id);
+      if (Math.hypot(m.x2 - m.x1, m.y2 - m.y1) * this.host.zoom() < MIN_LINE_PX) this.discard(m.id);
+      else this.commit();
+    } else if (g.kind === 'create-stroke') {
+      // 橡皮前面没有笔触（什么也擦不到）：不留
+      const i = this.marks.indexOf(g.mark);
+      if (g.mark.kind === 'erase' && !eraseRegion(this.marks, i)) this.discard(g.mark.id);
       else this.commit();
     } else if (g.kind === 'move') {
       if (g.moved) this.commit();
@@ -546,75 +524,23 @@ export class MarkLayer {
     }
   };
 
-  // ───────────── 橡皮（2026-11-28） ─────────────
-
-  /** 最上面（数据里最靠后）碰到 (x, y) 的标注 */
-  private markAt(x: number, y: number, r: number): string | null {
-    const ms = this.marks;
-    for (let i = ms.length - 1; i >= 0; i--) if (hitMark(ms[i], x, y, r)) return ms[i].id;
-    return null;
-  }
-
-  /** 从上一个点到 p 这一段扫过去，碰到的都记下、变淡（每隔半个橡皮半径查一次，快速划过也不漏） */
-  private eraseAlong(g: Extract<Gesture, { kind: 'erase' }>, p: { x: number; y: number }): void {
-    const r = ERASER_PX / this.host.zoom();
-    const d = Math.hypot(p.x - g.last.x, p.y - g.last.y);
-    const steps = Math.max(1, Math.ceil(d / (r / 2)));
-    for (let k = 1; k <= steps; k++) {
-      const x = g.last.x + ((p.x - g.last.x) * k) / steps, y = g.last.y + ((p.y - g.last.y) * k) / steps;
-      for (const m of this.marks) {
-        if (g.hits.has(m.id) || !hitMark(m, x, y, r)) continue;
-        g.hits.add(m.id);
-        this.nodes.get(m.id)?.el.classList.add('is-erasing');
-      }
-    }
-    g.last = p;
-  }
-
-  /** 橡皮悬停：要擦的那个先变淡（BoardView 在指针移动时调） */
-  hover(sx: number, sy: number): void {
-    if (this.tool !== 'eraser' || this.gesture || !this.board) {
-      this.setEraseHover(null);
-      return;
-    }
-    const p = this.host.toWorld(sx, sy);
-    this.setEraseHover(this.markAt(p.x, p.y, ERASER_PX / this.host.zoom()));
-  }
-
-  setEraseHover(id: string | null): void {
-    if (id === this.eraseHover) return;
-    if (this.eraseHover) this.nodes.get(this.eraseHover)?.el.classList.remove('is-erasing');
-    this.eraseHover = id;
-    if (id) this.nodes.get(id)?.el.classList.add('is-erasing');
-  }
-
-  /** 画了一半不算数（太短）：拿掉 */
+  /** 画了一半不算数（太短 / 擦不到东西）：拿掉 */
   private discard(id: string): void {
     const i = this.marks.findIndex((m) => m.id === id);
     if (i >= 0) this.marks.splice(i, 1);
-    this.nodes.get(id)?.el.remove();
-    this.nodes.delete(id);
+    this.rebuildPaint();
   }
 
-  // ───────────── 右键 ─────────────
+  // ───────────── 右键（便签、色卡） ─────────────
 
   private onMarkMenu(e: MouseEvent, n: MarkNode): void {
+    if (this.tool !== 'select') return;
     e.preventDefault();
     e.stopPropagation();
     this.select(n.mark.id);
     const m = n.mark;
     const items: CtxItem[] = [{ caption: t(`marks.kind.${m.kind}`) }];
     if (m.kind === 'note') items.push({ label: t('marks.editText'), icon: ICON_PENCIL, run: () => this.editNote(n) });
-    if (m.kind === 'line') {
-      items.push({
-        label: t(m.arrow ? 'marks.toLine' : 'marks.toArrow'), icon: ICON_PENCIL,
-        run: () => {
-          m.arrow = !m.arrow;
-          this.update(n);
-          this.commit();
-        },
-      });
-    }
     items.push('divider', { label: t('marks.delete'), icon: ICON_TRASH, danger: true, run: () => this.deleteSelected() });
     this.host.contextMenu(items, e.clientX, e.clientY, t(`marks.kind.${m.kind}`));
   }
@@ -635,13 +561,14 @@ export class MarkLayer {
   }
 }
 
-/** 置顶小窗里的只读标注（2026-11-20）：同样的样子，没有交互 */
+/** 置顶小窗、导出预览里的只读标注（2026-11-20）：同样的样子，没有交互 */
 export function paintMarksStatic(world: HTMLElement, marks: readonly BoardMark[]): void {
   const layer = el('div', { class: 'board-marks is-static' });
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'board-ink');
   svg.setAttribute('width', '1');
   svg.setAttribute('height', '1');
+  buildPaint(svg, marks);
   layer.append(svg as unknown as HTMLElement);
   for (const m of marks) {
     if (m.kind === 'note') {
@@ -659,23 +586,6 @@ export function paintMarksStatic(world: HTMLElement, marks: readonly BoardMark[]
       Object.assign(node.style, { left: `${m.x}px`, top: `${m.y}px`, width: `${m.w}px`, height: `${m.h}px` });
       node.style.setProperty('--sw', `${m.w}px`);
       layer.append(node);
-    } else {
-      const color = MARK_COLORS[m.color].ink;
-      const add = (d: string) => {
-        const p = document.createElementNS(NS, 'path');
-        p.setAttribute('class', 'board-ink-path');
-        p.setAttribute('d', d);
-        p.setAttribute('stroke', color);
-        p.setAttribute('stroke-width', String(m.width));
-        svg.append(p);
-      };
-      if (m.kind === 'line') {
-        add(`M${m.x1} ${m.y1}L${m.x2} ${m.y2}`);
-        if (m.arrow) {
-          const [ax, ay, tx, ty, bx, by] = arrowHead(m);
-          add(`M${ax} ${ay}L${tx} ${ty}L${bx} ${by}`);
-        }
-      } else add(inkPath(m.pts));
     }
   }
   world.append(layer);

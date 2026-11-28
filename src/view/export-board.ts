@@ -4,7 +4,7 @@
 // 描边在导出图上粗细固定）。标注（便签、色卡、直线和箭头、手绘）照 board-marks.ts 的样式重画一遍。
 // 注意 canvas 的阴影不受变换影响，模糊和偏移要自己乘上缩放。
 import { groupColor, type Board } from '../data/boards';
-import { MARK_COLORS, arrowHead, inkPath, type BoardMark } from '../engine/marks';
+import { MARK_COLORS, arrowHead, inkPath, isPaint, type BoardMark, type PaintMark } from '../engine/marks';
 import type { BoardPlan } from '../engine/export-layout';
 import { font } from '../tokens';
 import {
@@ -74,7 +74,47 @@ function wrapLines(g: CanvasRenderingContext2D, text: string, maxW: number): str
   return out;
 }
 
-/** 标注：坐标是画布坐标（调用前已经变换好），k 只用来换算阴影 */
+/**
+ * 画笔层（2026-11-28 真画笔）：直线、箭头、手绘按先后画在单独一张透明图层上，橡皮那一笔用 destination-out 擦掉
+ * 它划过的地方（只擦之前画的，之后画的盖在上面），最后整层叠到图上。和画布上的 SVG 遮罩效果一样
+ */
+function drawPaint(g: CanvasRenderingContext2D, marks: readonly BoardMark[], plan: BoardPlan): void {
+  const strokes = marks.filter(isPaint);
+  if (!strokes.length) return;
+  const layer = document.createElement('canvas');
+  layer.width = g.canvas.width;
+  layer.height = g.canvas.height;
+  const p = layer.getContext('2d');
+  if (!p) return;
+  p.translate(plan.ox, plan.oy);
+  p.scale(plan.k, plan.k);
+  p.lineCap = 'round';
+  p.lineJoin = 'round';
+  for (const m of strokes) drawStroke(p, m);
+  g.drawImage(layer, 0, 0);
+  layer.width = layer.height = 0;
+}
+
+function drawStroke(p: CanvasRenderingContext2D, m: PaintMark): void {
+  p.lineWidth = m.width;
+  if (m.kind === 'erase') {
+    p.globalCompositeOperation = 'destination-out';
+    p.strokeStyle = '#000';
+    p.stroke(new Path2D(inkPath(m.pts)));
+    p.globalCompositeOperation = 'source-over';
+    return;
+  }
+  p.strokeStyle = MARK_COLORS[m.color].ink;
+  if (m.kind === 'line') {
+    p.stroke(new Path2D(`M${m.x1} ${m.y1}L${m.x2} ${m.y2}`));
+    if (m.arrow) {
+      const [ax, ay, tx, ty, bx, by] = arrowHead(m);
+      p.stroke(new Path2D(`M${ax} ${ay}L${tx} ${ty}L${bx} ${by}`));
+    }
+  } else p.stroke(new Path2D(inkPath(m.pts)));
+}
+
+/** 便签、色卡：坐标是画布坐标（调用前已经变换好），k 只用来换算阴影 */
 function drawMark(g: CanvasRenderingContext2D, m: BoardMark, k: number): void {
   const family = exportFamily();
   const cardShadow = () => {
@@ -134,19 +174,6 @@ function drawMark(g: CanvasRenderingContext2D, m: BoardMark, k: number): void {
     g.restore();
     return;
   }
-  g.save();
-  g.strokeStyle = MARK_COLORS[m.color].ink;
-  g.lineWidth = m.width;
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  if (m.kind === 'line') {
-    g.stroke(new Path2D(`M${m.x1} ${m.y1}L${m.x2} ${m.y2}`));
-    if (m.arrow) {
-      const [ax, ay, tx, ty, bx, by] = arrowHead(m);
-      g.stroke(new Path2D(`M${ax} ${ay}L${tx} ${ty}L${bx} ${by}`));
-    }
-  } else g.stroke(new Path2D(inkPath(m.pts)));
-  g.restore();
 }
 
 /** 画一个情绪板，返回 JPG / PNG 的字节 */
@@ -231,12 +258,13 @@ export async function renderBoard(
     for (const p of loads) void p?.then((d) => d?.close());
   }
 
-  // 标注盖在照片上面
+  // 标注盖在照片上面：先画笔层，再便签、色卡（和画布上一样，便签、色卡在笔触上面）
   if (board.marks?.length) {
+    drawPaint(g, board.marks, plan);
     g.save();
     g.translate(plan.ox, plan.oy);
     g.scale(k, k);
-    for (const m of board.marks) drawMark(g, m, k);
+    for (const m of board.marks) if (m.kind === 'note' || m.kind === 'swatch') drawMark(g, m, k);
     g.restore();
   }
   drawChrome(g, page, plan.type, undefined, theme, texts);

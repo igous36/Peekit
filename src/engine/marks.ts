@@ -2,6 +2,9 @@
 //
 // 标注和照片分开存（Board.marks），不参与集合、吸附、整理、缩略图那一套；坐标都是画布坐标（和照片一样）。
 // 颜色是 MARK_COLORS 的下标：便签用浅的那个，线和涂鸦用深的那个。
+//
+// 2026-11-28 改成“真画笔”：直线、箭头、手绘是画上去的笔触，画完就固定（不能选中、拖动）；
+// 橡皮也是一笔（EraseMark），擦掉它之前画的笔触里它划过的地方，之后再画的不受影响。便签、色卡还是可以拖动的对象，橡皮不擦它们。
 import { bounds, type Box } from './board-layout';
 import { normalizeHex } from './color';
 
@@ -59,7 +62,23 @@ export interface InkMark {
   width: number;
 }
 
-export type BoardMark = NoteMark | SwatchMark | LineMark | InkMark;
+/** 橡皮的一笔（2026-11-28）：宽度是橡皮的直径（画布 px） */
+export interface EraseMark {
+  id: string;
+  kind: 'erase';
+  pts: number[];
+  width: number;
+}
+
+export type BoardMark = NoteMark | SwatchMark | LineMark | InkMark | EraseMark;
+/** 画笔层里的东西：笔触和橡皮 */
+export type PaintMark = LineMark | InkMark | EraseMark;
+
+export const isPaint = (m: BoardMark): m is PaintMark => m.kind === 'line' || m.kind === 'ink' || m.kind === 'erase';
+
+/** 画笔（直线、箭头、手绘）和橡皮的粗细：四档，屏幕 px（画的时候按当时的缩放换成画布单位）；橡皮是直径 */
+export const PEN_SIZES = [2, 4, 8, 16] as const;
+export const ERASER_SIZES = [10, 20, 40, 72] as const;
 export type MarkTool = 'select' | 'note' | 'arrow' | 'line' | 'pen' | 'eraser';
 
 export const newMarkId = (): string => 'mk-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -90,6 +109,8 @@ export function parseMarks(raw: unknown): BoardMark[] {
       });
     } else if (o.kind === 'ink' && Array.isArray(o.pts) && o.pts.length >= 4 && o.pts.every(num)) {
       out.push({ id: o.id, kind: 'ink', pts: (o.pts as number[]).slice(0, 20000), color: colorIdx(o.color), width: num(o.width) && o.width > 0 ? o.width : 3 });
+    } else if (o.kind === 'erase' && Array.isArray(o.pts) && o.pts.length >= 4 && o.pts.every(num) && num(o.width) && o.width > 0) {
+      out.push({ id: o.id, kind: 'erase', pts: (o.pts as number[]).slice(0, 20000), width: o.width });
     }
   }
   return out;
@@ -114,19 +135,28 @@ export function markBox(m: BoardMark): Box {
 
 /** 照片和标注合起来的范围：“适应窗口”要把便签、箭头也框进来 */
 export function contentBounds(items: readonly Box[], marks: readonly BoardMark[] = []): Box {
-  return bounds(marks.length ? [...items, ...marks.map(markBox)] : items);
+  const shown = marks.filter((m) => m.kind !== 'erase');
+  return bounds(shown.length ? [...items, ...shown.map(markBox)] : items);
+}
+
+/** 一笔笔触占的框，算上半个线宽（遮罩范围用） */
+export function paintBox(m: PaintMark): Box {
+  const b = markBox(m);
+  const r = m.width / 2;
+  return { x: b.x - r, y: b.y - r, w: b.w + 2 * r, h: b.h + 2 * r };
 }
 
 /**
- * 橡皮（2026-11-28）：以 (x, y) 为圆心、半径 r（画布坐标）的一圈碰没碰到这个标注。
- * 便签、色卡按矩形；直线、箭头、手绘按线条本身（算上线宽的一半）
+ * 第 i 个标注（一笔橡皮）要遮住的范围：它之前画的所有笔触（不算之前的橡皮、便签、色卡）合起来的框。
+ * 之前没有笔触返回 null（这一笔什么也擦不到）
  */
-export function hitMark(m: BoardMark, x: number, y: number, r: number): boolean {
-  if (m.kind === 'note' || m.kind === 'swatch') return x >= m.x - r && x <= m.x + m.w + r && y >= m.y - r && y <= m.y + m.h + r;
-  const reach = r + m.width / 2;
-  if (m.kind === 'line') return distToSegment(x, y, m.x1, m.y1, m.x2, m.y2) <= reach;
-  if (m.pts.length < 4) return Math.hypot(x - m.pts[0], y - m.pts[1]) <= reach;
-  return distToInk(x, y, m.pts) <= reach;
+export function eraseRegion(marks: readonly BoardMark[], i: number): Box | null {
+  const before: Box[] = [];
+  for (let k = 0; k < i && k < marks.length; k++) {
+    const m = marks[k];
+    if (m.kind === 'line' || m.kind === 'ink') before.push(paintBox(m));
+  }
+  return before.length ? bounds(before) : null;
 }
 
 /** 整个标注平移 */
