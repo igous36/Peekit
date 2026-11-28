@@ -433,4 +433,7 @@ export const ru: Record<MessageKey, string> = {
   'board.merged': 'Мудборды ({n}) объединены в «{name}»',
   'board.deleteManyConfirm': 'Удалить выбранные мудборды ({n})?',
   'board.mergeConfirm': 'Объединить выбранные мудборды ({n}) в «{name}»? Остальные будут удалены после объединения',
+  'marks.tool.eraser': 'Ластик',
+  'marks.undo': 'Отменить',
+  'marks.redo': 'Повторить',
 };

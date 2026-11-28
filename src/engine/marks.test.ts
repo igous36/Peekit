@@ -1,6 +1,6 @@
 // 2026-11-20：情绪板标注
 import { describe, it, expect } from 'vitest';
-import { arrowHead, contentBounds, distToInk, distToSegment, inkPath, markBox, moveMark, parseMarks, thinPoints, type BoardMark } from './marks';
+import { arrowHead, contentBounds, distToInk, distToSegment, hitMark, inkPath, markBox, moveMark, parseMarks, thinPoints, type BoardMark } from './marks';
 
 describe('情绪板标注', () => {
   it('适应窗口的范围把标注也算进去', () => {
@@ -57,5 +57,24 @@ describe('情绪板标注', () => {
     expect(thin).toEqual([0, 0, 5, 0, 5.2, 0]);
     expect(inkPath([0, 0, 10, 0])).toBe('M0 0L10 0');
     expect(inkPath([0, 0, 10, 0, 20, 10])).toMatch(/^M0 0Q10 0 15 5L20 10$/);
+  });
+});
+
+describe('橡皮碰到哪个标注（2026-11-28）', () => {
+  const note: BoardMark = { id: 'n', kind: 'note', x: 0, y: 0, w: 100, h: 80, text: '', color: 0, size: 16 };
+  const line: BoardMark = { id: 'l', kind: 'line', x1: 0, y1: 0, x2: 100, y2: 0, arrow: false, color: 0, width: 4 };
+  const ink: BoardMark = { id: 'i', kind: 'ink', pts: [0, 0, 50, 50, 100, 0], color: 0, width: 4 };
+
+  it('便签按矩形，加上橡皮半径', () => {
+    expect(hitMark(note, 50, 40, 5)).toBe(true);
+    expect(hitMark(note, 104, 40, 5)).toBe(true);
+    expect(hitMark(note, 110, 40, 5)).toBe(false);
+  });
+
+  it('线条按线本身，算上半个线宽', () => {
+    expect(hitMark(line, 50, 6, 5)).toBe(true);
+    expect(hitMark(line, 50, 8, 5)).toBe(false);
+    expect(hitMark(ink, 50, 47, 2)).toBe(true);
+    expect(hitMark(ink, 50, 10, 2)).toBe(false);
   });
 });

@@ -433,4 +433,7 @@ export const ko: Record<MessageKey, string> = {
   'board.merged': '무드보드 {n}개를 “{name}”(으)로 합쳤습니다',
   'board.deleteManyConfirm': '이 무드보드 {n}개를 삭제할까요?',
   'board.mergeConfirm': '이 무드보드 {n}개를 “{name}”(으)로 합칠까요? 나머지는 합친 뒤 삭제됩니다',
+  'marks.tool.eraser': '지우개',
+  'marks.undo': '실행 취소',
+  'marks.redo': '다시 실행',
 };

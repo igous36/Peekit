@@ -57,7 +57,7 @@ src/
                    放大框、时间轴刻度、取主题色、月份、情绪板几何（board-layout）、网格空间索引（box-grid）、
                    拖起阵列（picker）、星级和按星筛选（rating）、主色组成和按颜色筛选（swatches）、
                    时间轴色条（barcode）、画师自检（checks）、命令面板搜索（search）、创作年历统计（calendar）、
-                   新旧对比的配对和同步缩放（compare）、情绪板标注的数据和几何（marks）、
+                   新旧对比的配对和同步缩放（compare）、情绪板标注的数据和几何（marks）、撤销 / 重做的快照历史（history）、
                    导出排版（export-layout）
   view/            DOM 视图：舞台、信息卡、时间轴、菜单、右键菜单、调色器（系列色；按颜色筛选的“任意颜色”用它的全范围模式）、关于对话框、
                    拖起阵列（board-picker.ts）、情绪板画布（board/，标注层在 board-marks.ts）、星星（stars.ts）、

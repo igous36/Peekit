@@ -433,4 +433,7 @@ export const ja: Record<MessageKey, string> = {
   'board.merged': '{n} 件のムードボードを「{name}」に結合しました',
   'board.deleteManyConfirm': 'この {n} 件のムードボードを削除しますか？',
   'board.mergeConfirm': 'この {n} 件のムードボードを「{name}」に結合しますか？ほかは結合後に削除されます',
+  'marks.tool.eraser': '消しゴム',
+  'marks.undo': '元に戻す',
+  'marks.redo': 'やり直す',
 };

@@ -28,7 +28,7 @@
 //
 // 动效：镜头是临界阻尼弹簧；照片的位置、大小各有弹簧（吸附时用更硬的磁吸弹簧），整理时按阅读顺序错开 12ms 依次滑到新位置；
 // 拿起的照片放大一点、阴影变深、按速度轻轻倾斜；打开情绪板时照片按离屏幕中心的距离依次浮现。
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import { el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_MERGE, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_TRASH } from '../dom';
 import type { CtxItem } from '../context-menu';
 import { menuPoint } from '../context-menu';
@@ -58,6 +58,10 @@ const ICON_ARROW = ['M5 19 19 5', 'M10 5h9v9'];
 const ICON_LINE = ['M5 19 19 5'];
 const ICON_SCRIBBLE = ['M4 16c2.5-5 4.5-6 5.5-4s-1 6 1.5 5.5S15 9 17.5 8s1.5 5 2.5 6'];
 const ICON_SWATCH = ['M4 6h4v12H4z', 'M10 6h4v12h-4z', 'M16 6h4v12h-4z'];
+/** 橡皮、撤销、重做（2026-11-28） */
+const ICON_ERASER = ['M4.5 15.5 13.5 6.5a2 2 0 0 1 2.8 0l2.7 2.7a2 2 0 0 1 0 2.8L11 20H8Z', 'M9 11l5 5', 'M11 20h9'];
+const ICON_UNDO = ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'];
+const ICON_REDO = ['M15 14l5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'];
 
 const ICON_OPTIMIZE = ['M4 4h7v7H4z', 'M13 4h7v4h-7z', 'M13 10h7v10h-7z', 'M4 13h7v7H4z'];
 const ICON_FIT = ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'];
@@ -241,6 +245,9 @@ export class BoardView {
   private marks: MarkLayer;
   private toolBtns = new Map<MarkTool, HTMLButtonElement>();
   private colorDots: HTMLButtonElement[] = [];
+  /** 撤销 / 重做标注的按钮（2026-11-28） */
+  private undoBtn!: HTMLButtonElement;
+  private redoBtn!: HTMLButtonElement;
   private shownColor = -1;
 
   constructor(private host: BoardViewHost) {
@@ -317,6 +324,7 @@ export class BoardView {
       contextMenu: (items, x, y, label) => this.host.contextMenu(items, x, y, label),
       clearPhotoSelection: () => this.select([]),
       toolDone: () => this.setTool('select'),
+      historyChanged: () => this.paintHistory(),
     });
     world.append(this.marks.el);
     const tools = this.buildTools();
@@ -364,6 +372,7 @@ export class BoardView {
   private buildTools(): HTMLElement {
     const tools: [MarkTool, string[], string][] = [
       ['select', ICON_CURSOR, 'V'], ['note', ICON_NOTE, 'N'], ['arrow', ICON_ARROW, 'A'], ['line', ICON_LINE, 'L'], ['pen', ICON_SCRIBBLE, 'P'],
+      ['eraser', ICON_ERASER, 'E'],
     ];
     const btns = tools.map(([k, icon, key]) => {
       const label = t('check.withKey', { name: t(`marks.tool.${k}`), key });
@@ -382,8 +391,19 @@ export class BoardView {
       });
       return b;
     });
+    // 撤销 / 重做（2026-11-28）：没得撤销 / 重做时变灰
+    const histBtn = (icon: string[], name: MessageKey, key: string, run: () => void) => {
+      const label = t('check.withKey', { name: t(name), key });
+      const b = el('button', { type: 'button', class: 'board-tool', 'aria-label': label, title: label }, [svgIcon(icon, 18)]);
+      b.disabled = true;
+      b.addEventListener('click', run);
+      return b;
+    };
+    this.undoBtn = histBtn(ICON_UNDO, 'marks.undo', 'Ctrl+Z', () => this.marks.undo());
+    this.redoBtn = histBtn(ICON_REDO, 'marks.redo', 'Ctrl+Y', () => this.marks.redo());
+    const sep = () => el('span', { class: 'board-tools-sep', 'aria-hidden': 'true' });
     const bar = el('div', { class: 'board-tools', role: 'toolbar', 'data-i18n-aria': 'marks.toolbar' }, [
-      ...btns, el('span', { class: 'board-tools-sep', 'aria-hidden': 'true' }), ...this.colorDots,
+      ...btns, sep(), this.undoBtn, this.redoBtn, sep(), ...this.colorDots,
     ]);
     bar.addEventListener('pointerdown', (e) => e.stopPropagation());
     return bar;
@@ -391,9 +411,19 @@ export class BoardView {
 
   private setTool(k: MarkTool): void {
     this.marks.tool = k;
+    if (k !== 'eraser') this.marks.setEraseHover(null);
     for (const [key, b] of this.toolBtns) b.setAttribute('aria-pressed', String(key === k));
     this.root.dataset.tool = k;
     if (k !== 'select') this.marks.select(null);
+  }
+
+  /** 撤销 / 重做按钮能不能点（每帧调，没变不改 DOM） */
+  private paintHistory(): void {
+    if (!this.undoBtn) return;
+    const u = this.marks.canUndo, r = this.marks.canRedo;
+    if (this.undoBtn.disabled === !u && this.redoBtn.disabled === !r) return;
+    this.undoBtn.disabled = !u;
+    this.redoBtn.disabled = !r;
   }
 
   /** 色点：选中了标注就亮它的颜色，否则亮新标注会用的颜色（每帧调，没变不改 DOM） */
@@ -1158,6 +1188,7 @@ export class BoardView {
 
   private onHover = (e: PointerEvent): void => {
     if (this.drag || e.buttons) return;
+    this.marks.hover(e.clientX, e.clientY);
     let cursor = '';
     if (this.space) cursor = 'grab';
     else if (this.focus) cursor = 'grab';
@@ -1731,7 +1762,16 @@ export class BoardView {
     }
     const mod = e.ctrlKey || e.metaKey;
     // 标注（2026-11-20）：工具快捷键；Esc 先退回选择工具、再取消选中的标注；Delete 删选中的标注
-    const toolKey: Record<string, MarkTool> = { v: 'select', n: 'note', a: 'arrow', l: 'line', p: 'pen' };
+    const toolKey: Record<string, MarkTool> = { v: 'select', n: 'note', a: 'arrow', l: 'line', p: 'pen', e: 'eraser' };
+    // 撤销 / 重做标注（2026-11-28）：Ctrl+Z；Ctrl+Y 或 Ctrl+Shift+Z
+    const k = e.key.toLowerCase();
+    if (mod && !e.altKey && (k === 'z' || k === 'y') && !this.fullState) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (k === 'y' || e.shiftKey) this.marks.redo();
+      else this.marks.undo();
+      return;
+    }
     const tk = !mod && !e.altKey && !this.fullState && !this.focus ? toolKey[e.key.toLowerCase()] : undefined;
     if (tk) {
       e.preventDefault();

@@ -433,4 +433,7 @@ export const pt: Record<MessageKey, string> = {
   'board.merged': '{n} moodboards mesclados em “{name}”',
   'board.deleteManyConfirm': 'Excluir estes {n} moodboards?',
   'board.mergeConfirm': 'Mesclar estes {n} moodboards em “{name}”? Os demais são excluídos depois de mesclar',
+  'marks.tool.eraser': 'Borracha',
+  'marks.undo': 'Desfazer',
+  'marks.redo': 'Refazer',
 };

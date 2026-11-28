@@ -434,4 +434,7 @@ export const ar: Record<MessageKey, string> = {
   'board.merged': 'تم دمج {n} من لوحات الإلهام في «{name}»',
   'board.deleteManyConfirm': 'حذف لوحات الإلهام هذه ({n})؟',
   'board.mergeConfirm': 'دمج لوحات الإلهام هذه ({n}) في «{name}»؟ تُحذف البقية بعد الدمج',
+  'marks.tool.eraser': 'ممحاة',
+  'marks.undo': 'تراجع',
+  'marks.redo': 'إعادة',
 };

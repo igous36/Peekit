@@ -3166,6 +3166,24 @@ button:focus-visible {
   color: var(--color-surface);
 }
 
+/* 撤销 / 重做没得用时（2026-11-28） */
+.board-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.board-tool:disabled:hover {
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+
+/* 橡皮：悬停时要擦的、拖过去碰到的标注先变淡（松手才真的删） */
+.board-note.is-erasing,
+.board-swatch.is-erasing,
+.board-ink g.is-erasing {
+  opacity: 0.25;
+}
+
 .board-tools-sep {
   width: 1px;
   height: 20px;
