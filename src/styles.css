@@ -3001,20 +3001,6 @@ button:focus-visible {
   stroke-linejoin: round;
 }
 
-.board-ink-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 14;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-  pointer-events: stroke;
-  cursor: move;
-}
-
-.board-ink g.is-selected .board-ink-path {
-  filter: drop-shadow(0 0 calc(2.5px / var(--bz)) var(--color-board-select));
-}
-
 .board-note {
   position: absolute;
   border-radius: 6px;
@@ -3111,17 +3097,6 @@ button:focus-visible {
   overflow: hidden;
 }
 
-.board-mark-end {
-  position: absolute;
-  width: calc(12px / var(--bz));
-  height: calc(12px / var(--bz));
-  margin: calc(-6px / var(--bz)) 0 0 calc(-6px / var(--bz));
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 0 0 calc(2px / var(--bz)) var(--color-board-select);
-  cursor: move;
-}
-
 .board-tools {
   position: absolute;
   left: 50%;
@@ -3177,11 +3152,56 @@ button:focus-visible {
   color: var(--color-text-secondary);
 }
 
-/* 橡皮：悬停时要擦的、拖过去碰到的标注先变淡（松手才真的删） */
-.board-note.is-erasing,
-.board-swatch.is-erasing,
-.board-ink g.is-erasing {
-  opacity: 0.25;
+/* 粗细（2026-11-28）：四个圆点从小到大，用画笔、直线、箭头、橡皮时才显示 */
+.board-sizes {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--color-divider);
+}
+
+.board-size {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.board-size span {
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  background: var(--color-text-secondary);
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.board-size:hover span {
+  background: var(--color-text);
+}
+
+.board-size[aria-checked='true'] span {
+  background: var(--color-text);
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3.5px var(--color-text);
+}
+
+/* 橡皮的光标：和橡皮一样大的圈（白圈 + 一圈深色描边，深浅底上都看得清） */
+.board-brush-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
 }
 
 .board-tools-sep {
@@ -5029,6 +5049,15 @@ html.is-ref body {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+/* 全屏放大了（2026-11-28）：可以拖着平移 */
+.board-full.is-zoomed {
+  cursor: grab;
+}
+
+.board-full.is-panning {
+  cursor: grabbing;
 }
 
 .app.is-fullscreen .board-bar,
