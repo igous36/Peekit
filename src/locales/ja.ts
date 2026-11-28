@@ -422,7 +422,7 @@ export const ja: Record<MessageKey, string> = {
   'menu.duplicate': '複製',
   'menu.delete': '削除',
   'menu.clearSel': '選択を解除',
-  'menu.multiHint': 'Ctrl か Shift を押しながらクリックで複数選択',
+  'menu.multiHint': 'Ctrl か Shift を押しながらクリックで複数選択、右クリックでまとめて操作',
   'sets.deletedMany': '{n} 件のコレクションを削除しました',
   'sets.duplicatedMany': '{n} 件のコレクションを複製しました',
   'sets.merged': '{n} 件のコレクションを「{name}」に結合しました',

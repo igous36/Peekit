@@ -423,7 +423,7 @@ export const zhTW: Record<MessageKey, string> = {
   'menu.duplicate': '複製',
   'menu.delete': '刪除',
   'menu.clearSel': '取消選取',
-  'menu.multiHint': '按住 Ctrl 或 Shift 點擊可以多選',
+  'menu.multiHint': '按住 Ctrl 或 Shift 點擊多選，選好後按右鍵批次操作',
   'sets.deletedMany': '已刪除 {n} 個預覽集',
   'sets.duplicatedMany': '已複製 {n} 個預覽集',
   'sets.merged': '已把 {n} 個預覽集合併成「{name}」',

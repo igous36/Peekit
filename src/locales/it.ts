@@ -422,7 +422,7 @@ export const it: Record<MessageKey, string> = {
   'menu.duplicate': 'Duplica',
   'menu.delete': 'Elimina',
   'menu.clearSel': 'Annulla selezione',
-  'menu.multiHint': 'Ctrl o Maiusc + clic per selezionarne più di uno',
+  'menu.multiHint': 'Ctrl o Maiusc + clic per selezionarne più di uno, poi clic destro per le azioni',
   'sets.deletedMany': '{n} raccolte eliminate',
   'sets.duplicatedMany': '{n} raccolte duplicate',
   'sets.merged': '{n} raccolte unite in «{name}»',

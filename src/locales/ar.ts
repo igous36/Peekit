@@ -423,7 +423,7 @@ export const ar: Record<MessageKey, string> = {
   'menu.duplicate': 'تكرار',
   'menu.delete': 'حذف',
   'menu.clearSel': 'إلغاء التحديد',
-  'menu.multiHint': 'اضغط Ctrl أو Shift مع النقر لتحديد عدة عناصر',
+  'menu.multiHint': 'اضغط Ctrl أو Shift مع النقر لتحديد عدة عناصر، ثم انقر بزر الفأرة الأيمن للإجراءات',
   'sets.deletedMany': 'تم حذف {n} من المجموعات',
   'sets.duplicatedMany': 'تم تكرار {n} من المجموعات',
   'sets.merged': 'تم دمج {n} من المجموعات في «{name}»',

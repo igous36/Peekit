@@ -34,8 +34,8 @@
 //
 // 2026-11-28：
 // - 预览集、情绪板多于 7 个时折叠：只显示前 5 个（当前的、选中的总在），下面一行“展开其余 N 个”，展开后变“收起”
-// - Ctrl 点击（或 ⌘）加选 / 取消选中，Shift 点击连选一段；选了之后列表下面一条“已选 N 个 · 合并 · 复制 · 删除 · ×”，
-//   右键选中的行也是这几项。合并、删除先弹确认框；合并留下排在最前面的那个。Esc 先取消选择，再按才关菜单。
+// - Ctrl 点击（或 ⌘）加选 / 取消选中，Shift 点击连选一段；选了两个以上右键选中的行，弹出“已选 N 个”的菜单：
+//   合并 · 复制 · 删除 · 取消选择。合并、删除先弹确认框；合并留下排在最前面的那个。Esc 先取消选择，再按才关菜单。
 //   不按 Ctrl / Shift 直接点一行照旧打开，同时清掉选择
 //
 // 面板内容在每次打开 / 切换视图 / 改名删除后重建（用户操作时，不在每帧）。
@@ -569,7 +569,7 @@ export class AppMenu {
 
   // ───────────── 折叠和多选（2026-11-28） ─────────────
 
-  /** 一种列表：行 + 折叠行（多于 FOLD_AT 个时）+ 选中后的操作条 */
+  /** 一种列表：行 + 折叠行（多于 FOLD_AT 个时） */
   private listSection(list: SetInfo[], ops: ListOps): HTMLElement[] {
     const kind = ops.kind;
     const picked = this.sel?.kind === kind ? this.sel.ids : null;
@@ -580,7 +580,6 @@ export class AppMenu {
     this.order[kind] = shown.map((s) => s.id);
     const out = shown.map((s) => this.listRow(s, ops));
     if (foldable) out.push(this.foldRow(kind, folded ? list.length - shown.length : 0));
-    if (picked?.size) out.push(this.selBar(list, ops));
     return out;
   }
 
@@ -627,30 +626,6 @@ export class AppMenu {
     this.sel = null;
     this.rebuild();
     this.dropdown.focusItem();
-  }
-
-  /** 列表下面的操作条：已选 N 个 · 合并 · 复制 · 删除 · ×（菜单窄，按钮只放图标，悬停有提示） */
-  private selBar(list: SetInfo[], ops: ListOps): HTMLElement {
-    const ids = this.pickedIds(list, ops.kind);
-    const btn = (label: string, icon: string[], run: () => void, opts: { disabled?: boolean; danger?: boolean } = {}) => {
-      const b = el('button', {
-        type: 'button', role: 'menuitem', class: `menu-selbar-btn${opts.danger ? ' is-danger' : ''}`, title: label, 'aria-label': label,
-      }, [svgIcon(icon, 15)]);
-      b.disabled = !!opts.disabled;
-      b.addEventListener('click', run);
-      return b;
-    };
-    const clear = el('button', {
-      type: 'button', role: 'menuitem', class: 'menu-icon menu-selbar-x', title: t('menu.clearSel'), 'aria-label': t('menu.clearSel'),
-    }, [svgIcon(ICON_CLOSE, 14)]);
-    clear.addEventListener('click', () => this.clearSel());
-    return el('div', { class: 'menu-selbar', role: 'group', 'aria-label': t('menu.selected', { n: ids.length }) }, [
-      el('span', { class: 'menu-selbar-count' }, [t('menu.selected', { n: ids.length })]),
-      btn(t('menu.merge'), ICON_MERGE, () => this.batch('merge', list, ops), { disabled: ids.length < 2 }),
-      btn(t('menu.duplicate'), ICON_COPY, () => this.batch('duplicate', list, ops)),
-      btn(t('menu.delete'), ICON_TRASH, () => this.batch('delete', list, ops), { danger: true }),
-      clear,
-    ]);
   }
 
   /** 右键选中的行（选了两个以上）：批量操作的菜单 */
