@@ -4749,11 +4749,12 @@ html.is-ref body {
   visibility: hidden;
 }
 
+/* 根元素不设底色、不设不透明度：打开 / 关上时淡的是 board-content 和几样控件，
+   四边模糊的祖先没有不透明度，背景模糊在淡入过程中也生效（2026-11-29） */
 .board {
   position: absolute;
   inset: 0;
   z-index: 6;
-  background: var(--color-bg);
   overflow: hidden;
 }
 
@@ -4763,6 +4764,13 @@ html.is-ref body {
   overflow: hidden;
   outline: none;
   touch-action: none;
+}
+
+/* 底色 + 点阵 + 照片 + 对齐线 + 空状态，一起淡入淡出 */
+.board-content {
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg);
 }
 
 /* 点阵：细点 / 粗点两层，间距和位置每帧由 JS 按镜头写 */

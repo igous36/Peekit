@@ -274,6 +274,9 @@ export class BoardView {
   private toolThumb!: HTMLElement;
   /** 橡皮的光标：一个和橡皮一样大的圈，跟着指针走 */
   private ring!: HTMLElement;
+  /** 打开 / 关上时跟着淡入淡出的几层（不含根元素，见构造函数），和上次写进去的不透明度 */
+  private fadeEls: HTMLElement[] = [];
+  private fadeOp = '';
   /** 撤销 / 重做标注的按钮（2026-11-28） */
   private undoBtn!: HTMLButtonElement;
   private redoBtn!: HTMLButtonElement;
@@ -364,10 +367,13 @@ export class BoardView {
     world.append(this.marks.el);
     const tools = this.buildTools();
 
-    const canvas = el('div', { class: 'board-canvas', tabindex: 0, 'data-i18n-aria': 'board.aria' }, [
-      dots, major, world, this.guides, marquee, this.empty, ...edges,
-    ]);
+    // 打开 / 关上时的淡入淡出（2026-11-29 改）：不再改整个情绪板根元素的不透明度——四边模糊的祖先有了不透明度，
+    // 背景模糊就不生效，要到淡入结束才突然出现。改成底色和画布内容包一层（board-content）一起淡，
+    // 四条边、标题栏、缩放按钮、工具条各自淡（见 render 里的 fadeEls）
+    const content = el('div', { class: 'board-content' }, [dots, major, world, this.guides, marquee, this.empty]);
+    const canvas = el('div', { class: 'board-canvas', tabindex: 0, 'data-i18n-aria': 'board.aria' }, [content, ...edges]);
     this.ring = el('div', { class: 'board-brush-ring', 'aria-hidden': 'true', hidden: true });
+    this.fadeEls = [content, ...edges, this.bar, this.zoomBtn, tools, this.ring];
     this.root = el('section', { class: 'board', hidden: true }, [
       canvas,
       el('div', { class: 'board-drag', 'data-tauri-drag-region': '' }),
@@ -2197,7 +2203,12 @@ export class BoardView {
     if (this.root.hidden) return;
     const vw = this.vw, vh = this.vh;
     const op = clamp(this.op.v, 0, 1);
-    this.root.style.opacity = op > 0.999 ? '' : String(r3(op));
+    // 每一层自己淡（根元素不设不透明度，四边模糊才能在淡入过程中生效）；没变就不写
+    const fo = op > 0.999 ? '' : String(r3(op));
+    if (fo !== this.fadeOp) {
+      this.fadeOp = fo;
+      for (const e of this.fadeEls) e.style.opacity = fo;
+    }
     const c = this.camNow();
     const z = c.z;
     // 打开 / 关上时整个画布轻轻缩放（从 0.96 长到 1）
