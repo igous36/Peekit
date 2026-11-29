@@ -26,14 +26,18 @@ async function boot(): Promise<void> {
   // 外观先于界面生效：第一帧就是对的深浅
   initTheme();
   initTransparency();
-  setThemeBackground(theme() === 'dark');
-  onThemeChange((t) => setThemeBackground(t === 'dark'));
+  const params = new URLSearchParams(location.search);
+  // 窗口底色（避免启动时白闪）只给主窗口设。置顶小窗是透明窗口：设了不透明的底色，
+  // 调低不透明度时透出来的就是这块底色，看起来只是变暗（2026-11-29 修）
+  if (!params.get('ref')) {
+    setThemeBackground(theme() === 'dark');
+    onThemeChange((t) => setThemeBackground(t === 'dark'));
+  }
   initI18n();
   const mount = document.getElementById('app');
   if (!mount) return;
 
   // 置顶参考小窗（2026-11-20）：地址带 ?ref=… 时只显示一幅画或一个只读情绪板，不建整个应用
-  const params = new URLSearchParams(location.search);
   if (params.get('ref')) {
     const { bootReference } = await import('./ref/reference');
     await bootReference(params, mount);
