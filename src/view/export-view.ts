@@ -31,7 +31,7 @@ import { fillArt } from './art';
 import { markSvg, PEEKIT } from './wordmark';
 import { paintMarksStatic } from './board/board-marks';
 import {
-  brandWidth, dateRange, pageSize, pickCover, planBoardExport, planExport,
+  brandWidth, dateRange, pickCover, planBoardExport, planExport,
   type BoardExportSettings, type BoardPlan, type CollageRatio, type ExportLayout, type ExportPlan, type ExportSettings,
   type ExportSize, type Page, type PdfPageSize, type Spacing,
 } from '../engine/export-layout';
@@ -830,7 +830,7 @@ export class ExportView {
     if (this.mode === 'board') {
       if (this.host.boards().length && !n) hint = t('export.boardEmpty');
     } else if (!n) hint = t('export.empty');
-    else if (plan?.shrunk) hint = t('export.shrunk', { w: fmtNum(Math.round(plan.pages[0].w)), full: fmtNum(pageSize(this.s).w) });
+    // 长图太大时整张缩小（engine/export-layout.ts 的 shrunk），2026-11-29 起不再提示
     this.hint.textContent = hint;
     this.hint.hidden = !hint;
     if (!this.ctl) this.saveBtn.disabled = !n;

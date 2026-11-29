@@ -397,7 +397,6 @@ export const ja: Record<MessageKey, string> = {
   'export.format': '形式',
   'export.pages': '{n} ページ',
   'export.empty': '書き出せる作品がありません',
-  'export.shrunk': '作品が多いため、グリッドか PDF での書き出しをおすすめします',
   'export.save': '書き出す…',
   'export.progress': '書き出し中 {done} / {total}',
   'export.saving': '保存中…',

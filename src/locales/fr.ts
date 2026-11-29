@@ -397,7 +397,6 @@ export const fr: Record<MessageKey, string> = {
   'export.format': 'Type de fichier',
   'export.pages': '{n} pages',
   'export.empty': 'Rien à exporter',
-  'export.shrunk': 'Beaucoup d’œuvres : l’export en Grille ou en PDF est conseillé.',
   'export.save': 'Exporter…',
   'export.progress': 'Export {done} / {total}',
   'export.saving': 'Enregistrement…',

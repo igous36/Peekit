@@ -397,7 +397,6 @@ export const it: Record<MessageKey, string> = {
   'export.format': 'Formato',
   'export.pages': '{n} pagine',
   'export.empty': 'Niente da esportare',
-  'export.shrunk': 'Molte opere: si consiglia di esportare come Griglia o PDF.',
   'export.save': 'Esporta…',
   'export.progress': 'Esportazione {done} / {total}',
   'export.saving': 'Salvataggio…',
