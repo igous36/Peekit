@@ -32,7 +32,8 @@ import {
 } from './updater';
 import { onPrefsChange, prefs } from './prefs';
 import {
-  svgIcon, ICON_CLOSE, ICON_COMPARE, ICON_COPY, ICON_DOWNLOAD, ICON_PIN, ICON_FOLDER, ICON_PALETTE, ICON_PENCIL, ICON_REMOVE, ICON_STAR, ICON_TRASH,
+  svgIcon, ICON_CLOSE, ICON_COMPARE, ICON_COPY, ICON_DOWNLOAD, ICON_PIN, ICON_FOLDER, ICON_PALETTE, ICON_PENCIL, ICON_REMOVE, ICON_SPARKLE, ICON_STAR,
+  ICON_TRASH,
 } from './view/dom';
 import { clampRating, filterByRating, passes, ratingFromKey, toggleRating, viewIndexOf } from './engine/rating';
 import { CHECK_KEYS, CHECK_KINDS, NO_CHECKS, anyCheck, checkFromKey, toggleCheck, type CheckKind, type CheckState } from './engine/checks';
@@ -42,7 +43,9 @@ import {
 } from './engine/swatches';
 import { ColorIndex } from './data/color-index';
 import { sampleImage, sampleSvg } from './data/palette-loader';
-import { Palette } from './view/palette';
+import { Palette, type PaletteGroup } from './view/palette';
+import { AiSearch, type AiScopeItem } from './data/ai';
+import { AI_LIST, AI_MAX, pickRelevant, type AiQueryKind } from './engine/ai-pick';
 import { ConfirmDialog } from './view/confirm-dialog';
 import { CalendarView } from './view/calendar';
 import { ExportView, type Saved as ExportSaved } from './view/export-view';
@@ -155,6 +158,14 @@ export class App {
   private colorChip: HTMLButtonElement;
   private colorChipDot: HTMLElement;
   private colorChipText: HTMLElement;
+  /**
+   * AI 搜图（2026-11-29，附加模块）：状态、按画面筛选（搜索或找相似的结果点了“只看这些”；只在这次运行里有效）。
+   * label 显示在状态标签上（搜的词，或“和《标题》相似”）
+   */
+  private ai = new AiSearch();
+  private aiFilter: { label: string; ids: Set<string> } | null = null;
+  private aiChip: HTMLButtonElement;
+  private aiChipText: HTMLElement;
   /** “任意颜色”用的系统取色框（藏起来的 <input type="color">） */
   /** 画师自检（2026-11-20）：翻转 / 灰度 / 模糊，只在这次运行里有效 */
   private checks: CheckState = { ...NO_CHECKS };
@@ -370,6 +381,10 @@ export class App {
       openExport: () => this.openExport(),
       openBoardReference: (id) => void this.openBoardReference(id),
       confirm: (opts, run) => this.confirmDialog.open(opts, run),
+      ai: () => this.ai.status,
+      aiInstall: () => this.ai.install(),
+      aiCancel: () => this.ai.cancel(),
+      aiRemove: () => this.removeAi(),
     });
     this.ctxMenu = new ContextMenu();
     // 删除预览集 / 情绪板的确认框（2026-11-20，屏幕中央）
@@ -508,7 +523,15 @@ export class App {
       el('span', { class: 'status-chip-x' }, [svgIcon(ICON_CLOSE, 12)]),
     ]);
     this.colorChip.addEventListener('click', () => void this.setColorFilter(null));
-    this.hud.statusSlot.append(this.filterChip, this.colorChip);
+    // 按画面筛选的状态标签（2026-11-29）：“✦ 雨夜的街道 ×”
+    this.aiChipText = el('span', { class: 'status-chip-text status-chip-text--sans status-chip-text--clip' });
+    this.aiChip = el('button', { type: 'button', class: 'status-chip', hidden: true }, [
+      svgIcon(ICON_SPARKLE, 14),
+      this.aiChipText,
+      el('span', { class: 'status-chip-x' }, [svgIcon(ICON_CLOSE, 12)]),
+    ]);
+    this.aiChip.addEventListener('click', () => this.clearAiFilter());
+    this.hud.statusSlot.append(this.filterChip, this.colorChip, this.aiChip);
     // 命令面板（2026-11-20）：Ctrl+K 在哪都能打开（情绪板里也行）；拖起阵列开着时不行
     this.cmdPalette = new Palette();
     document.addEventListener('keydown', (e) => {
@@ -551,6 +574,12 @@ export class App {
     }));
     this.updater.subscribe(this.onUpdate);
     this.scheduleUpdateChecks();
+    // AI 搜图（2026-11-29）：读模块状态；状态变了刷新菜单（偏好设置里的下载进度、建索引进度）
+    this.ai.onChange(() => this.menu.refreshAi());
+    void this.ai.init().then(async () => {
+      this.syncAiScope();
+      if (await this.ai.probeMode()) void this.runAiProbe();
+    });
     // 全屏缩放时底部的倍率（2026-11-18）
     this.zoomBadge = el('div', { class: 'zoom-badge', 'aria-hidden': 'true' });
     this.zoomBadgeText = new Styled(this.zoomBadge);
@@ -610,6 +639,9 @@ export class App {
         const px = svg ? await sampleSvg(url, 48) : await sampleImage(url, 48);
         return swatchesOf(px, 5).map((s) => s.hex);
       },
+      // AI 搜图（2026-11-29）：右键照片“找相似的作品”（从当前预览集里找，选中的加进情绪板）
+      aiReady: () => this.ai.ready,
+      findSimilar: (it) => this.findSimilarForBoard(it),
       desktop: this.service.desktop,
     });
     this.picker = new BoardPicker({
@@ -1203,6 +1235,7 @@ export class App {
     }
     this.full = lib;
     this.loading = false;
+    this.syncAiScope();
     if (lib.works.length) this.service.noteCount(lib.works.length);
     // 作品库换了：还没补完的主色分析作废
     this.colorIndex.cancel();
@@ -1211,20 +1244,21 @@ export class App {
       this.toast.show(t('filter.noneShowAll'));
       this.ratingMin = 0;
       this.colorFilter = null;
+      this.aiFilter = null;
       this.updateFilterChip();
     }
     this.lib = this.viewOf(lib);
     this.showView(viewIndexOf(lib.works, this.lib.works, focus), keepCamera);
   }
 
-  /** 星级或颜色筛选开着 */
+  /** 星级、颜色或画面（AI）筛选开着 */
   private get filtering(): boolean {
-    return this.ratingMin > 0 || !!this.colorFilter;
+    return this.ratingMin > 0 || !!this.colorFilter || !!this.aiFilter;
   }
 
-  /** 这幅过不过筛选（星级、颜色两个条件都要满足） */
+  /** 这幅过不过筛选（星级、颜色、画面几个条件都要满足；画面筛选总是用当前的） */
   private passesFilter(w: Work, min: number, color: ColorFilter | null): boolean {
-    return passes(w, min) && (!color || matchesColor(w.swatches, color));
+    return passes(w, min) && (!color || matchesColor(w.swatches, color)) && (!this.aiFilter || this.aiFilter.ids.has(w.id));
   }
 
   private countMatches(works: readonly Work[], min: number, color: ColorFilter | null): number {
@@ -1241,7 +1275,7 @@ export class App {
     if (!this.filtering) return full;
     const min = this.ratingMin, color = this.colorFilter;
     return {
-      works: min > 0 && !color ? filterByRating(full.works, min) : full.works.filter((w) => this.passesFilter(w, min, color)),
+      works: min > 0 && !color && !this.aiFilter ? filterByRating(full.works, min) : full.works.filter((w) => this.passesFilter(w, min, color)),
       get series() {
         return full.series;
       },
@@ -1310,6 +1344,7 @@ export class App {
       if (this.filtering) {
         this.ratingMin = 0;
         this.colorFilter = null;
+        this.aiFilter = null;
         this.updateFilterChip();
       }
       const added = new Set(r.added);
@@ -1967,6 +2002,14 @@ export class App {
       this.colorChip.setAttribute('aria-label', label);
       this.colorChip.title = label;
     }
+    const a = this.aiFilter;
+    this.aiChip.hidden = !a;
+    if (a) {
+      this.aiChipText.textContent = a.label;
+      const label = t('ai.clearFilter', { q: a.label });
+      this.aiChip.setAttribute('aria-label', label);
+      this.aiChip.title = label;
+    }
   }
 
   /** 算一幅的主色组成（补算用）：示例数据按色块算；桌面版没有缩略图的先生成 */
@@ -1977,6 +2020,205 @@ export class App {
     const url = await this.ensureThumb(w);
     const px = svg ? await sampleSvg(url, 32) : await sampleImage(url, 32);
     return swatchesOf(px);
+  }
+
+  // ───────────── AI 搜图（2026-11-29，附加模块） ─────────────
+
+  /** 把当前预览集的作品交给 AI 模块（建索引、搜索的范围）。示例数据、读不了的不交 */
+  private syncAiScope(): void {
+    if (!this.ai.status.supported) return;
+    const items: AiScopeItem[] = [];
+    for (const w of this.full.works) {
+      if (!w.path || w.broken) continue;
+      const { mtime, size } = this.service.fileInfo(w.id);
+      items.push({ id: w.id, path: w.path, mtime, size });
+    }
+    void this.ai.setScope(items).catch((e) => logError(`AI 搜图范围同步失败：${String(e)}`));
+  }
+
+  /** 命令面板里按画面搜的那一组（模块没装好就没有） */
+  private aiExtra(): { heading: string; run: (q: string) => Promise<PaletteGroup | null> } | undefined {
+    if (!this.ai.ready) return undefined;
+    this.ai.warm();
+    return {
+      heading: t('ai.group'),
+      run: async (q) => {
+        const hits = await this.ai.search(q, AI_MAX);
+        return hits && this.aiGroup(hits, 'text', t('ai.group'), {
+          label: (n) => t('ai.onlyThese', { n }),
+          all: (ids) => this.setAiFilter(q, ids),
+          one: (w) => () => this.goToWork(w),
+        });
+      },
+    };
+  }
+
+  /**
+   * 结果 → 命令面板里的一组：先截出“相关”的（engine/ai-pick.ts），第一行是对全部结果的操作（只看这些 / 全部加入情绪板），
+   * 后面最多列 AI_LIST 幅（带小缩略图；AI 建索引时已经生成过，取的是缓存）
+   */
+  private async aiGroup(
+    hits: { id: string; score: number }[], kind: AiQueryKind, heading: string,
+    act: { label: (n: number) => string; all: (ids: string[]) => void; one: (w: Work) => () => void; tag?: string },
+  ): Promise<PaletteGroup | null> {
+    const byId = this.worksById();
+    const works = pickRelevant(hits.filter((h) => byId.has(h.id)), kind).map((h) => byId.get(h.id)!);
+    if (!works.length) return null;
+    const listed = works.slice(0, AI_LIST);
+    const thumbs = await Promise.all(listed.map(async (w) => {
+      try {
+        const { mtime, size } = this.service.fileInfo(w.id);
+        return assetUrl((await makeThumbnail(w.path!, mtime, size, MINI_EDGE)).path);
+      } catch {
+        return undefined;
+      }
+    }));
+    const items: SearchItem[] = [];
+    if (works.length > 1) {
+      items.push({ kind: 'action', label: act.label(works.length), run: () => act.all(works.map((w) => w.id)) });
+    }
+    listed.forEach((w, i) => items.push({
+      kind: 'work',
+      label: displayTitle(w),
+      sub: [w.date || t('date.unknown'), displayName(this.seriesOf(w))].join(' · '),
+      thumb: thumbs[i],
+      tag: act.tag ?? t('ai.tag'),
+      run: act.one(w),
+    }));
+    const st = this.ai.status;
+    const note = st.indexed < st.scope ? t('ai.indexingNote', { done: st.indexed, total: st.scope }) : '';
+    return { heading, note, items };
+  }
+
+  /** 右键作品“找相似的作品”：命令面板里先列相似的；输入文字照常搜 */
+  private findSimilar(w: Work): void {
+    if (!w.path) return;
+    const { mtime, size } = this.service.fileInfo(w.id);
+    const title = displayTitle(w);
+    const heading = t('ai.similarHeading', { title });
+    this.cmdPalette.open({
+      initial: [],
+      all: () => [...this.paletteSeries(), ...this.paletteWorks()],
+      placeholder: t('ai.similarPlaceholder'),
+      extra: this.aiExtra(),
+      initialGroup: {
+        heading,
+        load: async () => {
+          const hits = await this.ai.similar({ path: w.path!, mtime, size }, AI_MAX);
+          return hits && this.aiGroup(hits, 'image', heading, {
+            label: (n) => t('ai.onlyThese', { n: n + 1 }),
+            all: (ids) => this.setAiFilter(t('ai.similarLabel', { title }), [w.id, ...ids]),
+            one: (o) => () => this.goToWork(o),
+          });
+        },
+      },
+    });
+  }
+
+  /** 情绪板里右键照片“找相似的作品”：从当前预览集里找，点一幅加进情绪板 */
+  private findSimilarForBoard(it: BoardItem): void {
+    if (!it.path) return;
+    const heading = t('ai.similarHeading', { title: it.title });
+    const add = (works: Work[]) => {
+      const n = this.boardView.addPhotos(works.map((w) => this.photoOf(w)));
+      this.toast.show(n ? t('board.addedN', { n }) : t('board.already'));
+    };
+    this.cmdPalette.open({
+      initial: [],
+      all: () => [],
+      placeholder: t('ai.similarPlaceholder'),
+      initialGroup: {
+        heading,
+        load: async () => {
+          const hits = await this.ai.similar({ path: it.path!, mtime: it.mtime ?? 0, size: it.size ?? 0 }, AI_MAX);
+          if (!hits) return null;
+          // 已经在情绪板上的不列
+          const byId = this.worksById();
+          const on = new Set(this.boardView.board?.items.map((x) => x.path) ?? []);
+          return this.aiGroup(hits.filter((h) => !on.has(byId.get(h.id)?.path)), 'image', heading, {
+            label: (n) => t('ai.addAll', { n }),
+            all: (ids) => add(ids.map((id) => byId.get(id)).filter((w): w is Work => !!w)),
+            one: (w) => () => add([w]),
+            tag: t('ai.addOne'),
+          });
+        },
+      },
+    });
+  }
+
+  /** 时间轴上只看这些（AI 搜索或找相似的结果） */
+  private setAiFilter(label: string, ids: string[]): void {
+    this.paletteGo(() => {
+      this.refilter(() => (this.aiFilter = { label, ids: new Set(ids) }));
+      this.toast.show(t('ai.filtered', { q: label, n: this.lib.works.length }));
+    });
+  }
+
+  private clearAiFilter(): void {
+    if (!this.aiFilter) return;
+    this.refilter(() => (this.aiFilter = null));
+    this.toast.show(t('ai.showAllDone'));
+  }
+
+  /**
+   * AI 搜图自测（环境变量 PEEKIT_AI_PROBE=1）：没装就下载（PEEKIT_AI_BASE 可以换成本地地址），等当前预览集的索引建完，
+   * 搜几个词、找一次相似，每一步打到终端，前缀“[AI 自测]”
+   */
+  private async runAiProbe(): Promise<void> {
+    const log = (m: string) => logInfo(`[AI 自测] ${m}`);
+    const until = (ok: () => boolean, ms: number) => new Promise<boolean>((resolve) => {
+      const t0 = Date.now();
+      const timer = window.setInterval(() => {
+        if (ok() || Date.now() - t0 > ms) {
+          window.clearInterval(timer);
+          resolve(ok());
+        }
+      }, 300);
+    });
+    const st = () => this.ai.status;
+    log(`状态 ${JSON.stringify(st())}`);
+    if (!st().supported) return log('这台电脑不支持，结束');
+    if (!this.ai.ready) {
+      const t0 = performance.now();
+      let step = -1;
+      const off = this.ai.onChange((s) => {
+        const p = s.total ? Math.floor((s.got / s.total) * 4) : 0;
+        if (s.phase === 'downloading' && p !== step) log(`下载中 ${s.got} / ${s.total}`);
+        step = p;
+      });
+      this.ai.install();
+      await until(() => this.ai.ready || (st().phase === 'missing' && !!st().error), 30 * 60_000);
+      off();
+      if (!this.ai.ready) return log(`下载失败：${st().error}`);
+      log(`下载完成，用时 ${Math.round(performance.now() - t0)}ms`);
+    }
+    const t1 = performance.now();
+    await until(() => st().scope > 0 && !st().indexing && st().indexed >= st().scope, 60 * 60_000);
+    log(`索引 ${st().indexed} / ${st().scope}（范围里能算的），预览集共 ${this.full.works.length} 幅，用时 ${Math.round(performance.now() - t1)}ms`);
+    const byId = this.worksById();
+    const name = (id: string) => byId.get(id)?.fileName ?? id;
+    for (const q of ['海边', '雨夜的街道', '人脸特写', 'a cat', '夕阳', 'snow']) {
+      const t = performance.now();
+      const hits = await this.ai.search(q, 5);
+      log(`搜「${q}」${Math.round(performance.now() - t)}ms：${(hits ?? []).map((h) => `${name(h.id)} ${h.score.toFixed(3)}`).join('，')}`);
+    }
+    const w = this.full.works.find((x) => x.path && !x.broken);
+    if (w) {
+      const { mtime, size } = this.service.fileInfo(w.id);
+      const t = performance.now();
+      const hits = await this.ai.similar({ path: w.path!, mtime, size }, 5);
+      log(`和 ${w.fileName} 相似 ${Math.round(performance.now() - t)}ms：${(hits ?? []).map((h) => `${name(h.id)} ${h.score.toFixed(3)}`).join('，')}`);
+    }
+    log('结束');
+  }
+
+  /** 偏好设置里“删除 AI 搜图模块”（确认之后） */
+  private removeAi(): void {
+    if (this.aiFilter) this.refilter(() => (this.aiFilter = null));
+    void this.ai.remove().then(
+      () => this.toast.show(t('ai.removed')),
+      (e) => this.toast.show(t('toast.actionFailed', { msg: String(e) })),
+    );
   }
 
   // ───────────── 原图地址（对比、置顶小窗、导出共用） ─────────────
@@ -2205,6 +2447,7 @@ export class App {
       initial: [...actions.filter((a) => a.featured).map((a) => a.item), ...sets, ...boards],
       // 作品第一次输入时才建（几万幅时也只建一次）
       all: () => [...actions.map((a) => a.item), ...this.paletteSeries(), ...sets, ...boards, ...this.paletteWorks()],
+      extra: this.aiExtra(),
     });
   }
 
@@ -2227,6 +2470,7 @@ export class App {
         this.refilter(() => {
           this.ratingMin = 0;
           this.colorFilter = null;
+          this.aiFilter = null;
         });
         this.toast.show(t('filter.showAll'));
         i = this.lib.works.indexOf(w);
@@ -2288,6 +2532,7 @@ export class App {
     }
     // 按颜色筛选（2026-11-20）：11 个色系、任意颜色、清除
     if (this.colorFilter) add(act(t('color.showAll'), () => void this.setColorFilter(null), { keywords: 'color colour filter' }), true);
+    if (this.aiFilter) add(act(t('ai.showAll'), () => this.clearAiFilter(), { keywords: 'ai scene filter' }), true);
     for (const f of COLOR_FAMILIES) {
       const name = t(`colorf.${f.key}`);
       add(act(t('color.filterFamily', { name }), () => void this.setColorFilter({ kind: 'family', family: f.key }), {
@@ -2414,6 +2659,8 @@ export class App {
     }
     // 置顶参考小窗、新旧对比（2026-11-20）
     items.push({ label: t('ref.open'), icon: ICON_PIN, run: () => void this.openWorkReference(w) });
+    // AI 搜图（2026-11-29）：找相似的作品
+    if (this.ai.ready && w.path && !w.broken) items.push({ label: t('ai.similar'), icon: ICON_SPARKLE, run: () => this.findSimilar(w) });
     const p = this.partner(w);
     if (p) items.push({ label: t('compare.openWith', { title: displayTitle(p) }), icon: ICON_COMPARE, run: () => this.showCompare(w, p) });
     items.push({ label: t('compare.pickMenu'), icon: ICON_COMPARE, run: () => this.pickPartner(w) });

@@ -40,6 +40,7 @@
 //
 // 面板内容在每次打开 / 切换视图 / 改名删除后重建（用户操作时，不在每帧）。
 // 进出二级视图时有过渡（2026-11-17 新增）：旧内容滑出淡出、新内容从另一侧滑入，面板高度跟着过渡。
+import type { AiStatus } from '../data/ai';
 import { LANGS, lang, langLocalName, LANG_NATIVE, langTag, setLang, t, type MessageKey } from '../i18n';
 import { setThemePref, themePref } from '../theme';
 import { prefs, setPref, wheelCanToggleFullscreen, type Prefs } from '../prefs';
@@ -153,6 +154,11 @@ export interface MenuHandlers {
   mergeBoards: (ids: readonly string[]) => void;
   /** 屏幕中央的确认框（2026-11-20，删除预览集 / 情绪板）：点了确认才调用 run */
   confirm: (opts: ConfirmOptions, run: () => void) => void;
+  /** AI 搜图（2026-11-29，附加模块）：状态、开始下载、取消下载、删除（删除前菜单这里先确认） */
+  ai: () => AiStatus;
+  aiInstall: () => void;
+  aiCancel: () => void;
+  aiRemove: () => void;
 }
 
 export class AppMenu {
@@ -804,10 +810,91 @@ export class AppMenu {
     const rows = [
       back, this.divider(), this.caption('prefs.wheel'), flip, fs,
       this.divider(), this.caption('prefs.display'), glass,
+      ...this.aiRows(),
       this.divider(), this.caption('prefs.update'), auto,
     ];
     this.syncPrefs(rows);
+    this.refreshAi();
     return rows;
+  }
+
+  // ───────────── AI 搜图（2026-11-29，附加模块） ─────────────
+  //
+  //   AI 搜图
+  //   下载 AI 搜图模块                    429 MB   ← 下载中：“正在下载…  45%”，下面一条细进度条，点一下暂停
+  //   ———————————                                ← 装好后：“AI 搜图  已就绪 / 建索引 120 / 500”，点一下打开搜索
+  //   🗑 删除 AI 搜图模块                          ← 装好后才有，先弹确认框
+  // 说明（悬停浮出）：没装时讲这是什么、作品不上传；下载失败时是失败原因
+
+  private aiMain: HTMLButtonElement | null = null;
+  private aiRemoveRow: HTMLButtonElement | null = null;
+
+  private aiRows(): HTMLElement[] {
+    this.aiMain = null;
+    this.aiRemoveRow = null;
+    if (!this.handlers.ai().supported) return [];
+    const main = el('button', { type: 'button', class: 'menu-item menu-pref menu-ai', role: 'menuitem' }, [
+      el('span', { class: 'menu-pref-text' }, [
+        el('span', { class: 'menu-pref-label' }),
+        el('span', { class: 'menu-pref-hint' }),
+        el('span', { class: 'menu-ai-bar', 'aria-hidden': 'true' }, [el('span', { class: 'menu-ai-fill' })]),
+      ]),
+      el('span', { class: 'menu-ai-value' }),
+    ]);
+    main.addEventListener('click', () => {
+      const st = this.handlers.ai();
+      if (st.phase === 'missing') this.handlers.aiInstall();
+      else if (st.phase === 'downloading') this.handlers.aiCancel();
+      else {
+        this.dropdown.close(true);
+        this.handlers.openPalette();
+      }
+    });
+    main.addEventListener('pointerenter', () => this.showTip(main));
+    main.addEventListener('pointerleave', () => this.hideTip(main));
+    main.addEventListener('focus', () => {
+      if (main.matches(':focus-visible')) this.showTip(main, true);
+    });
+    main.addEventListener('blur', () => this.hideTip(main));
+    const remove = this.item(t('ai.remove'), () => {
+      const size = mb(this.handlers.ai().total);
+      this.handlers.confirm({ title: t('ai.removeConfirm', { size }), confirmLabel: t('ai.removeButton') }, () => this.handlers.aiRemove());
+    }, { icon: ICON_TRASH, cls: 'menu-ai-remove' });
+    this.aiMain = main;
+    this.aiRemoveRow = remove;
+    return [this.divider(), this.caption('prefs.ai'), main, remove];
+  }
+
+  /** AI 模块的状态变了（下载、建索引进度）：偏好设置开着就原地更新那两行 */
+  refreshAi(): void {
+    const main = this.aiMain, remove = this.aiRemoveRow;
+    // 刚建好、还没放进面板时也要填（prefsView 里建完马上调一次）
+    if (!main || !remove) return;
+    const st = this.handlers.ai();
+    const size = mb(st.total);
+    const pct = st.total ? Math.floor((st.got / st.total) * 100) : 0;
+    let label: string, value: string, hint: string;
+    if (st.phase === 'downloading') {
+      label = t('ai.downloading');
+      value = `${pct}%`;
+      hint = t('ai.downloadingHint');
+    } else if (st.phase === 'ready') {
+      label = t('ai.ready');
+      value = st.indexed < st.scope ? t('ai.indexProgress', { done: st.indexed, total: st.scope }) : t('ai.readyValue');
+      hint = st.error ? t('ai.failed', { error: st.error }) : t('ai.readyHint');
+    } else {
+      label = t(st.error ? 'ai.retry' : 'ai.download');
+      value = size;
+      hint = st.error ? t('ai.failed', { error: st.error }) : t('ai.downloadHint', { size });
+    }
+    main.querySelector('.menu-pref-label')!.textContent = label;
+    main.querySelector('.menu-ai-value')!.textContent = value;
+    main.querySelector('.menu-pref-hint')!.textContent = hint;
+    main.classList.toggle('is-downloading', st.phase === 'downloading');
+    (main.querySelector('.menu-ai-fill') as HTMLElement).style.width = `${pct}%`;
+    main.setAttribute('aria-label', `${label}，${value}`);
+    remove.hidden = st.phase !== 'ready';
+    if (this.tipFor === main) this.showTip(main, true);
   }
 
   /** 一行偏好：整行是按钮（点哪里都切换），左边名字 + 说明，右边开关 */
@@ -930,4 +1017,9 @@ export class AppMenu {
     return out;
   }
 
+}
+
+/** 字节 → “429 MB” */
+function mb(bytes: number): string {
+  return `${Math.round(bytes / 1e6)} MB`;
 }

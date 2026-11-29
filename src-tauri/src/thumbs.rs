@@ -34,9 +34,13 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
     h
 }
 
+/// 缓存键：路径 + 修改时间 + 大小（AI 搜图的向量索引也用它，ai/store.rs）
+pub fn cache_key(path: &str, mtime: f64, size: u64) -> u64 {
+    fnv1a(format!("{path}\u{0}{}\u{0}{size}", mtime as u64).as_bytes())
+}
+
 pub fn cache_name(path: &str, mtime: f64, size: u64) -> String {
-    let key = format!("{path}\u{0}{}\u{0}{size}", mtime as u64);
-    format!("{:016x}.webp", fnv1a(key.as_bytes()))
+    format!("{:016x}.webp", cache_key(path, mtime, size))
 }
 
 /// 小缩略图的文件名：和 1600 的同一个键，后面加 -384
@@ -196,7 +200,7 @@ pub fn prepare(app: &AppHandle) {
 /// 子目录还在 tauri.conf.json 的 $APPCACHE/thumbs/** 范围里
 const CACHE_VERSION: &str = "c1";
 
-fn thumbs_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn thumbs_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("thumbs").join(CACHE_VERSION);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)

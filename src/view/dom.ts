@@ -79,6 +79,8 @@ export const ICON_PIN = ['M9 4h6l-1 6 3 3H7l3-3Z', 'M12 13v7'];
 export const ICON_COMPARE = ['M3 5h7v14H3z', 'M14 5h7v14h-7z', 'M12 3v18'];
 /** 创作年历（2026-11-20） */
 export const ICON_CALENDAR = ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4', 'M8 14h2', 'M14 14h2', 'M8 17h2'];
+/** AI 搜图（2026-11-29）：一大一小两颗四角星 */
+export const ICON_SPARKLE = ['M10 3c.6 3.6 2.4 5.4 6 6-3.6.6-5.4 2.4-6 6-.6-3.6-2.4-5.4-6-6 3.6-.6 5.4-2.4 6-6Z', 'M18 14c.3 1.8 1.2 2.7 3 3-1.8.3-2.7 1.2-3 3-.3-1.8-1.2-2.7-3-3 1.8-.3 2.7-1.2 3-3Z'];
 
 /** 一个元素 + 上次写入的样式值 */
 export class Styled<E extends HTMLElement = HTMLElement> {
