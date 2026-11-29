@@ -4499,6 +4499,36 @@ html.is-ref body {
   background: transparent;
 }
 
+/* AI 搜图（2026-11-29）：右边是大小 / 百分比 / 状态，下载时名字下面一条细进度条 */
+.menu-ai-value {
+  flex-shrink: 0;
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-ai-bar {
+  display: none;
+  height: 3px;
+  margin-top: 5px;
+  border-radius: 2px;
+  background: var(--color-meter-track);
+  overflow: hidden;
+}
+
+.menu-ai.is-downloading .menu-ai-bar {
+  display: block;
+}
+
+.menu-ai-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-text);
+  transition: width 200ms ease;
+}
+
 .menu-item.menu-pref.is-disabled .toggle {
   background: var(--color-input-border);
 }
@@ -5512,6 +5542,15 @@ html.is-ref body {
   text-transform: capitalize;
 }
 
+/* 按画面筛选的标签（2026-11-29）：搜的词原样显示，太长截断 */
+.status-chip-text--clip {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+}
+
 /* ───────────── 字标后面的状态标签（2026-11-20） ─────────────
    星级筛选（★ 3+ ×）、画师自检（开着的几项图标 ×）开着时显示，点了关掉。和预览集胶囊一样的文字按钮 */
 .wordmark-status {
@@ -5793,6 +5832,53 @@ html.is-ref body {
   color: var(--color-text-secondary);
 }
 
+/* AI 搜图的结果（2026-11-29）：左边一张小缩略图代替图标 */
+.palette-thumb {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin: -2px 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--color-chip);
+}
+
+.palette-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 异步回来的一组（“画面”）：标题 + 灰字说明，上面一条分隔线 */
+.palette-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 12px 4px;
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+}
+
+.palette-row + .palette-group {
+  margin-top: 4px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.palette-group-title {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.palette-group-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .palette-text {
   display: flex;
   flex-direction: column;
@@ -5836,7 +5922,8 @@ html.is-ref body {
   .check-bar,
   .board-tools-thumb,
   .board-sizes,
-  .board-sizes.is-open {
+  .board-sizes.is-open,
+  .menu-ai-fill {
     transition: none;
   }
 }

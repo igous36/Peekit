@@ -21,6 +21,7 @@ Peekit is a desktop viewer for artists to browse their own work. You push the pa
 - Export: all works, the filtered ones or any series as a long image, a grid, a collage or a PDF portfolio; a mood board as it looks on the canvas.
 - Command palette: Ctrl+K searches works, collections, mood boards and actions.
 - Colour management: thumbnails follow the ICC profile embedded in the image.
+- AI search (optional add-on, Windows, about 430 MB): describe a scene in your own words, in any of the interface languages, or find works similar to one, on the stage or from a mood board. Results can filter the timeline. The model (SigLIP 2) runs on your computer and your works are never uploaded; download or delete the module in Preferences.
 - Your own library: import image files or whole folders (menu or drag & drop). Folders are remembered and rescanned on launch or with View → Refresh (F5). Supports PNG, JPG, WebP, GIF (animated), BMP, TIFF, SVG and camera RAW (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2, PEF and more, shown from the embedded preview; a RAW + JPG pair with the same name counts as one work).
 - Collections: keep separate preview collections and switch between them; create, rename, duplicate and delete them from the menu. Ctrl- or Shift-click to select several collections or mood boards, then right-click to merge, duplicate or delete them.
 - Dates from metadata: EXIF, then XMP, then the file's modified time. Works are ordered from oldest to newest.

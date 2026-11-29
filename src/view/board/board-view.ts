@@ -29,7 +29,9 @@
 // 动效：镜头是临界阻尼弹簧；照片的位置、大小各有弹簧（吸附时用更硬的磁吸弹簧），整理时按阅读顺序错开 12ms 依次滑到新位置；
 // 拿起的照片放大一点、阴影变深、按速度轻轻倾斜；打开情绪板时照片按离屏幕中心的距离依次浮现。
 import { t, type MessageKey } from '../../i18n';
-import { el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_MERGE, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_TRASH } from '../dom';
+import {
+  el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_MERGE, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_SPARKLE, ICON_TRASH,
+} from '../dom';
 import type { CtxItem } from '../context-menu';
 import { menuPoint } from '../context-menu';
 import { scalar, stepScalar, type Scalar, type Spring } from '../../engine/springs';
@@ -99,6 +101,9 @@ export interface BoardViewHost {
   exportBoard?(): void;
   /** 一张照片的主色（最多 5 个，生成色卡用，2026-11-20） */
   swatchesFor(it: BoardItem): Promise<string[]>;
+  /** AI 搜图（2026-11-29）：模块装好了没有；从当前预览集里找和这张相似的作品（命令面板里列出来，点了加进情绪板） */
+  aiReady?(): boolean;
+  findSimilar?(it: BoardItem): void;
   desktop: boolean;
 }
 
@@ -1922,6 +1927,8 @@ export class BoardView {
       items.push({ label: t('board.focus'), icon: ICON_FIT, run: () => this.focusOn(n) });
       // 生成色卡（2026-11-20）：取这张的主色，在右边放一张色卡
       items.push({ label: t('marks.makeSwatch'), icon: ICON_SWATCH, run: () => void this.makeSwatch(it) });
+      // AI 搜图（2026-11-29）：从作品库找相似的作品
+      if (it.path && this.host.aiReady?.()) items.push({ label: t('ai.similar'), icon: ICON_SPARKLE, run: () => this.host.findSimilar?.(it) });
       if (it.path && this.host.desktop) {
         items.push(
           'divider',

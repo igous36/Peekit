@@ -16,6 +16,10 @@ export interface SearchItem {
   keywords?: string;
   /** 右边的快捷键提示 */
   shortcut?: string;
+  /** 左边用这张小图代替图标（AI 搜图的结果，2026-11-29） */
+  thumb?: string;
+  /** 右边用这几个字代替种类名（比如“画面”） */
+  tag?: string;
   run: () => void;
 }
 

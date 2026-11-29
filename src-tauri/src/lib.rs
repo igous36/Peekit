@@ -1,3 +1,4 @@
+mod ai;
 mod asset_scope;
 mod color;
 mod dates;
@@ -66,6 +67,8 @@ pub fn run() {
         .setup(|app| {
             ui::apply_saved_theme(app.handle());
             thumbs::prepare(app.handle());
+            // AI 搜图（2026-11-29，附加模块）：清理旧文件、看装没装
+            ai::setup(app.handle());
             Ok(())
         })
         // 主窗口关掉时，置顶参考小窗（ref-*）一起关，应用不会留在后台（2026-11-20）
@@ -92,7 +95,16 @@ pub fn run() {
             asset_check,
             perf_mode,
             update_probe,
-            restart_app
+            restart_app,
+            ai::ai_status,
+            ai::ai_install,
+            ai::ai_cancel,
+            ai::ai_remove,
+            ai::ai_scope,
+            ai::ai_search,
+            ai::ai_similar,
+            ai::ai_warm,
+            ai::ai_probe
         ])
         .run(tauri::generate_context!())
         .expect("启动 Peekit 失败");

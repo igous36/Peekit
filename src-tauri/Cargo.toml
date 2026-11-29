@@ -33,6 +33,12 @@ rayon = "1"
 tauri-plugin-opener = "2"
 # 自动更新：用系统 TLS（Windows 是 schannel）代替自带的 rustls，安装包小约 0.6 MB；保留系统代理；Windows 的 exe / msi 更新包用不到 zip
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy"] }
+# AI 搜图（2026-11-29，附加模块，src/ai/）：
+# - ort 只用 load-dynamic：onnxruntime.dll 随模块一起下载，运行时才加载，不装模块时主程序不带它
+# - reqwest 和自动更新用的是同一份（同样的功能开关），下载模块文件用；sha2 校验下载的文件
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy", "stream"] }
+sha2 = "0.10"
 
 # 安装包要小：发布版按体积优化
 [profile.release]

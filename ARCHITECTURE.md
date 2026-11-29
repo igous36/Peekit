@@ -59,14 +59,14 @@ src/
                    拖起阵列（picker）、星级和按星筛选（rating）、主色组成和按颜色筛选（swatches）、
                    时间轴色条（barcode）、画师自检（checks）、命令面板搜索（search）、创作年历统计（calendar）、
                    新旧对比的配对和同步缩放（compare）、情绪板标注的数据和几何（marks）、撤销 / 重做的快照历史（history）、
-                   导出排版（export-layout）
+                   导出排版（export-layout）、AI 搜图结果取多少（ai-pick）
   view/            DOM 视图：舞台、信息卡、时间轴、菜单、右键菜单、调色器（系列色；按颜色筛选的“任意颜色”用它的全范围模式）、关于对话框、
                    拖起阵列（board-picker.ts）、情绪板画布（board/，标注层在 board-marks.ts）、星星（stars.ts）、
                    自检工具条（check-bar.ts）、命令面板（palette.ts）、创作年历（calendar.ts）和
                    它导出的年度回顾图（year-poster.ts）、新旧对比（compare.ts）、
                    导出页（export-view.ts）、把排版画到画布上（export-render.ts）、
                    情绪板导出（export-board.ts）……
-  data/            作品库模型、保存、导入和扫描、缩略图队列、取色队列、Rust 调用、
+  data/            作品库模型、保存、导入和扫描、缩略图队列、取色队列、Rust 调用、AI 搜图的前端封装（ai.ts）、
                    情绪板（boards.ts 数据和增删改，board-store.ts 保存）、
                    导出读图（export-images.ts）、PDF 写入（pdf.ts）
   locales/         除中文和英文以外的 10 种界面语言
@@ -89,6 +89,8 @@ src-tauri/src/
   svg.rs           读 SVG 的尺寸
   asset_scope.rs   asset 协议的访问范围
   ui.rs            窗口底色、另存为、保存导出的文件（save_export）、置顶参考小窗（open_reference）
+  ai/              AI 搜图（附加模块）：命令和后台建索引（mod.rs）、模块文件清单和下载（pack.rs）、
+                   跑模型和图片预处理（model.rs）、分词（tokenizer.rs）、向量索引（store.rs）
 scripts/release.mjs  发版打包
 scripts/bench-board.ts  情绪板几何算法的压测
 ```
@@ -162,6 +164,17 @@ PDF 不引入库（`data/pdf.ts`）：每页先画成一张 canvas、压成 JPEG
 
 设计变量只在 `src/tokens.ts` 定义一次，启动时写到 `:root` 上。发行版的 CSP 会拦掉动态插入的 `<style>`，所以运行时加样式只能用 CSSOM（`element.style`、可构造样式表）。深色模式靠 `<html data-theme="dark">` 切换变量。
 
+## AI 搜图（附加模块，2026-11-29）
+
+界面规格见 HANDOFF §13。模型是 SigLIP 2 base patch16-224（多语言，Apache-2.0）。
+
+- **模块文件**不随安装包，放在 GitHub Release（tag `ai-siglip2-1`），偏好设置里点下载才下到 `%LOCALAPPDATA%\app.peekit\ai\siglip2-1\`：onnxruntime.dll（微软官方 1.21，CPU 用；取自 npm 的 onnxruntime-node）、它依赖的 4 个 VC++ 运行库 dll（VS 2022 的可再发行文件，没装 VC++ 的电脑也能跑）、文字模型 int8、图片模型 uint8、分词文件（Hugging Face 上的 onnx-community/siglip2-base-patch16-224-ONNX）。每个文件的大小和 SHA-256 写死在 `pack.rs`，下载完逐个校验；断了下次接着下（Range）。换模型或换文件就换一个 PACK 名字（新目录、新 tag），旧的启动时删掉。
+- **加载**：`ort` 只开 `load-dynamic`，主程序不带 onnxruntime，用到时先按完整路径预加载 VC++ 运行库，再加载 onnxruntime.dll（一个进程只加载一次；删模块时它删不掉，留标记下次启动再删）。文字模型第一次搜时加载、闲置 10 分钟卸掉；图片模型只在建索引和现算时加载，用完就卸。
+- **建索引**：前端把当前预览集的作品（路径、修改时间、大小）交给 `ai_scope`，后台线程从 384 的小缩略图逐批（8 张）算图片向量，存进 `siglip2-1-index.bin`（键和缩略图缓存同一个：路径 + 修改时间 + 大小；新算的追加到文件末尾）。会话线程数是核数的一半、最多 4。
+- **搜索**：文字向量和范围里每幅的图片向量点乘（都归一化过），取最高的几个；结果是范围里的序号，前端换回作品。范围换了，之前没回来的结果作废（`gen`）。结果取多少在 `engine/ai-pick.ts`。
+- **和官方实现一致**：分词（Gemma 的 BPE：空格换“▁”、按合并排名合并、生僻字拆成字节、补 `<eos>` 到 64）是自己写的，和 transformers.js 逐个词元对照过（超长时跟 Python 版：留 63 个再补 `<eos>`）；图片缩放照 Pillow 的双线性（Resample.c）写，和 HF Python 版逐像素一致。被 `#[ignore]` 的两个测试做这些对照，要本地有模块文件和参考数据（见下面“测试和调试”）。
+- **发模块文件**：和应用版本无关，只在换模型时发一次。`gh release create ai-siglip2-1`（预发布，不设 Latest），传上 `pack.rs` 清单里的 8 个文件，说明里写清各文件的来源和许可（SigLIP 2 Apache-2.0、onnxruntime MIT、VC++ 运行库是微软的可再发行文件）。
+
 ## 自动更新和发版
 
 `src/updater.ts` 是状态机，Tauri 的调用从外面传进来，方便单测。启动 5 秒后、之后每 12 小时读一次更新清单：正式版读 `https://github.com/igous36/Peekit/releases/latest/download/latest.json`（标成 Latest 的 Release），测试版先读测试版通道 `releases/download/beta/latest.json`，读不到再读正式版的。地址和验签公钥写在 `src-tauri/tauri.conf.json` 里，前端改不了。用户点了“更新”才下载，下载完先写盘，再交给 NSIS 安装程序（passive 模式，装完自动重新打开应用）。更新插件用系统 TLS，不带 rustls，安装包只大了约 0.2 MiB。
@@ -188,6 +201,8 @@ PDF 不引入库（`data/pdf.ts`）：每页先画成一张 canvas、压成 JPEG
 - `npx vite-node scripts/bench-board.ts`：情绪板几何算法在 200、1000、3000 张时各要多久。
 - `PEEKIT_UPDATE_PROBE=check`、`download` 或 `install`：应用启动后自己检查更新，把每一步打到终端。`download` 只下载和验签，不安装。
 - 发行版启动时会打一行“启动自检：设计变量已生效”。看不到这一行，说明样式被 CSP 拦掉了。
+- `PEEKIT_AI_PROBE=1`：AI 搜图自测。没装就下载模块，等当前预览集的索引建完，搜几个词、找一次相似，每一步打到终端（前缀“[AI 自测]”）。配合 `PEEKIT_AI_BASE=<地址>` 从本地服务下载模块文件（发 Release 之前测下载用），本机有代理时再设 `NO_PROXY=127.0.0.1,localhost`。
+- AI 搜图的对照测试：`PEEKIT_AI_DIR=<模块文件和参考数据所在目录> cargo test --manifest-path src-tauri/Cargo.toml -- --ignored ai::`，分词和 transformers.js 逐个对照、文字向量和图片向量分别和 transformers.js、Pillow 缩图的结果对照。参考数据由本地原型目录（`proto/ai-search`，不在仓库里）的 `make-reference.mjs` 和 `make-pil-reference.py` 生成。
 
 ## 改代码时注意
 
