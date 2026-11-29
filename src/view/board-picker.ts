@@ -98,6 +98,7 @@ export class BoardPicker {
   readonly root: HTMLElement;
   private scrimEl: HTMLElement;
   private edges: HTMLElement;
+  private edgeEls: HTMLElement[];
   private grid: HTMLElement;
   private ghost: HTMLElement;
   private ghostCanvas: HTMLElement;
@@ -140,9 +141,10 @@ export class BoardPicker {
   constructor(private host: PickerHost) {
     this.scrimEl = el('div', { class: 'pick-scrim' });
     this.grid = el('div', { class: 'pick-grid' });
-    // 四边的渐进模糊（和情绪板画布同一套样式）
-    this.edges = el('div', { class: 'pick-edges', 'aria-hidden': 'true' },
-      ['t', 'b', 'l', 'r'].map((s) => el('div', { class: `board-edge board-edge--${s}` })));
+    // 四边的渐进模糊（和情绪板画布同一套样式）。淡入淡出改每条边自己的不透明度（2026-11-29）：
+    // 改外层容器的话，容器成了背景模糊的“底”，模糊在淡入过程中完全不生效，到 1 时才突然出现
+    this.edgeEls = ['t', 'b', 'l', 'r'].map((s) => el('div', { class: `board-edge board-edge--${s}` }));
+    this.edges = el('div', { class: 'pick-edges', 'aria-hidden': 'true' }, this.edgeEls);
     this.ghostCanvas = el('span', { class: 'art-canvas' });
     this.ghostShadow = el('span', { class: 'pick-ghost-shadow' });
     this.ghostBacks = [0, 1].map((i) => el('span', { class: `pick-ghost-back pick-ghost-back--${i}`, hidden: true }));
@@ -613,7 +615,7 @@ export class BoardPicker {
     const L = this.layout;
     const sc = String(r3(clamp(this.scrim.v, 0, 1)));
     this.scrimEl.style.opacity = sc;
-    this.edges.style.opacity = sc;
+    for (const e of this.edgeEls) e.style.opacity = sc;
     this.hint.style.opacity = sc;
     // 悬停格子推开邻居
     const hov = this.hover >= 0 ? this.pool[this.hover] : null;

@@ -20,7 +20,7 @@ DOM 节点只建一次。舞台（`view/stage.ts`）有 40 个玻璃格、一个
 
 几条和性能直接相关的做法：
 
-- 玻璃格的祖先元素不能有 opacity、filter 或 mask，否则 backdrop-filter 会失效。`backdrop-filter` 和 `-webkit-backdrop-filter` 同时写。
+- 玻璃格（以及情绪板、拖起阵列四边的渐进模糊）的祖先元素不能有 opacity、filter 或 mask，否则 backdrop-filter 会失效。要淡入淡出就改带背景模糊的元素自己的 opacity：改在祖先上，淡入过程中模糊完全不生效，到 1 时才突然出现（拖起阵列的四边模糊 2026-11-29 修过这个）。`backdrop-filter` 和 `-webkit-backdrop-filter` 同时写。
 - 只有附近有玻璃后画作的格子才开模糊，其余格子下面只有纯色背景，关掉模糊看起来一样。
 - 画作阴影是两层预先渲染好的固定阴影，每帧只改两层的透明度。
 - 放大和全屏用一个单独的放大层（`view/magnifier.ts`），按全屏框排版，每帧只改 transform 和 opacity。mag 为 0 时它和舞台中间那张卡片完全重合，所以切换时没有跳变。
