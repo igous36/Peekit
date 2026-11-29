@@ -836,6 +836,8 @@ export class AppMenu {
     const main = el('button', { type: 'button', class: 'menu-item menu-pref menu-ai', role: 'menuitem' }, [
       el('span', { class: 'menu-pref-text' }, [
         el('span', { class: 'menu-pref-label' }),
+        // 装好后的状态（已就绪 / 正在建立索引 n / m）写在名字下面：数字多了放右边会把名字挤成两行
+        el('span', { class: 'menu-ai-sub' }),
         el('span', { class: 'menu-pref-hint' }),
         el('span', { class: 'menu-ai-bar', 'aria-hidden': 'true' }, [el('span', { class: 'menu-ai-fill' })]),
       ]),
@@ -888,7 +890,9 @@ export class AppMenu {
       hint = st.error ? t('ai.failed', { error: st.error }) : t('ai.downloadHint', { size });
     }
     main.querySelector('.menu-pref-label')!.textContent = label;
-    main.querySelector('.menu-ai-value')!.textContent = value;
+    const below = st.phase === 'ready';
+    main.querySelector('.menu-ai-sub')!.textContent = below ? value : '';
+    main.querySelector('.menu-ai-value')!.textContent = below ? '' : value;
     main.querySelector('.menu-pref-hint')!.textContent = hint;
     main.classList.toggle('is-downloading', st.phase === 'downloading');
     (main.querySelector('.menu-ai-fill') as HTMLElement).style.width = `${pct}%`;

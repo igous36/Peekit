@@ -4507,6 +4507,22 @@ html.is-ref body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 装好后的状态（已就绪 / 正在建立索引 n / m）在名字下面一行；名字不换行 */
+.menu-ai .menu-pref-label {
+  white-space: nowrap;
+}
+
+.menu-ai-sub {
+  font: var(--font-caption);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-ai-sub:empty,
+.menu-ai-value:empty {
+  display: none;
+}
+
 .menu-ai-bar {
   display: none;
   height: 3px;
