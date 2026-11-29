@@ -5347,10 +5347,14 @@ html.is-ref body {
 }
 
 /* 阵列四周的渐进模糊（和情绪板画布同一套 .board-edge），透明度跟着磨砂 */
+/* 容器不能有不透明度（会让里面四条边的背景模糊失效），淡入淡出改在每条边上（JS 每帧写） */
 .pick-edges {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.pick-edges .board-edge {
   opacity: 0;
 }
 
