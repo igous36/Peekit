@@ -398,7 +398,6 @@ export const zhTW: Record<MessageKey, string> = {
   'export.format': '格式',
   'export.pages': '{n} 頁',
   'export.empty': '沒有可匯出的作品',
-  'export.shrunk': '作品較多，建議匯出為網格或 PDF',
   'export.save': '匯出…',
   'export.progress': '正在匯出 {done} / {total}',
   'export.saving': '正在儲存…',

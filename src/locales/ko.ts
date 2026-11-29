@@ -397,7 +397,6 @@ export const ko: Record<MessageKey, string> = {
   'export.format': '형식',
   'export.pages': '{n}페이지',
   'export.empty': '내보낼 작품이 없습니다',
-  'export.shrunk': '작품이 많아 그리드나 PDF로 내보내기를 권장합니다',
   'export.save': '내보내기…',
   'export.progress': '내보내는 중 {done} / {total}',
   'export.saving': '저장 중…',

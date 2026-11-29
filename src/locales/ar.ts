@@ -398,7 +398,6 @@ export const ar: Record<MessageKey, string> = {
   'export.format': 'الصيغة',
   'export.pages': '{n} صفحة',
   'export.empty': 'لا يوجد ما يُصدَّر',
-  'export.shrunk': 'الأعمال كثيرة، يُنصح بالتصدير كشبكة أو PDF.',
   'export.save': 'تصدير…',
   'export.progress': 'جارٍ التصدير {done} / {total}',
   'export.saving': 'جارٍ الحفظ…',

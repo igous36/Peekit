@@ -397,7 +397,6 @@ export const ru: Record<MessageKey, string> = {
   'export.format': 'Формат',
   'export.pages': 'страниц: {n}',
   'export.empty': 'Нечего экспортировать',
-  'export.shrunk': 'Много работ — рекомендуется экспорт сеткой или в PDF.',
   'export.save': 'Экспорт…',
   'export.progress': 'Экспорт {done} / {total}',
   'export.saving': 'Сохранение…',
