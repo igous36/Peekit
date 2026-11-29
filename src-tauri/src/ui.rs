@@ -127,6 +127,9 @@ pub async fn open_reference(app: AppHandle, query: String, width: f64, height: f
         .decorations(false)
         .always_on_top(true)
         .transparent(true)
+        // 网页层背景完全透明（Windows 上只有不透明度为 0 才算透明，否则按不透明处理）。
+        // 前端也不能再给这个窗口设底色（main.ts），不然调不透明度只会变暗
+        .background_color(Color(0, 0, 0, 0))
         .shadow(true)
         .resizable(true)
         .focused(true)

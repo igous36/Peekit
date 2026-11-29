@@ -119,6 +119,8 @@ scripts/bench-board.ts  情绪板几何算法的压测
 
 Rust 的 `open_reference`（`ui.rs`）开一个无边框、透明、钉在最上面的新窗口，label 是 `ref-1`、`ref-2`…，加载同一个前端，地址带 `?ref=work&src=…` 或 `?ref=board&id=…`。`main.ts` 看到 `ref` 参数就只跑 `src/ref/reference.ts`，不建整个应用。小窗的权限在 `capabilities/reference.json`（窗口名 `ref-*`）：拖动、改大小、关闭、钉在最上面、读 library.json。
 
+小窗的不透明度滑块改的是整个面板的 CSS 不透明度，能透出后面的绘画软件，前提是窗口和网页层都是透明的：创建时 `background_color` 设成不透明度为 0 的颜色（Windows 上只要不是 0 就按不透明处理），前端也不能给小窗设窗口底色——`main.ts` 里防白闪的 `setThemeBackground` 只给主窗口调。2026-11-29 之前小窗也调了它，结果调低不透明度只是变暗。
+
 一幅画直接用原图地址（TIFF / RAW 是显示用大图，由主窗口算好传过去）。情绪板从 library.json 读，照片的缩略图在小窗里自己请求；主窗口每次把情绪板写进 store 后发一个 `peekit:boards-saved` 事件，小窗收到就重新读。主窗口关掉时（`lib.rs` 的 `on_window_event`）把所有 `ref-*` 窗口一起关掉。
 
 `PEEKIT_PERF=ref`：启动后给当前作品和第一个有照片的情绪板各开一个小窗，小窗加载好会往终端打一行，6 秒后关掉主窗口（顺便检验小窗跟着关）。
