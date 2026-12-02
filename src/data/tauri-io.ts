@@ -260,3 +260,28 @@ function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG 编码失败'))), 'image/png'),
   );
 }
+
+// ───────────── 接入 Artikit（2026-12-02，data/artikit-feed.ts、Rust 端 artikit.rs） ─────────────
+
+export interface ArtikitLink {
+  verb: 'open-work' | 'open-board' | 'pin-work' | string;
+  target: string;
+}
+
+/** 写给 Artikit 小组件的作品摘要和缩略图（只在桌面版） */
+export function publishArtikitFeed(feed: Record<string, unknown>, thumbs: { name: string; path: string; mtime: number; size: number }[]): Promise<void> {
+  if (!isTauri()) return Promise.resolve();
+  return invoke('artikit_publish', { feed, thumbs });
+}
+
+/** 启动时带的跳转（从 Artikit 的小组件点过来）；只给一次 */
+export async function takeArtikitLink(): Promise<ArtikitLink | null> {
+  if (!isTauri()) return null;
+  return invoke<ArtikitLink | null>('take_artikit_link');
+}
+
+/** 已经开着时又从 Artikit 点过来 */
+export function onArtikitLink(cb: (l: ArtikitLink) => void): void {
+  if (!isTauri()) return;
+  void import('@tauri-apps/api/event').then((m) => m.listen<ArtikitLink>('artikit:link', (e) => cb(e.payload))).catch(() => {});
+}
