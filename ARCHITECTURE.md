@@ -115,6 +115,20 @@ scripts/bench-board.ts  情绪板几何算法的压测
 
 语言、深浅色、偏好设置（包括降低透明度，没拨过开关时是 null，表示跟随系统）、计数圆环的显示方式记在 localStorage（`peekit:` 开头的 key）。画师自检的开关只在内存里。
 
+## 接入 Artikit（2026-12-02）
+
+Artikit（画师工具箱，github.com/igous36/artikit）的主页上可以放 Peekit 的小组件：近期作品、精选作品、创作年历、情绪板、作品统计、近期用色，
+点开先在 Artikit 里快速查看，需要完整功能再跳回 Peekit。Peekit 自己照常单独用，没装 Artikit 也不受影响。
+
+- **登记**：启动时写公共目录 `apps/peekit.json`（`src-tauri/src/artikit.rs` 的 `register`；内容没变不写盘）。
+  公共目录：Windows `%APPDATA%\Artikit`，环境变量 `ARTIKIT_HOME` 可以改。
+- **作品摘要**：作品库保存、换预览集、情绪板存盘后过 4 秒，前端 `data/artikit-feed.ts` 算一份摘要（当前预览集最近 60 幅、五星、往年同期、系列、情绪板、创作年历），
+  Rust 端 `artikit_publish` 写到 `shared/peekit/feed.json`，缩略图（长边 384）从缩略图缓存复制到 `shared/peekit/thumbs/`，没有就现做；不再用的删掉。
+  作品在摘要里的 id 是路径的 FNV-1a 64 位哈希（路径不出现在启动参数里）。
+- **跳转**：Artikit 带参数启动 Peekit：`--open-work <id>` 跳到那一幅，`--open-board <id>` 打开情绪板，`--pin-work <id>` 弹成置顶参考小窗。
+  Peekit 是单实例的（`tauri-plugin-single-instance`）：已经开着就把参数转过去（事件 `artikit:link`），窗口叫到前面；
+  第一次启动带的参数存着，作品库读好以后前端用 `take_artikit_link` 取。找不到目标就只把窗口叫到前面。
+
 ## 置顶参考小窗
 
 Rust 的 `open_reference`（`ui.rs`）开一个无边框、透明、钉在最上面的新窗口，label 是 `ref-1`、`ref-2`…，加载同一个前端，地址带 `?ref=work&src=…` 或 `?ref=board&id=…`。`main.ts` 看到 `ref` 参数就只跑 `src/ref/reference.ts`，不建整个应用。小窗的权限在 `capabilities/reference.json`（窗口名 `ref-*`）：拖动、改大小、关闭、钉在最上面、读 library.json。

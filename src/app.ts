@@ -76,7 +76,9 @@ import { GIF_ANIM_BUDGET, gifCandidates, gifMayAnimate, imageKind } from './data
 import {
   appVersion, assetUrl, classifyDropped, copyImage, diagnoseImage, logError, makeDisplay, makeThumbnail, onFileDrop, openExternal,
   MINI_EDGE, openReferenceWindow, pickFiles, pickFolders, revealInFolder, saveExport, saveImageAs, scanSources, setWindowFullscreen, updaterDeps, updateProbeMode, logInfo,
+  onArtikitLink, onBoardsSaved, publishArtikitFeed, takeArtikitLink, type ArtikitLink,
 } from './data/tauri-io';
+import { buildFeed, findFeedBoard, findFeedWork } from './data/artikit-feed';
 import type { Source } from './data/library';
 import { ThumbLoader } from './data/thumb-loader';
 import { PaletteLoader } from './data/palette-loader';
@@ -228,6 +230,9 @@ export class App {
   private labelsVersion = 0;
   private isEmpty: boolean | null = null;
   private loading: boolean;
+  /** 接入 Artikit（2026-12-02）：作品摘要过几秒再写，连续改动只写一次；作品库还没读好时收到的跳转先存着 */
+  private artikitTimer = 0;
+  private artikitLink: ArtikitLink | null = null;
   private importing = false;
   private loadToken = 0;
   // 原图：停留 300ms 后加载、解码好再换上
@@ -574,6 +579,10 @@ export class App {
     }));
     this.updater.subscribe(this.onUpdate);
     this.scheduleUpdateChecks();
+    // 接入 Artikit（2026-12-02）：从 Artikit 的小组件点过来时跳到那一幅 / 那个情绪板；情绪板存盘后更新摘要
+    onArtikitLink((l) => this.followArtikitLink(l));
+    void takeArtikitLink().then((l) => l && this.followArtikitLink(l)).catch(() => {});
+    onBoardsSaved(() => this.scheduleArtikitFeed());
     // AI 搜图（2026-11-29）：读模块状态；状态变了刷新菜单（偏好设置里的下载进度、建索引进度）
     this.ai.onChange(() => this.menu.refreshAi());
     void this.ai.init().then(async () => {
@@ -1237,6 +1246,12 @@ export class App {
     this.loading = false;
     this.syncAiScope();
     if (lib.works.length) this.service.noteCount(lib.works.length);
+    this.scheduleArtikitFeed();
+    if (this.artikitLink) {
+      const l = this.artikitLink;
+      this.artikitLink = null;
+      window.setTimeout(() => this.followArtikitLink(l), 0);
+    }
     // 作品库换了：还没补完的主色分析作废
     this.colorIndex.cancel();
     // 筛选开着，但换来的作品里一幅够格的都没有（换了预览集）：自动显示全部
@@ -1722,6 +1737,41 @@ export class App {
 
   private persist(): void {
     this.service.save(this.full);
+    this.scheduleArtikitFeed();
+  }
+
+  // ───────────── 接入 Artikit（2026-12-02） ─────────────
+
+  /** 作品库或情绪板变了：几秒后给 Artikit 的小组件写一份摘要（只在桌面版；性能探针冻结保存时不写） */
+  private scheduleArtikitFeed(): void {
+    if (!this.service.desktop) return;
+    window.clearTimeout(this.artikitTimer);
+    this.artikitTimer = window.setTimeout(() => {
+      if (this.loading) return;
+      const { feed, thumbs } = buildFeed(this.full, this.boards.boards, (id) => this.service.fileInfo(id));
+      publishArtikitFeed(feed, thumbs).catch((err) => logError(`写 Artikit 作品摘要失败: ${String(err)}`));
+    }, 4000);
+  }
+
+  /** 从 Artikit 的小组件点过来：跳到那一幅、打开那个情绪板，或者把那一幅弹成置顶参考 */
+  private followArtikitLink(l: ArtikitLink): void {
+    if (this.loading) {
+      this.artikitLink = l;
+      return;
+    }
+    if (l.verb === 'open-board') {
+      const b = findFeedBoard(this.boards.boards, l.target);
+      if (b) this.openBoard(b.id);
+      return;
+    }
+    const w = findFeedWork(this.full.works, l.target);
+    if (!w) return;
+    if (l.verb === 'pin-work') {
+      void this.openWorkReference(w);
+      return;
+    }
+    if (this.boardView.isOpen) this.closeBoard();
+    this.goToWork(w);
   }
 
   private persistSoon(): void {
