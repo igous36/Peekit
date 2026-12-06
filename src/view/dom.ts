@@ -5,7 +5,7 @@ import {
   ArrowRightLeft, ArrowUpRight, CalendarDays, CaretsFromAxisDashedVertical, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2,
   Combine, Contrast, Copy, Download, Droplet, Eraser, Files, Folder, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
   LayoutPanelLeft, Maximize2, Menu, Minus, Moon, MousePointer2, MoveDown, MoveHorizontal, MoveUpRight, Palette, PenLine, Pencil, Pin, Plus, Redo2, Rows2, Scan, Search,
-  SlidersVertical, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, X, Zap,
+  Settings, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, X, Zap,
   type IconNode,
 } from 'lucide';
 
@@ -63,8 +63,8 @@ export const ICON_INFO = Info;
 export const ICON_COPY = Copy;
 /** 合并：情绪板的合成集合、菜单里合并预览集 / 情绪板 */
 export const ICON_MERGE = Combine;
-/** 偏好设置 */
-export const ICON_SLIDERS = SlidersVertical;
+/** 偏好设置（2026-12-06 用户要求：设置一律用齿轮） */
+export const ICON_SETTINGS = Settings;
 export const ICON_DOWNLOAD = Download;
 export const ICON_FOLDER = Folder;
 export const ICON_REMOVE = Minus;

@@ -47,7 +47,7 @@ import { prefs, setPref, wheelCanToggleFullscreen, type Prefs } from '../prefs';
 import { toggleReduceTransparency, transparencyReduced } from '../transparency';
 import {
   el, svgIcon, ICON_BLUR, ICON_CALENDAR, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOSE, ICON_COPY, ICON_PIN, ICON_DOWNLOAD, ICON_FLIP, ICON_GRAY,
-  ICON_INFO, ICON_MERGE, ICON_NEXT, ICON_PENCIL, ICON_PLUS, ICON_PREV, ICON_SEARCH, ICON_SLIDERS, ICON_TRASH,
+  ICON_INFO, ICON_MERGE, ICON_NEXT, ICON_PENCIL, ICON_PLUS, ICON_PREV, ICON_SEARCH, ICON_SETTINGS, ICON_TRASH,
   ICON_MENU, type Icon,
 } from './dom';
 import { percentOf, type UpdateState } from '../updater';
@@ -373,7 +373,7 @@ export class AppMenu {
       this.divider(),
       // 偏好设置（2026-11-18）：二级视图，和“导入到…”一样滑进去
       this.item(t('menu.prefs'), () => this.go('prefs', (x) => x.dataset.pref === 'wheelFlip'), {
-        icon: ICON_SLIDERS,
+        icon: ICON_SETTINGS,
         trail: el('span', { class: 'menu-trail' }, [svgIcon(ICON_NEXT, 14)]),
       }),
       this.item(t('about.menu'), () => {
