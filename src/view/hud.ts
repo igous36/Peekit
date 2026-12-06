@@ -1,7 +1,9 @@
 // 舞台之外、不在卡片里的界面元素：窗口拖动区、字标、镜头刻度、系列标题胶囊、操作提示、读屏播报区。
 import { r3 } from '../engine/math';
 import { t } from '../i18n';
-import { el, svgIcon, ICON_NEXT, ICON_PENCIL, ICON_PREV, Styled } from './dom';
+import {
+  el, svgIcon, ICON_HINT_BROWSE, ICON_HINT_LIFT, ICON_HINT_MAGNIFY, ICON_HINT_ZOOM, ICON_NEXT, ICON_PENCIL, ICON_PREV, Styled,
+} from './dom';
 import { Counter } from './counter';
 import { markSvg, PEEKIT, WORDMARK_HEIGHT, writeMark } from './wordmark';
 
@@ -129,10 +131,12 @@ export class Hud {
     this.pillNote = new Styled(note);
 
     this.hint = el('div', { class: 'hint', 'aria-hidden': 'true' }, [
-      el('span', { 'data-i18n': 'hint.browse' }),
-      el('span', { 'data-i18n': 'hint.zoom' }),
-      el('span', { 'data-i18n': 'hint.magnify' }),
-      el('span', { 'data-i18n': 'hint.lift' }),
+      ...([
+        ['hint.browse', ICON_HINT_BROWSE],
+        ['hint.zoom', ICON_HINT_ZOOM],
+        ['hint.magnify', ICON_HINT_MAGNIFY],
+        ['hint.lift', ICON_HINT_LIFT],
+      ] as const).map(([key, icon]) => el('span', { class: 'hint-item' }, [svgIcon(icon, 14), el('span', { 'data-i18n': key })])),
     ]);
     this.hintEl = new Styled(this.hint);
 

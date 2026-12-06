@@ -3,11 +3,11 @@
 //
 // 行为：出现在指针位置（放不下就往左 / 往上翻），点外面、Esc、Tab、滚轮、窗口失焦或缩放都会关掉；
 // ↑ ↓ Home End 在项之间移动；关掉后焦点回到打开前的位置。全局只有一个实例。
-import { el, svgIcon } from './dom';
+import { el, svgIcon, type Icon } from './dom';
 
 export interface CtxAction {
   label: string;
-  icon?: string[];
+  icon?: Icon;
   /** 危险操作（移除、删除）：文字用强调样式 */
   danger?: boolean;
   disabled?: boolean;

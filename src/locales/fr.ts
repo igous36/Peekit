@@ -4,8 +4,8 @@ import type { MessageKey } from '../i18n';
 export const fr: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': 'Faites glisser latéralement ou utilisez ←/→ pour changer d’œuvre ; faites glisser vers le bas ou appuyez sur ↓ pour voir la série',
-  'hint.browse': '⟷　Faites glisser latéralement · parcourir la frise',
-  'hint.zoom': '↓　Faites glisser vers le bas · voir toute la série',
+  'hint.browse': 'Faites glisser latéralement · parcourir la frise',
+  'hint.zoom': 'Faites glisser vers le bas · voir toute la série',
   'meter.near': 'Agrandir',
   'meter.far': 'Série',
   'info.aria': 'Informations sur l’œuvre',
@@ -57,7 +57,7 @@ export const fr: Record<MessageKey, string> = {
   'import.failed': 'Échec de l’importation : {msg}',
   'import.desktopOnly': 'L’importation ne fonctionne que dans l’application de bureau',
   'dialog.images': 'Images',
-  'hint.magnify': '⤢　Faites glisser ou défiler vers le haut · agrandir',
+  'hint.magnify': 'Faites glisser ou défiler vers le haut · agrandir',
   'fullscreen.hint': 'Double-cliquez ou appuyez sur Échap pour quitter le plein écran',
   'window.exitFullscreen': 'Quitter le plein écran',
   'timeline.prevTitle': 'Précédente (clic droit : mois précédent)',
@@ -175,7 +175,7 @@ export const fr: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'Rechercher automatiquement les mises à jour',
   'prefs.autoUpdateHint': 'Vérifie au démarrage si une nouvelle version existe',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　Maintenez une œuvre · glissez-la vers un moodboard',
+  'hint.lift': 'Maintenez une œuvre · glissez-la vers un moodboard',
   'board.menu': 'Moodboards',
   'board.new': 'Nouveau moodboard',
   'board.addExisting': 'Ajouter à un moodboard',

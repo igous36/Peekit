@@ -15,10 +15,9 @@ import { r3 } from '../engine/math';
 import {
   COMPARE_MODES, clampView, gapBetween, olderFirst, zoomView, type CompareMode, type CompareView as View,
 } from '../engine/compare';
-import { el, svgIcon, ICON_CLOSE } from './dom';
+import { el, svgIcon, ICON_CLOSE, ICON_SWAP } from './dom';
 import { fillArt } from './art';
 
-const ICON_SWAP = ['M7 7h13', 'M16 3l4 4-4 4', 'M17 17H4', 'M8 13l-4 4 4 4'];
 const MODE_KEY: Record<CompareMode, MessageKey> = { side: 'compare.side', split: 'compare.split', overlay: 'compare.overlay' };
 
 export interface CompareHost {
