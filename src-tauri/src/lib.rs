@@ -1,4 +1,5 @@
 mod ai;
+mod artikit;
 mod asset_scope;
 mod color;
 mod dates;
@@ -56,6 +57,11 @@ fn restart_app(app: tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 单实例（2026-12-02）：必须第一个注册。再次启动（比如从 Artikit 的小组件点过来）时，
+        // 把参数转给已经开着的这个，窗口叫到前面
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| artikit::on_second_instance(app, argv)))
+        // 第一次启动就带着跳转参数：先存着，前端准备好以后来取
+        .manage(artikit::PendingLink(std::sync::Mutex::new(artikit::parse_link(std::env::args()))))
         // 系列、归属、自定义标题存在应用数据目录的 library.json；改动后 100ms 自动保存，退出时再落盘一次
         .plugin(tauri_plugin_store::Builder::new().build())
         // 选择文件 / 文件夹的系统对话框
@@ -69,6 +75,8 @@ pub fn run() {
             thumbs::prepare(app.handle());
             // AI 搜图（2026-11-29，附加模块）：清理旧文件、看装没装
             ai::setup(app.handle());
+            // 接入 Artikit（2026-12-02）：登记自己，Artikit 主页上就能放 Peekit 的小组件。没装 Artikit 也没关系
+            artikit::register(app.handle());
             Ok(())
         })
         // 主窗口关掉时，置顶参考小窗（ref-*）一起关，应用不会留在后台（2026-11-20）
@@ -104,7 +112,9 @@ pub fn run() {
             ai::ai_search,
             ai::ai_similar,
             ai::ai_warm,
-            ai::ai_probe
+            ai::ai_probe,
+            artikit::take_artikit_link,
+            artikit::artikit_publish
         ])
         .run(tauri::generate_context!())
         .expect("启动 Peekit 失败");
