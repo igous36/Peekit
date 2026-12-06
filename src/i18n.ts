@@ -22,8 +22,8 @@ export type Lang = 'zh' | 'zh-TW' | 'en' | 'ar' | 'de' | 'es' | 'fr' | 'it' | 'j
 const zh = {
   'app.name': 'Peekit',
   'stage.aria': '左右拖动或方向键切换画作，向下拖动或下方向键拉远镜头查看同系列',
-  'hint.browse': '⟷　按住左右拖动 · 浏览时间轴',
-  'hint.zoom': '↓　按住向下拖动 · 拉远看同系列',
+  'hint.browse': '按住左右拖动 · 浏览时间轴',
+  'hint.zoom': '按住向下拖动 · 拉远看同系列',
   'meter.near': '放大',
   'meter.far': '系列',
   'info.aria': '作品信息',
@@ -76,7 +76,7 @@ const zh = {
   'import.desktopOnly': '导入只能在桌面版里使用',
   'dialog.images': '图片',
   // 2026-11-17：放大查看、全屏、时间轴月份、预览集
-  'hint.magnify': '⤢　向上拖动或滚轮上滑 · 放大',
+  'hint.magnify': '向上拖动或滚轮上滑 · 放大',
   'fullscreen.hint': '双击或按 Esc 退出全屏',
   'window.exitFullscreen': '退出全屏',
   'timeline.prevTitle': '上一幅（右键：上个月）',
@@ -196,7 +196,7 @@ const zh = {
   'prefs.autoUpdate': '自动检查更新',
   'prefs.autoUpdateHint': '启动时查询有没有新版本',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　长按画作 · 拖进情绪板',
+  'hint.lift': '长按画作 · 拖进情绪板',
   'board.menu': '情绪板',
   'board.new': '新建情绪板',
   'board.addExisting': '加入现有情绪板',
@@ -496,8 +496,8 @@ export type MessageKey = keyof typeof zh;
 const en: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': 'Drag sideways or use ←/→ to switch works; drag down or press ↓ to zoom out and see the series',
-  'hint.browse': '⟷　Drag sideways · browse the timeline',
-  'hint.zoom': '↓　Drag down · see the whole series',
+  'hint.browse': 'Drag sideways · browse the timeline',
+  'hint.zoom': 'Drag down · see the whole series',
   'meter.near': 'Enlarge',
   'meter.far': 'Series',
   'info.aria': 'Artwork info',
@@ -549,7 +549,7 @@ const en: Record<MessageKey, string> = {
   'import.failed': 'Import failed: {msg}',
   'import.desktopOnly': 'Importing only works in the desktop app',
   'dialog.images': 'Images',
-  'hint.magnify': '⤢　Drag up or scroll up · enlarge',
+  'hint.magnify': 'Drag up or scroll up · enlarge',
   'fullscreen.hint': 'Double-click or press Esc to exit full screen',
   'window.exitFullscreen': 'Exit full screen',
   'timeline.prevTitle': 'Previous (right-click: previous month)',
@@ -667,7 +667,7 @@ const en: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'Check for updates automatically',
   'prefs.autoUpdateHint': 'Checks for a new version on startup',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　Hold a painting · drag it to a mood board',
+  'hint.lift': 'Hold a painting · drag it to a mood board',
   'board.menu': 'Mood boards',
   'board.new': 'New mood board',
   'board.addExisting': 'Add to a board',

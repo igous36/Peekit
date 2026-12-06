@@ -4,8 +4,8 @@ import type { MessageKey } from '../i18n';
 export const pt: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': 'Arraste para os lados ou use ←/→ para trocar; arraste para baixo ou pressione ↓ para ver a série',
-  'hint.browse': '⟷　Arraste para os lados · percorrer a linha do tempo',
-  'hint.zoom': '↓　Arraste para baixo · ver a série inteira',
+  'hint.browse': 'Arraste para os lados · percorrer a linha do tempo',
+  'hint.zoom': 'Arraste para baixo · ver a série inteira',
   'meter.near': 'Ampliar',
   'meter.far': 'Série',
   'info.aria': 'Informações da obra',
@@ -57,7 +57,7 @@ export const pt: Record<MessageKey, string> = {
   'import.failed': 'Falha na importação: {msg}',
   'import.desktopOnly': 'A importação só funciona no aplicativo para desktop',
   'dialog.images': 'Imagens',
-  'hint.magnify': '⤢　Arraste ou role para cima · ampliar',
+  'hint.magnify': 'Arraste ou role para cima · ampliar',
   'fullscreen.hint': 'Clique duas vezes ou pressione Esc para sair da tela cheia',
   'window.exitFullscreen': 'Sair da tela cheia',
   'timeline.prevTitle': 'Anterior (botão direito: mês anterior)',
@@ -175,7 +175,7 @@ export const pt: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'Verificar atualizações automaticamente',
   'prefs.autoUpdateHint': 'Ao iniciar, verifica se há uma versão nova',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　Mantenha uma obra pressionada · arraste para um moodboard',
+  'hint.lift': 'Mantenha uma obra pressionada · arraste para um moodboard',
   'board.menu': 'Moodboards',
   'board.new': 'Novo moodboard',
   'board.addExisting': 'Adicionar a um moodboard',

@@ -48,6 +48,7 @@ import { toggleReduceTransparency, transparencyReduced } from '../transparency';
 import {
   el, svgIcon, ICON_BLUR, ICON_CALENDAR, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOSE, ICON_COPY, ICON_PIN, ICON_DOWNLOAD, ICON_FLIP, ICON_GRAY,
   ICON_INFO, ICON_MERGE, ICON_NEXT, ICON_PENCIL, ICON_PLUS, ICON_PREV, ICON_SEARCH, ICON_SLIDERS, ICON_TRASH,
+  ICON_MENU, type Icon,
 } from './dom';
 import { percentOf, type UpdateState } from '../updater';
 import { showsUpdateRow, updateRowLabel } from './update-labels';
@@ -62,7 +63,6 @@ import { CHECK_KEYS, CHECK_KINDS, type CheckKind } from '../engine/checks';
 import { toggleRating } from '../engine/rating';
 import { COLOR_FAMILIES, type ColorFilter } from '../engine/swatches';
 
-const ICON_MENU = ['M4 7h16', 'M4 12h16', 'M4 17h16'];
 
 /** 进出二级视图的过渡时长（ms），和 CSS 里的 menu-in / menu-out 一致 */
 const VIEW_MS = 220;
@@ -306,7 +306,7 @@ export class AppMenu {
     }, VIEW_MS + 30);
   }
 
-  private item(label: string, act: () => void, opts: { icon?: string[]; trail?: Node; cls?: string; role?: string } = {}) {
+  private item(label: string, act: () => void, opts: { icon?: Icon; trail?: Node; cls?: string; role?: string } = {}) {
     const children: Node[] = [];
     if (opts.icon) children.push(el('span', { class: 'menu-lead' }, [svgIcon(opts.icon, 16)]));
     children.push(el('span', { class: 'menu-label' }, [label]));
@@ -460,7 +460,7 @@ export class AppMenu {
       this.filterStars.root,
     ]);
     // 画师自检（2026-11-20）：翻转 / 灰度 / 模糊，点了不关菜单，原地打勾
-    const icons: Record<CheckKind, string[]> = { flip: ICON_FLIP, gray: ICON_GRAY, blur: ICON_BLUR };
+    const icons: Record<CheckKind, Icon> = { flip: ICON_FLIP, gray: ICON_GRAY, blur: ICON_BLUR };
     const state = this.handlers.checks();
     const checks = CHECK_KINDS.map((k) => {
       const b = this.item(t(`check.${k}`), () => {

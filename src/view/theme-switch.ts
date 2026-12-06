@@ -12,7 +12,7 @@
 // 键盘 ← → 切换（单选组）。拖动时旋钮跟手、没有过渡；松手后带回弹地滑到位。
 import { t } from '../i18n';
 import type { ThemePref } from '../theme';
-import { el } from './dom';
+import { el, svgIcon, ICON_THEME_DARK, ICON_THEME_LIGHT, ICON_THEME_SYSTEM, type Icon } from './dom';
 
 export const THEME_STOPS: readonly ThemePref[] = ['light', 'system', 'dark'];
 /** 相邻两档的间距（px），和 CSS 一致 */
@@ -20,33 +20,12 @@ export const STOP_PX = 27;
 /** 移动超过这么多 px 才算拖动（否则是点击） */
 const DRAG_SLOP = 3;
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
+/** 轨道上淡淡的三个小图标（Lucide 的 sun / contrast / moon，和其他图标同一套） */
+const GLYPHS: Record<ThemePref, Icon> = { light: ICON_THEME_LIGHT, system: ICON_THEME_SYSTEM, dark: ICON_THEME_DARK };
 
-/** 轨道上淡淡的三个小图标 */
 function glyph(kind: ThemePref): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 12 12');
-  svg.setAttribute('width', '12');
-  svg.setAttribute('height', '12');
-  svg.setAttribute('aria-hidden', 'true');
+  const svg = svgIcon(GLYPHS[kind], 12);
   svg.classList.add('ts-glyph', `ts-glyph--${kind}`);
-  const add = (tag: string, attrs: Record<string, string>) => {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    svg.append(n);
-  };
-  if (kind === 'light') {
-    add('circle', { cx: '6', cy: '6', r: '2.2', fill: 'currentColor' });
-    add('path', {
-      d: 'M6 .8v1.4M6 9.8v1.4M.8 6h1.4M9.8 6h1.4M2.3 2.3l1 1M8.7 8.7l1 1M2.3 9.7l1-1M8.7 3.3l1-1',
-      stroke: 'currentColor', 'stroke-width': '1.1', 'stroke-linecap': 'round',
-    });
-  } else if (kind === 'system') {
-    add('circle', { cx: '6', cy: '6', r: '4.4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.1' });
-    add('path', { d: 'M6 1.6a4.4 4.4 0 0 1 0 8.8Z', fill: 'currentColor' });
-  } else {
-    add('path', { d: 'M9.6 7.6A4.4 4.4 0 0 1 4.4 2.4a4.4 4.4 0 1 0 5.2 5.2Z', fill: 'currentColor' });
-  }
   return svg;
 }
 

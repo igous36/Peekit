@@ -4,8 +4,8 @@ import type { MessageKey } from '../i18n';
 export const ru: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': 'Перетаскивайте в стороны или нажимайте ←/→, чтобы листать; перетащите вниз или нажмите ↓, чтобы увидеть серию',
-  'hint.browse': '⟷　Перетаскивайте в стороны · листать ленту времени',
-  'hint.zoom': '↓　Перетащите вниз · вся серия',
+  'hint.browse': 'Перетаскивайте в стороны · листать ленту времени',
+  'hint.zoom': 'Перетащите вниз · вся серия',
   'meter.near': 'Увеличить',
   'meter.far': 'Серия',
   'info.aria': 'Сведения о работе',
@@ -57,7 +57,7 @@ export const ru: Record<MessageKey, string> = {
   'import.failed': 'Не удалось импортировать: {msg}',
   'import.desktopOnly': 'Импорт работает только в настольном приложении',
   'dialog.images': 'Изображения',
-  'hint.magnify': '⤢　Перетащите или прокрутите вверх · увеличить',
+  'hint.magnify': 'Перетащите или прокрутите вверх · увеличить',
   'fullscreen.hint': 'Дважды щёлкните или нажмите Esc, чтобы выйти из полноэкранного режима',
   'window.exitFullscreen': 'Выйти из полноэкранного режима',
   'timeline.prevTitle': 'Назад (правый щелчок: предыдущий месяц)',
@@ -175,7 +175,7 @@ export const ru: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'Проверять обновления автоматически',
   'prefs.autoUpdateHint': 'При запуске проверяет, есть ли новая версия',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　Удерживайте работу · перетащите на мудборд',
+  'hint.lift': 'Удерживайте работу · перетащите на мудборд',
   'board.menu': 'Мудборды',
   'board.new': 'Новый мудборд',
   'board.addExisting': 'Добавить в мудборд',

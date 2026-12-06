@@ -15,7 +15,7 @@
 //
 // 所有弹簧由 Controller 的同一个 rAF 循环推进（App.stepExtra → step）。节点在第一次打开时建好，之后复用。
 import { t } from '../i18n';
-import { el, svgIcon, ICON_PLUS } from './dom';
+import { el, svgIcon, ICON_PLUS, ICON_STACK } from './dom';
 import { closeDelay, openDelay, pickerLayout, tileAt, type PickLayout, type PickTile } from '../engine/picker';
 import { scalar, stepScalar, type Scalar } from '../engine/springs';
 import { clamp, r3 } from '../engine/math';
@@ -24,7 +24,6 @@ import { spring } from '../tokens';
 /** 系统开启“减少动态效果”：不倾斜、不摆动，弹簧不回弹 */
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-const ICON_STACK = ['M12 3l9 5-9 5-9-5 9-5Z', 'M3 13l9 5 9-5', 'M3 17.5l9 5 9-5'];
 
 /** 拖起的东西：一幅画作，或者一个系列（一叠） */
 export interface LiftSource {

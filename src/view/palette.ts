@@ -10,9 +10,9 @@
 // 等的时候先显示标题和“正在搜索…”。没输入时也可以异步加载一组（找相似的作品）。方向键跳过组标题。
 import { t, type MessageKey } from '../i18n';
 import { prepare, search, type Prepared, type SearchItem, type SearchKind } from '../engine/search';
-import { el, svgIcon, ICON_BOARD, ICON_BOLT, ICON_IMAGE, ICON_LAYERS, ICON_SEARCH } from './dom';
+import { el, svgIcon, ICON_BOARD, ICON_BOLT, ICON_IMAGE, ICON_LAYERS, ICON_SEARCH, type Icon } from './dom';
 
-const KIND_ICON: Record<SearchKind, string[]> = {
+const KIND_ICON: Record<SearchKind, Icon> = {
   action: ICON_BOLT,
   work: ICON_IMAGE,
   series: ICON_LAYERS,

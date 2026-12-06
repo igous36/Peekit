@@ -31,6 +31,8 @@
 import { t, type MessageKey } from '../../i18n';
 import {
   el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_MERGE, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_SPARKLE, ICON_TRASH,
+  ICON_ARROW, ICON_CURSOR, ICON_DETACH, ICON_ERASER, ICON_FIT, ICON_LINE, ICON_NOTE, ICON_OPTIMIZE, ICON_REDO, ICON_SCRIBBLE, ICON_SWATCH,
+  ICON_UNDO, type Icon,
 } from '../dom';
 import type { CtxItem } from '../context-menu';
 import { menuPoint } from '../context-menu';
@@ -56,22 +58,6 @@ import { prefs, wheelCanToggleFullscreen } from '../../prefs';
 import { markSvg, MOOD_BOARDS, WORDMARK_HEIGHT, writeMark } from '../wordmark';
 import { MarkLayer } from './board-marks';
 import { ERASER_SIZES, MARK_COLORS, contentBounds, markInkCss, type MarkTool } from '../../engine/marks';
-
-/** 标注工具条的图标（2026-11-20）：选择、便签、箭头、直线、画笔、色卡 */
-const ICON_CURSOR = ['M6 3l12 9-5.5 1.2L15 19l-2.5 1.2-2.6-5.8L6 18Z'];
-const ICON_NOTE = ['M5 4h14v10l-6 6H5z', 'M13 20v-6h6'];
-const ICON_ARROW = ['M5 19 19 5', 'M10 5h9v9'];
-const ICON_LINE = ['M5 19 19 5'];
-const ICON_SCRIBBLE = ['M4 16c2.5-5 4.5-6 5.5-4s-1 6 1.5 5.5S15 9 17.5 8s1.5 5 2.5 6'];
-const ICON_SWATCH = ['M4 6h4v12H4z', 'M10 6h4v12h-4z', 'M16 6h4v12h-4z'];
-/** 橡皮、撤销、重做（2026-11-28） */
-const ICON_ERASER = ['M4.5 15.5 13.5 6.5a2 2 0 0 1 2.8 0l2.7 2.7a2 2 0 0 1 0 2.8L11 20H8Z', 'M9 11l5 5', 'M11 20h9'];
-const ICON_UNDO = ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'];
-const ICON_REDO = ['M15 14l5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'];
-
-const ICON_OPTIMIZE = ['M4 4h7v7H4z', 'M13 4h7v4h-7z', 'M13 10h7v10h-7z', 'M4 13h7v7H4z'];
-const ICON_FIT = ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'];
-const ICON_DETACH = ['M8 8h8v8H8z', 'M3 3l3 3', 'M21 21l-3-3', 'M21 3l-3 3', 'M3 21l3-3'];
 
 export interface BoardViewHost {
   kick(): void;
@@ -415,7 +401,7 @@ export class BoardView {
 
   /** 底部正中：选择 / 便签 / 箭头 / 直线 / 画笔 │ 5 个颜色 */
   private buildTools(): HTMLElement {
-    const tools: [MarkTool, string[], string][] = [
+    const tools: [MarkTool, Icon, string][] = [
       ['select', ICON_CURSOR, 'V'], ['note', ICON_NOTE, 'N'], ['arrow', ICON_ARROW, 'A'], ['line', ICON_LINE, 'L'], ['pen', ICON_SCRIBBLE, 'P'],
       ['eraser', ICON_ERASER, 'E'],
     ];
@@ -453,7 +439,7 @@ export class BoardView {
     this.sizeGroup.inert = true;
     this.loadSizes();
     // 撤销 / 重做（2026-11-28）：没得撤销 / 重做时变灰
-    const histBtn = (icon: string[], name: MessageKey, key: string, run: () => void) => {
+    const histBtn = (icon: Icon, name: MessageKey, key: string, run: () => void) => {
       const label = t('check.withKey', { name: t(name), key });
       const b = el('button', { type: 'button', class: 'board-tool', 'aria-label': label, title: label }, [svgIcon(icon, 18)]);
       b.disabled = true;

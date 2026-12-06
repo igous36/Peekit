@@ -4,8 +4,8 @@ import type { MessageKey } from '../i18n';
 export const it: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': 'Trascina lateralmente o usa ←/→ per cambiare; trascina verso il basso o premi ↓ per vedere la serie',
-  'hint.browse': '⟷　Trascina lateralmente · scorri la linea del tempo',
-  'hint.zoom': '↓　Trascina verso il basso · vedi tutta la serie',
+  'hint.browse': 'Trascina lateralmente · scorri la linea del tempo',
+  'hint.zoom': 'Trascina verso il basso · vedi tutta la serie',
   'meter.near': 'Ingrandisci',
   'meter.far': 'Serie',
   'info.aria': 'Informazioni sull’opera',
@@ -57,7 +57,7 @@ export const it: Record<MessageKey, string> = {
   'import.failed': 'Importazione non riuscita: {msg}',
   'import.desktopOnly': 'L’importazione funziona solo nell’app desktop',
   'dialog.images': 'Immagini',
-  'hint.magnify': '⤢　Trascina o scorri in su · ingrandisci',
+  'hint.magnify': 'Trascina o scorri in su · ingrandisci',
   'fullscreen.hint': 'Fai doppio clic o premi Esc per uscire dallo schermo intero',
   'window.exitFullscreen': 'Esci da schermo intero',
   'timeline.prevTitle': 'Precedente (clic destro: mese precedente)',
@@ -175,7 +175,7 @@ export const it: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'Controlla automaticamente gli aggiornamenti',
   'prefs.autoUpdateHint': 'All’avvio controlla se c’è una nuova versione',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　Tieni premuta un’opera · trascinala in una moodboard',
+  'hint.lift': 'Tieni premuta un’opera · trascinala in una moodboard',
   'board.menu': 'Moodboard',
   'board.new': 'Nuova moodboard',
   'board.addExisting': 'Aggiungi a una moodboard',
