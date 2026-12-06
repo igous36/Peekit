@@ -1408,6 +1408,17 @@ button:focus-visible {
   pointer-events: none;
 }
 
+.hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hint-item > svg {
+  flex: none;
+  opacity: 0.8;
+}
+
 /* ───────────── 时间轴 ───────────── */
 
 .timeline {

@@ -3,9 +3,9 @@
 // 放大时一直在；全屏时有一项开着、或者鼠标靠近底边才浮出来；单幅和系列视图不显示（开着时字标那一行有状态标签）。
 import { t } from '../i18n';
 import { CHECK_KEYS, CHECK_KINDS, type CheckKind, type CheckState } from '../engine/checks';
-import { el, svgIcon, ICON_BLUR, ICON_FLIP, ICON_GRAY } from './dom';
+import { el, svgIcon, ICON_BLUR, ICON_FLIP, ICON_GRAY, type Icon } from './dom';
 
-export const CHECK_ICONS: Readonly<Record<CheckKind, string[]>> = { flip: ICON_FLIP, gray: ICON_GRAY, blur: ICON_BLUR };
+export const CHECK_ICONS: Readonly<Record<CheckKind, Icon>> = { flip: ICON_FLIP, gray: ICON_GRAY, blur: ICON_BLUR };
 
 export class CheckBar {
   readonly root: HTMLElement;

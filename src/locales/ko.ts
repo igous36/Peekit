@@ -4,8 +4,8 @@ import type { MessageKey } from '../i18n';
 export const ko: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': '좌우로 드래그하거나 ←/→ 키로 넘기고, 아래로 드래그하거나 ↓ 키를 누르면 시리즈를 볼 수 있습니다',
-  'hint.browse': '⟷　좌우로 드래그 · 타임라인 둘러보기',
-  'hint.zoom': '↓　아래로 드래그 · 시리즈 전체 보기',
+  'hint.browse': '좌우로 드래그 · 타임라인 둘러보기',
+  'hint.zoom': '아래로 드래그 · 시리즈 전체 보기',
   'meter.near': '확대',
   'meter.far': '시리즈',
   'info.aria': '작품 정보',
@@ -57,7 +57,7 @@ export const ko: Record<MessageKey, string> = {
   'import.failed': '가져오기 실패: {msg}',
   'import.desktopOnly': '가져오기는 데스크톱 앱에서만 됩니다',
   'dialog.images': '이미지',
-  'hint.magnify': '⤢　위로 드래그 또는 위로 스크롤 · 확대',
+  'hint.magnify': '위로 드래그 또는 위로 스크롤 · 확대',
   'fullscreen.hint': '더블클릭하거나 Esc를 누르면 전체 화면이 종료됩니다',
   'window.exitFullscreen': '전체 화면 종료',
   'timeline.prevTitle': '이전 (오른쪽 클릭: 지난달)',
@@ -175,7 +175,7 @@ export const ko: Record<MessageKey, string> = {
   'prefs.autoUpdate': '자동으로 업데이트 확인',
   'prefs.autoUpdateHint': '시작할 때 새 버전이 있는지 확인합니다',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　작품을 길게 누르기 · 무드보드로 드래그',
+  'hint.lift': '작품을 길게 누르기 · 무드보드로 드래그',
   'board.menu': '무드보드',
   'board.new': '새 무드보드',
   'board.addExisting': '기존 보드에 추가',

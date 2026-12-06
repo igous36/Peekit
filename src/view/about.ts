@@ -12,13 +12,11 @@ import iconUrl from '../../src-tauri/icons/128x128.png';
 import { t } from '../i18n';
 import type { UpdateState } from '../updater';
 import { aboutUpdateLine } from './update-labels';
-import { el, svgIcon } from './dom';
+import { el, svgIcon, ICON_CLOSE, ICON_EXTERNAL } from './dom';
 
 export const REPO_URL = 'https://github.com/igous36/Peekit';
 export const AUTHOR = 'igous36';
 
-const ICON_CLOSE = ['M6 6l12 12', 'M18 6L6 18'];
-const ICON_GITHUB_ARROW = ['M7 17L17 7', 'M8 7h9v9'];
 
 /** WebView2 的 UA 里带着系统架构 */
 export function archLabel(ua: string = navigator.userAgent): string {
@@ -62,7 +60,7 @@ export class AboutDialog {
     });
     const github = el('button', { type: 'button', class: 'about-btn' }, [
       el('span', { 'data-i18n': 'about.github' }),
-      svgIcon(ICON_GITHUB_ARROW, 14),
+      svgIcon(ICON_EXTERNAL, 14),
     ]);
     github.title = REPO_URL;
     github.addEventListener('click', () => this.handlers.openRepo());

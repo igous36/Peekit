@@ -5,8 +5,8 @@ import type { MessageKey } from '../i18n';
 export const zhTW: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': '左右拖曳或用方向鍵切換畫作，向下拖曳或按下方向鍵拉遠鏡頭檢視同系列',
-  'hint.browse': '⟷　按住左右拖曳 · 瀏覽時間軸',
-  'hint.zoom': '↓　按住向下拖曳 · 拉遠看同系列',
+  'hint.browse': '按住左右拖曳 · 瀏覽時間軸',
+  'hint.zoom': '按住向下拖曳 · 拉遠看同系列',
   'meter.near': '放大',
   'meter.far': '系列',
   'info.aria': '作品資訊',
@@ -58,7 +58,7 @@ export const zhTW: Record<MessageKey, string> = {
   'import.failed': '匯入失敗：{msg}',
   'import.desktopOnly': '匯入只能在桌面版使用',
   'dialog.images': '圖片',
-  'hint.magnify': '⤢　向上拖曳或滾輪向上 · 放大',
+  'hint.magnify': '向上拖曳或滾輪向上 · 放大',
   'fullscreen.hint': '按兩下或按 Esc 結束全螢幕',
   'window.exitFullscreen': '結束全螢幕',
   'timeline.prevTitle': '上一幅（按右鍵：上個月）',
@@ -176,7 +176,7 @@ export const zhTW: Record<MessageKey, string> = {
   'prefs.autoUpdate': '自動檢查更新',
   'prefs.autoUpdateHint': '啟動時查詢有沒有新版本',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　長按畫作 · 拖進情緒板',
+  'hint.lift': '長按畫作 · 拖進情緒板',
   'board.menu': '情緒板',
   'board.new': '新增情緒板',
   'board.addExisting': '加入現有情緒板',

@@ -4,8 +4,8 @@ import type { MessageKey } from '../i18n';
 export const ja: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': '左右にドラッグするか ←/→ キーで切り替え、下にドラッグするか ↓ キーで同じシリーズを表示',
-  'hint.browse': '⟷　左右にドラッグ · タイムラインを見る',
-  'hint.zoom': '↓　下にドラッグ · シリーズ全体を見る',
+  'hint.browse': '左右にドラッグ · タイムラインを見る',
+  'hint.zoom': '下にドラッグ · シリーズ全体を見る',
   'meter.near': '拡大',
   'meter.far': 'シリーズ',
   'info.aria': '作品情報',
@@ -57,7 +57,7 @@ export const ja: Record<MessageKey, string> = {
   'import.failed': '読み込みに失敗しました：{msg}',
   'import.desktopOnly': '読み込みはデスクトップアプリでのみ使えます',
   'dialog.images': '画像',
-  'hint.magnify': '⤢　上にドラッグ、またはホイールを上へ · 拡大',
+  'hint.magnify': '上にドラッグ、またはホイールを上へ · 拡大',
   'fullscreen.hint': 'ダブルクリックか Esc キーで全画面を終了',
   'window.exitFullscreen': '全画面を終了',
   'timeline.prevTitle': '前へ（右クリック：前の月）',
@@ -175,7 +175,7 @@ export const ja: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'アップデートを自動で確認',
   'prefs.autoUpdateHint': '起動時に新しいバージョンがあるか確認します',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　作品を長押し · ムードボードへドラッグ',
+  'hint.lift': '作品を長押し · ムードボードへドラッグ',
   'board.menu': 'ムードボード',
   'board.new': '新しいムードボード',
   'board.addExisting': '既存のボードに追加',

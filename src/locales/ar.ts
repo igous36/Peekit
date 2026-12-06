@@ -5,8 +5,8 @@ import type { MessageKey } from '../i18n';
 export const ar: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': 'اسحب يمينًا أو يسارًا أو استخدم ←/→ للتنقل؛ اسحب لأسفل أو اضغط ↓ لعرض السلسلة',
-  'hint.browse': '⟷　اسحب يمينًا ويسارًا · تصفّح الخط الزمني',
-  'hint.zoom': '↓　اسحب لأسفل · عرض السلسلة كاملة',
+  'hint.browse': 'اسحب يمينًا ويسارًا · تصفّح الخط الزمني',
+  'hint.zoom': 'اسحب لأسفل · عرض السلسلة كاملة',
   'meter.near': 'تكبير',
   'meter.far': 'السلسلة',
   'info.aria': 'معلومات العمل',
@@ -58,7 +58,7 @@ export const ar: Record<MessageKey, string> = {
   'import.failed': 'فشل الاستيراد: {msg}',
   'import.desktopOnly': 'الاستيراد متاح في تطبيق سطح المكتب فقط',
   'dialog.images': 'صور',
-  'hint.magnify': '⤢　اسحب لأعلى أو مرّر لأعلى · تكبير',
+  'hint.magnify': 'اسحب لأعلى أو مرّر لأعلى · تكبير',
   'fullscreen.hint': 'انقر نقرًا مزدوجًا أو اضغط Esc للخروج من ملء الشاشة',
   'window.exitFullscreen': 'الخروج من ملء الشاشة',
   'timeline.prevTitle': 'السابق (نقر بزر الفأرة الأيمن: الشهر السابق)',
@@ -176,7 +176,7 @@ export const ar: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'التحقق من التحديثات تلقائيًا',
   'prefs.autoUpdateHint': 'يتحقق عند التشغيل من وجود إصدار جديد',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　اضغط مطولًا على عمل · اسحبه إلى لوحة إلهام',
+  'hint.lift': 'اضغط مطولًا على عمل · اسحبه إلى لوحة إلهام',
   'board.menu': 'لوحات الإلهام',
   'board.new': 'لوحة إلهام جديدة',
   'board.addExisting': 'إضافة إلى لوحة',

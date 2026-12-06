@@ -4,8 +4,8 @@ import type { MessageKey } from '../i18n';
 export const de: Record<MessageKey, string> = {
   'app.name': 'Peekit',
   'stage.aria': 'Seitlich ziehen oder ←/→ zum Wechseln; nach unten ziehen oder ↓ drücken, um die Serie zu sehen',
-  'hint.browse': '⟷　Seitlich ziehen · Zeitleiste durchblättern',
-  'hint.zoom': '↓　Nach unten ziehen · ganze Serie ansehen',
+  'hint.browse': 'Seitlich ziehen · Zeitleiste durchblättern',
+  'hint.zoom': 'Nach unten ziehen · ganze Serie ansehen',
   'meter.near': 'Vergrößern',
   'meter.far': 'Serie',
   'info.aria': 'Werkinformationen',
@@ -57,7 +57,7 @@ export const de: Record<MessageKey, string> = {
   'import.failed': 'Import fehlgeschlagen: {msg}',
   'import.desktopOnly': 'Importieren funktioniert nur in der Desktop-App',
   'dialog.images': 'Bilder',
-  'hint.magnify': '⤢　Nach oben ziehen oder scrollen · vergrößern',
+  'hint.magnify': 'Nach oben ziehen oder scrollen · vergrößern',
   'fullscreen.hint': 'Doppelklicken oder Esc drücken, um den Vollbildmodus zu beenden',
   'window.exitFullscreen': 'Vollbild beenden',
   'timeline.prevTitle': 'Zurück (Rechtsklick: Vormonat)',
@@ -175,7 +175,7 @@ export const de: Record<MessageKey, string> = {
   'prefs.autoUpdate': 'Automatisch nach Updates suchen',
   'prefs.autoUpdateHint': 'Sucht beim Start nach einer neuen Version',
   // 情绪板（2026-11-18）
-  'hint.lift': '⧉　Bild gedrückt halten · auf ein Moodboard ziehen',
+  'hint.lift': 'Bild gedrückt halten · auf ein Moodboard ziehen',
   'board.menu': 'Moodboards',
   'board.new': 'Neues Moodboard',
   'board.addExisting': 'Zu einem Moodboard',

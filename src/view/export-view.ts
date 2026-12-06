@@ -26,7 +26,7 @@ import { groupColor } from '../data/boards';
 import { autoInk, contentBounds } from '../engine/marks';
 import { t, type MessageKey } from '../i18n';
 import { displayTitle } from '../data/series-ops';
-import { el, svgIcon, ICON_PREV, ICON_NEXT } from './dom';
+import { el, svgIcon, ICON_BOARD, ICON_LAYOUT_COLLAGE, ICON_LAYOUT_LONG, ICON_NEXT, ICON_PDF, ICON_PREV, type Icon } from './dom';
 import { fillArt } from './art';
 import { markSvg, PEEKIT } from './wordmark';
 import { paintMarksStatic } from './board/board-marks';
@@ -111,11 +111,11 @@ const SPACINGS: Spacing[] = [0, 1, 2];
 const PAD = 40;
 
 /** 版式的小图标：一列、瀑布流、一页拼图、几页纸 */
-const LAYOUT_ICONS: Record<ExportLayout, string[]> = {
-  long: ['M7 3h10v7H7z', 'M7 12h10v9H7z'],
-  grid: ['M4 4h7v9H4z', 'M13 4h7v5h-7z', 'M13 11h7v9h-7z', 'M4 15h7v5H4z'],
-  collage: ['M3 5h18v14H3z', 'M6 8h5v8H6z', 'M13 8h5v3h-5z', 'M13 13h5v3h-5z'],
-  pdf: ['M8 3h7l4 4v14H8z', 'M15 3v4h4', 'M5 6v15h11'],
+const LAYOUT_ICONS: Record<ExportLayout, Icon> = {
+  long: ICON_LAYOUT_LONG,
+  grid: ICON_BOARD,
+  collage: ICON_LAYOUT_COLLAGE,
+  pdf: ICON_PDF,
 };
 
 const pick = <T>(v: unknown, ok: readonly T[], d: T): T => (ok.includes(v as T) ? (v as T) : d);
