@@ -82,8 +82,6 @@ src/                 front end (TypeScript)
   app.ts, controller.ts, i18n.ts, tokens.ts
 src-tauri/src/       Rust: folder scanning, dates, thumbnails, RAW previews
 scripts/release.mjs  signed release build
-ARCHITECTURE.md      how the code is organized, how a frame is drawn, storage, releases (Chinese)
-HANDOFF.md           design spec: layout, tokens, motion, algorithms (Chinese)
 ```
 
 Your library is stored in `library.json` in the app data directory (`app.peekit`); thumbnails are cached in the app cache directory.

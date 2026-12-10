@@ -86,9 +86,6 @@ async function boot(): Promise<void> {
   // 调试用：在开发者工具里可以直接改 app.m.pos 再调用 app.render()
   if (import.meta.env.DEV) {
     (window as unknown as { app: App }).app = app;
-    // 情绪板压测（2026-11-19）：开发者工具里 await boardStress() 或 boardStress([500])
-    (window as unknown as { boardStress: (c?: number[]) => Promise<void> }).boardStress = async (counts?: number[]) =>
-      (await import('./perf-board')).runBoardStress(app, (m) => console.log(m), counts);
   }
 
   if (desktop && loading) {
@@ -100,22 +97,6 @@ async function boot(): Promise<void> {
       console.error('扫描作品失败', err);
       app.setLibrary({ works: [], series: service.saved.series }, 0);
     }
-  }
-
-  // 性能探针：只在 PEEKIT_PERF=1 启动时运行
-  // 性能探针：只在 PEEKIT_PERF=1（舞台）或 PEEKIT_PERF=board（情绪板压测）启动时运行
-  const perf = desktop ? await invoke<string>('perf_mode').catch(() => '') : '';
-  if (perf === '1' || perf === 'board') {
-    const { runPerfProbe, runBoardProbe } = await import('./perf');
-    await (perf === 'board' ? runBoardProbe(app) : runPerfProbe(app));
-  } else if (perf === 'ref') {
-    // 置顶参考小窗自检（2026-11-20）：开一个单幅、一个情绪板的小窗，小窗把加载结果打到终端，然后关掉主窗口
-    const { runRefProbe } = await import('./perf');
-    await runRefProbe(app);
-  } else if (perf === 'export') {
-    // 导出自检（2026-11-21）：用真实作品各导出一次长图（高清，读原图）、网格、拼图、PDF，只打日志不保存，然后关掉主窗口
-    const { runExportProbe } = await import('./perf');
-    await runExportProbe(app);
   }
 }
 
