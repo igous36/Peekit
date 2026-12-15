@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "reference",
-  "description": "置顶参考小窗（2026-11-20，窗口名 ref-1、ref-2…）：无边框窗口的拖动、关闭、最小化、改大小、钉在最上层 + 只读情绪板（读 library.json）+ 听主窗口“情绪板已保存”的事件",
+  "description": "置顶参考小窗（2026-11-20，窗口名 ref-1、ref-2…）：无边框窗口的拖动、关闭、最小化、改大小、钉在最上层 + 只读情绪板（读 library.json）+ 听主窗口“情绪板已保存”的事件；2026-12-15 加：改窗口大小（窗口贴合画面）",
   "windows": ["ref-*"],
   "permissions": [
     "core:default",
@@ -11,6 +11,7 @@
     "core:window:allow-minimize",
     "core:window:allow-set-always-on-top",
     "core:window:allow-set-focus",
+    "core:window:allow-set-size",
     "store:default"
   ]
 }

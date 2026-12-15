@@ -75,7 +75,7 @@ import { GIF_ANIM_BUDGET, gifCandidates, gifMayAnimate, imageKind } from './data
 import {
   appVersion, assetUrl, classifyDropped, copyImage, diagnoseImage, logError, makeDisplay, makeThumbnail, onFileDrop, openExternal,
   MINI_EDGE, openReferenceWindow, pickFiles, pickFolders, revealInFolder, saveExport, saveImageAs, scanSources, setWindowFullscreen, updaterDeps, updateProbeMode, logInfo,
-  onArtikitLink, onBoardsSaved, publishArtikitFeed, takeArtikitLink, type ArtikitLink,
+  onArtikitLink, onBoardsSaved, onRefRequest, focusMainWindow, publishArtikitFeed, takeArtikitLink, type ArtikitLink,
 } from './data/tauri-io';
 import { buildFeed, findFeedBoard, findFeedWork } from './data/artikit-feed';
 import type { Source } from './data/library';
@@ -490,6 +490,7 @@ export class App {
     this.checkChip.addEventListener('click', () => this.clearChecks());
     this.hud.statusSlot.append(this.checkChip);
     document.addEventListener('keydown', (e) => {
+      if (this.boardView.isOpen && this.boardCheckKey(e)) return;
       if (!this.shortcutAllowed(e)) return;
       const r = ratingFromKey(e.key);
       const c = r === null ? checkFromKey(e.key) : null;
@@ -514,6 +515,16 @@ export class App {
     onArtikitLink((l) => this.followArtikitLink(l));
     void takeArtikitLink().then((l) => l && this.followArtikitLink(l)).catch(() => {});
     onBoardsSaved(() => this.scheduleArtikitFeed());
+    onRefRequest((r) => {
+      const b = r.board ? this.boards.byId(r.board) : undefined;
+      const it = b && r.item ? b.items.find((x) => x.id === r.item) : undefined;
+      if (r.verb === 'pin' && it) void this.openItemReference(it);
+      else if (r.verb === 'locate') {
+        const w = it ? this.libraryWorkOf(it) : this.full.works.find((x) => x.path === r.key || x.id === r.key);
+        this.locateWork(w);
+        void focusMainWindow().catch(() => {});
+      }
+    });
     this.ai.onChange(() => this.menu.refreshAi());
     void this.ai.init().then(async () => {
       this.syncAiScope();
@@ -564,6 +575,9 @@ export class App {
         const b = this.boardView.board;
         if (b) void this.openBoardReference(b.id);
       },
+      pinItem: (it) => void this.openItemReference(it).catch((err) => this.toast.show(t('toast.actionFailed', { msg: String(err) }))),
+      locateItem: (it) => this.locateWork(this.libraryWorkOf(it)),
+      checks: () => CHECK_KINDS.map((k) => ({ label: t(`check.${k}`), icon: CHECK_ICONS[k], on: this.checks[k], key: CHECK_KEYS[k], run: () => this.toggleCheck(k) })),
       exportBoard: () => {
         const b = this.boardView.board;
         if (b) this.openExport(b.id);
@@ -2023,8 +2037,34 @@ export class App {
     return assetUrl(w.path);
   }
 
-  async openWorkReference(w: Work): Promise<void> {
-    const src = (await this.originalUrl(w)) ?? '';
+  private libraryWorkOf(it: BoardItem): Work | undefined {
+    return this.full.works.find((w) => (it.path ? w.path === it.path : w.id === it.ref));
+  }
+
+  private locateWork(w: Work | undefined): void {
+    if (!w) {
+      this.toast.show(t('ref.notInLibrary'));
+      return;
+    }
+    this.goToWork(w, false, true);
+  }
+
+  async openItemReference(it: BoardItem): Promise<void> {
+    const lw = this.libraryWorkOf(it);
+    if (lw) {
+      await this.openWorkReference(lw);
+      return;
+    }
+    const w = this.workOfItem(it);
+    let src = '';
+    if (it.path) {
+      src = imageKind(it.path) === 'convert' ? assetUrl(await makeDisplay(it.path, it.mtime ?? 0, it.size ?? 0, false)) : assetUrl(it.path);
+    }
+    await this.openWorkReference(w, src);
+  }
+
+  async openWorkReference(w: Work, given?: string): Promise<void> {
+    const src = given ?? (await this.originalUrl(w)) ?? '';
     if (!src && !this.service.desktop) {
       this.toast.show(t('ref.desktopOnly'));
       return;
@@ -2032,7 +2072,7 @@ export class App {
     const a = w.width && w.height ? w.width / w.height : 0.8;
     const long = 560;
     const width = a >= 1 ? long : long * a, height = a >= 1 ? long / a : long;
-    const q = new URLSearchParams({ ref: 'work', src, title: displayTitle(w), w: String(w.width ?? 0), h: String(w.height ?? 0) });
+    const q = new URLSearchParams({ ref: 'work', src, title: displayTitle(w), w: String(w.width ?? 0), h: String(w.height ?? 0), key: w.path ?? w.id });
     await openReferenceWindow(q.toString(), width, height, displayTitle(w)).catch((err) =>
       this.toast.show(t('toast.actionFailed', { msg: String(err) })),
     );
@@ -2222,7 +2262,7 @@ export class App {
     if (!a || a === document.body) this.stage.section.focus({ preventScroll: true });
   }
 
-  private goToWork(w: Work, seriesView = false): void {
+  private goToWork(w: Work, seriesView = false, snap = false): void {
     this.paletteGo(() => {
       if (this.ui.editing) this.finishEdit();
       let i = this.lib.works.indexOf(w);
@@ -2238,6 +2278,10 @@ export class App {
         i = this.lib.works.indexOf(w);
       }
       if (i < 0) return;
+      if (snap) {
+        this.controller.snapTo(i);
+        return;
+      }
       this.controller.go(i);
       const c = this.controller;
       if (seriesView) c.setCamera({ zoomT: 1, magT: 0, fsT: 0 });
@@ -2369,6 +2413,19 @@ export class App {
     const label = t('check.clearAll', { names: on.map((k) => t(`check.${k}`)).join(t('list.sep')) });
     this.checkChip.setAttribute('aria-label', label);
     this.checkChip.title = label;
+  }
+
+  private boardCheckKey(e: KeyboardEvent): boolean {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return false;
+    const target = e.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return false;
+    if (target?.closest?.('.menu-panel, .ctx-menu, .popover, .palette')) return false;
+    if (this.picker.active || this.cmdPalette.isOpen || this.confirmDialog.isOpen || this.menu.isOpen) return false;
+    const c = checkFromKey(e.key);
+    if (!c) return false;
+    e.preventDefault();
+    this.toggleCheck(c);
+    return true;
   }
 
   private shortcutAllowed(e: KeyboardEvent): boolean {

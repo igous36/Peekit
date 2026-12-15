@@ -123,6 +123,31 @@ export async function openReferenceWindow(query: string, width: number, height: 
   window.open(`${location.pathname}?${query}`, '_blank', `popup,width=${Math.round(width)},height=${Math.round(height)}`);
 }
 
+export interface RefRequest {
+  verb: 'pin' | 'locate';
+  board?: string;
+  item?: string;
+  key?: string;
+}
+
+export async function sendRefRequest(r: RefRequest): Promise<void> {
+  if (!isTauri()) return;
+  const m = await import('@tauri-apps/api/event');
+  await m.emitTo('main', 'peekit:ref-request', r);
+}
+
+export function onRefRequest(cb: (r: RefRequest) => void): void {
+  if (!isTauri()) return;
+  void import('@tauri-apps/api/event').then((m) => m.listen<RefRequest>('peekit:ref-request', (e) => cb(e.payload))).catch(() => {});
+}
+
+export async function focusMainWindow(): Promise<void> {
+  if (!isTauri()) return;
+  const w = (await import('@tauri-apps/api/window')).getCurrentWindow();
+  await w.unminimize();
+  await w.setFocus();
+}
+
 export function notifyBoardsSaved(): void {
   if (!isTauri()) return;
   void import('@tauri-apps/api/event').then((m) => m.emit('peekit:boards-saved')).catch(() => {});

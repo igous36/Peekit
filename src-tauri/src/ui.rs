@@ -6,10 +6,10 @@ use tauri::window::Color;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-const BG_LIGHT: Color = Color(0xD5, 0xD5, 0xD3, 0xFF);
-const BG_DARK: Color = Color(0x1C, 0x1C, 0x1D, 0xFF);
+pub const BG_LIGHT: Color = Color(0xD5, 0xD5, 0xD3, 0xFF);
+pub const BG_DARK: Color = Color(0x1C, 0x1C, 0x1D, 0xFF);
 
-fn theme_file(app: &AppHandle) -> Option<PathBuf> {
+pub fn theme_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("theme"))
 }
 
@@ -96,31 +96,6 @@ pub async fn save_export(app: AppHandle, request: tauri::ipc::Request<'_>) -> Re
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn open_reference(app: AppHandle, query: String, width: f64, height: f64, title: String) -> Result<(), String> {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static N: AtomicU32 = AtomicU32::new(0);
-    if query.contains('#') {
-        return Err("参数不对".into());
-    }
-    let label = format!("ref-{}", N.fetch_add(1, Ordering::Relaxed) + 1);
-    let url = tauri::WebviewUrl::App(format!("index.html?{query}").into());
-    tauri::WebviewWindowBuilder::new(&app, &label, url)
-        .title(title)
-        .inner_size(width.clamp(200.0, 1600.0), height.clamp(160.0, 1200.0))
-        .min_inner_size(160.0, 120.0)
-        .decorations(false)
-        .always_on_top(true)
-        .transparent(true)
-        .background_color(Color(0, 0, 0, 0))
-        .shadow(true)
-        .resizable(true)
-        .focused(true)
-        .build()
-        .map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 fn percent_decode(s: &str) -> String {

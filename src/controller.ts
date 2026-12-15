@@ -531,6 +531,22 @@ export class Controller {
     }
   }
 
+  snapTo(i: number): void {
+    const m = this.m;
+    const wasFull = this.fullscreen;
+    m.pos = m.posT = clamp(i, 0, Math.max(0, this.host.workCount() - 1));
+    m.zoom = m.zoomT = 0;
+    m.mag = m.magT = 0;
+    m.fs = m.fsT = 0;
+    m.posV = m.zoomV = m.magV = m.fsV = 0;
+    if (wasFull) {
+      this.resetFsView();
+      this.host.setFullscreen(false);
+    }
+    this.touch();
+    this.kick();
+  }
+
   go = (i: number, fromThumb = false): boolean => {
     if (performance.now() - this.dragEndAt < CLICK_GUARD_MS) return false;
     this.m.posT = clamp(i, 0, Math.max(0, this.host.workCount() - 1));

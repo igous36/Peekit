@@ -6,6 +6,7 @@ mod asset_scope;
 mod color;
 mod dates;
 mod raw;
+mod ref_window;
 mod scan;
 mod svg;
 mod thumbs;
@@ -52,6 +53,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(ref_window::plugin())
+        .manage(ref_window::ClickThrough(std::sync::Mutex::new(Default::default())))
         .setup(|app| {
             ui::apply_saved_theme(app.handle());
             thumbs::prepare(app.handle());
@@ -60,6 +63,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label().starts_with("ref-") && matches!(event, tauri::WindowEvent::Destroyed) {
+                use tauri::Manager;
+                ref_window::forget(window.app_handle(), window.label());
+            }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
                 use tauri::Manager;
                 for (label, w) in window.app_handle().webview_windows() {
@@ -76,7 +83,8 @@ pub fn run() {
             ui::set_theme_background,
             ui::save_image_as,
             ui::save_export,
-            ui::open_reference,
+            ref_window::open_reference,
+            ref_window::ref_window_state,
             log_error,
             log_info,
             asset_check,

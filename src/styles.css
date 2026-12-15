@@ -3209,14 +3209,48 @@ html.is-ref body {
   border-radius: 4px;
 }
 
-.ref.is-flipped .ref-img,
-.ref.is-flipped .ref-photo .art-canvas {
-  transform: scaleX(-1);
+.ref.is-gray .ref-world {
+  filter: grayscale(1);
 }
 
-.ref.is-gray .ref-img,
-.ref.is-gray .ref-photo .art-canvas {
-  filter: grayscale(1);
+html.is-native-alpha .ref {
+  border-radius: 0;
+}
+
+.ref.is-through .ref-view {
+  cursor: default;
+}
+
+.ref-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  max-width: calc(100% - 24px);
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(22, 22, 22, 0.78);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.9);
+  font: 500 12px/1.4 var(--font-family-sans);
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 4px);
+  transition: opacity 160ms ease, transform 160ms ease;
+  pointer-events: none;
+}
+
+.ref-notice.is-shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.ref-menu {
+  max-height: calc(100vh - 16px);
+  overscroll-behavior: contain;
+  max-width: calc(100vw - 16px);
+  min-width: min(220px, calc(100vw - 16px));
+  overflow-y: auto;
 }
 
 .ref-bar {
@@ -3286,7 +3320,8 @@ html.is-ref body {
   color: var(--color-accent);
 }
 
-:root[data-transparency='reduced'] .ref-bar {
+:root[data-transparency='reduced'] .ref-bar,
+:root[data-transparency='reduced'] .ref-notice {
   background: #262626;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -5398,6 +5433,34 @@ html.is-ref body {
 }
 
 .app.check-gray.check-blur :is(.art, .thumb, .mag-frame) > .art-anim {
+  filter: grayscale(1) blur(var(--check-blur));
+}
+
+.board-world {
+  --check-blur: calc(var(--u) * 0.8 / var(--bz, 1));
+}
+
+.board-full {
+  --check-blur: calc(var(--u) * 1.3);
+}
+
+.app.check-flip .board-item > img,
+.app.check-flip .board-full-img {
+  transform: scaleX(-1);
+}
+
+.app.check-gray .board-item > :is(img, span),
+.app.check-gray :is(.board-full-img, .board-full-canvas > span) {
+  filter: grayscale(1);
+}
+
+.app.check-blur .board-item > :is(img, span),
+.app.check-blur :is(.board-full-img, .board-full-canvas > span) {
+  filter: blur(var(--check-blur));
+}
+
+.app.check-gray.check-blur .board-item > :is(img, span),
+.app.check-gray.check-blur :is(.board-full-img, .board-full-canvas > span) {
   filter: grayscale(1) blur(var(--check-blur));
 }
 
