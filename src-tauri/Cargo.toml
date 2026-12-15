@@ -33,6 +33,7 @@ rayon = "1"
 tauri-plugin-opener = "2"
 # 单实例（2026-12-02，接入 Artikit）：再次启动时把参数（--open-work 之类）转给已经开着的窗口，不开第二个
 tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
 # 自动更新：用系统 TLS（Windows 是 schannel）代替自带的 rustls，安装包小约 0.6 MB；保留系统代理；Windows 的 exe / msi 更新包用不到 zip
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy"] }
 # AI 搜图（2026-11-29，附加模块，src/ai/）：
@@ -41,6 +42,9 @@ tauri-plugin-updater = { version = "2", default-features = false, features = ["n
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy", "stream"] }
 sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 # 安装包要小：发布版按体积优化
 [profile.release]

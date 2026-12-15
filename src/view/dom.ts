@@ -2,7 +2,7 @@
 
 import {
   ArrowRightLeft, ArrowUpRight, CalendarDays, CaretsFromAxisDashedVertical, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2,
-  Combine, Contrast, Copy, Download, Droplet, Eraser, Files, Folder, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
+  Combine, Contrast, FlipVertical2, LocateFixed, Lock, MousePointerClick, PictureInPicture2, Ratio, RotateCw, ScanSearch, Copy, Download, Droplet, Eraser, Files, Folder, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
   LayoutPanelLeft, Maximize2, Menu, Minus, Moon, MousePointer2, MoveDown, MoveHorizontal, MoveUpRight, Palette, PenLine, Pencil, Pin, Plus, Redo2, Rows2, Scan, Search,
   Settings, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, X, Zap,
   type IconNode,
@@ -75,6 +75,14 @@ export const ICON_BOARD = LayoutDashboard;
 export const ICON_IMAGE = Image;
 export const ICON_BOLT = Zap;
 export const ICON_PIN = Pin;
+export const ICON_FLIP_V = FlipVertical2;
+export const ICON_ROTATE = RotateCw;
+export const ICON_LOCK = Lock;
+export const ICON_CLICK_THROUGH = MousePointerClick;
+export const ICON_LOCATE = LocateFixed;
+export const ICON_PIP = PictureInPicture2;
+export const ICON_RATIO = Ratio;
+export const ICON_ACTUAL = ScanSearch;
 export const ICON_COMPARE = Columns2;
 export const ICON_SWAP = ArrowRightLeft;
 export const ICON_CALENDAR = CalendarDays;

@@ -2,7 +2,7 @@
 
 import { t, type MessageKey } from '../../i18n';
 import {
-  el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_MERGE, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_SPARKLE, ICON_TRASH,
+  el, svgIcon, Styled, ICON_COPY, ICON_DOWNLOAD, ICON_FOLDER, ICON_LOCATE, ICON_MERGE, ICON_PENCIL, ICON_PIN, ICON_PLUS, ICON_PREV, ICON_SPARKLE, ICON_TRASH,
   ICON_ARROW, ICON_CURSOR, ICON_DETACH, ICON_ERASER, ICON_FIT, ICON_LINE, ICON_NOTE, ICON_OPTIMIZE, ICON_REDO, ICON_SCRIBBLE, ICON_SWATCH,
   ICON_UNDO, type Icon,
 } from '../dom';
@@ -46,6 +46,8 @@ export interface BoardViewHost {
   rename(x: number, y: number): void;
   paintSample(it: BoardItem, canvas: HTMLElement): void;
   openReference?(): void;
+  pinItem?(it: BoardItem): void;
+  locateItem?(it: BoardItem): void;
   exportBoard?(): void;
   swatchesFor(it: BoardItem): Promise<string[]>;
   aiReady?(): boolean;
@@ -1698,6 +1700,8 @@ export class BoardView {
         );
       }
       items.push({ label: t('board.focus'), icon: ICON_FIT, run: () => this.focusOn(n) });
+      if (this.host.locateItem) items.push({ label: t('ref.locate'), icon: ICON_LOCATE, run: () => this.host.locateItem?.(it) });
+      if (this.host.pinItem && it.path) items.push({ label: t('ref.open'), icon: ICON_PIN, run: () => this.host.pinItem?.(it) });
       items.push({ label: t('marks.makeSwatch'), icon: ICON_SWATCH, run: () => void this.makeSwatch(it) });
       if (it.path && this.host.aiReady?.()) items.push({ label: t('ai.similar'), icon: ICON_SPARKLE, run: () => this.host.findSimilar?.(it) });
       if (it.path && this.host.desktop) {
