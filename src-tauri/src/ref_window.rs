@@ -17,9 +17,9 @@ pub struct ClickThrough(pub Mutex<ClickThroughState>);
 
 pub fn release_candidates() -> [(Shortcut, &'static str); 3] {
     [
-        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyT), "Ctrl+Alt+T"),
+        (Shortcut::new(Some(Modifiers::ALT), Code::KeyT), "Alt+T"),
+        (Shortcut::new(Some(Modifiers::ALT), Code::Backquote), "Alt+`"),
         (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyT), "Ctrl+Alt+Shift+T"),
-        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::F12), "Ctrl+Alt+F12"),
     ]
 }
 
