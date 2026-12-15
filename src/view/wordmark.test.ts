@@ -1,3 +1,5 @@
+// Tests for the wordmark
+
 import { describe, expect, it } from 'vitest';
 import { markWidth, MOOD_BOARDS, PEEKIT, type Mark } from './wordmark';
 

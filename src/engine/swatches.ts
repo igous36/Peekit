@@ -1,22 +1,12 @@
-// 作品的主色组成和按颜色筛选（2026-11-20）。纯函数，不碰 DOM。
-//
-// 主色组成（swatches）：缩略图缩到 32×32，按每个通道 4 位量化分桶，桶按像素数从多到少处理：
-// 和已经挑出的某个颜色足够接近就并进去，不接近就另起一个（最多 6 个，满了并进最近的）。
-// 每个颜色带上它占画面的比例；占比太小（不到 4%）的丢掉。和计数圆环用的 pickPalette 不同，
-// 这里不偏向鲜艳的颜色：要回答的是“画面里有多少这个颜色”。
-//
-// 按颜色筛选两种：
-// - 色系（11 个色块：红橙黄绿青蓝紫粉 + 黑白灰）：作品的主色里有一个落在这个色系、占比够大，就算有
-// - 任意颜色（取色器挑的）：在 OKLab 里和某个主色足够接近、占比够大，就算有
+// Dominant color swatches and color filter
+
 import { hexToHsl, normalizeHex } from './color';
 
 export interface Swatch {
   hex: string;
-  /** 占画面的比例 0–1 */
   share: number;
 }
 
-/** 两个桶的平均色在 RGB 里差不到这么多，就算同一个颜色 */
 const MERGE_DIST = 48;
 export const MAX_SWATCHES = 6;
 export const MIN_SHARE = 0.04;
@@ -29,7 +19,6 @@ export function rgbOf(hex: string): [number, number, number] {
   return [parseInt(n.slice(1, 3), 16), parseInt(n.slice(3, 5), 16), parseInt(n.slice(5, 7), 16)];
 }
 
-/** 从 RGBA 像素里算主色组成；透明像素不算；一个不透明像素都没有返回空数组 */
 export function swatchesOf(px: Uint8ClampedArray | readonly number[], max = MAX_SWATCHES): Swatch[] {
   const bins = new Map<number, { n: number; r: number; g: number; b: number }>();
   let total = 0;
@@ -64,7 +53,6 @@ export function swatchesOf(px: Uint8ClampedArray | readonly number[], max = MAX_
     if (best < 0 || (bestD >= MERGE_DIST && picked.length < max)) {
       picked.push({ c, n: x.n, sr: x.r, sg: x.g, sb: x.b });
     } else {
-      // 并进最近的那个：颜色按像素数加权平均
       const p = picked[best];
       p.n += x.n;
       p.sr += x.r;
@@ -79,11 +67,8 @@ export function swatchesOf(px: Uint8ClampedArray | readonly number[], max = MAX_
     .sort((a, b) => b.share - a.share);
 }
 
-// ───────────── 色系 ─────────────
-
 export type ColorFamily = 'red' | 'orange' | 'yellow' | 'green' | 'cyan' | 'blue' | 'purple' | 'pink' | 'black' | 'white' | 'gray';
 
-/** 菜单里色块的顺序和显示的颜色（只用来画色块，判断色系看 familyOf） */
 export const COLOR_FAMILIES: readonly { key: ColorFamily; hex: string }[] = [
   { key: 'red', hex: '#D9493F' },
   { key: 'orange', hex: '#EB8A2F' },
@@ -100,7 +85,6 @@ export const COLOR_FAMILIES: readonly { key: ColorFamily; hex: string }[] = [
 
 const NEUTRALS: ReadonlySet<ColorFamily> = new Set(['black', 'white', 'gray']);
 
-/** 一个颜色属于哪个色系：先按明暗、浓淡分出黑白灰，其余按色相 */
 export function familyOf(hex: string): ColorFamily {
   const [r, g, b] = rgbOf(hex);
   const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
@@ -118,9 +102,6 @@ export function familyOf(hex: string): ColorFamily {
   return 'pink';
 }
 
-// ───────────── 任意颜色：OKLab 距离 ─────────────
-
-/** sRGB → OKLab（L 0–1） */
 export function oklab(hex: string): [number, number, number] {
   const lin = (v: number) => {
     const c = v / 255;
@@ -142,14 +123,10 @@ export function colorDistance(a: string, b: string): number {
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 }
 
-/** 任意颜色：OKLab 距离小于这个就算“相近” */
 export const NEAR_COLOR = 0.1;
-
-// ───────────── 筛选 ─────────────
 
 export type ColorFilter = { kind: 'family'; family: ColorFamily } | { kind: 'hex'; hex: string };
 
-/** 主色占比至少这么多才算“有这个颜色”：彩色 8%；黑白灰 25%（很多画是白底，白占一点不算偏白） */
 const MIN_CHROMATIC = 0.08;
 const MIN_NEUTRAL = 0.25;
 
@@ -169,7 +146,6 @@ export const sameColorFilter = (a: ColorFilter | null, b: ColorFilter | null): b
   a === b ||
   (!!a && !!b && a.kind === b.kind && (a.kind === 'family' ? a.family === (b as typeof a).family : a.hex === (b as typeof a).hex));
 
-/** 存档格式：[[#RRGGBB, 占比], …]，占比保留三位小数 */
 export function packSwatches(s: readonly Swatch[]): [string, number][] {
   return s.map((x) => [x.hex, Math.round(x.share * 1000) / 1000]);
 }
@@ -185,7 +161,6 @@ export function unpackSwatches(raw: unknown): Swatch[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** 示例数据（浏览器调试）：没有图片，按色块的面积算主色组成，剩下的是底色 */
 export function swatchesFromShapes(shapes: readonly { w: number; h: number; c: string }[], bg: string): Swatch[] {
   const acc = new Map<string, number>();
   let covered = 0;

@@ -1,25 +1,5 @@
-// 导出（2026-11-21）：整页盖在舞台上（和创作年历同一层），左边实时预览，右边设置。
-//
-//   ‹ 预览 │ 导出
-//   ┌──────────── 预览（和导出用同一份坐标摆 DOM，缩小显示）────────────┐ ┌ 设置 ──────────────┐
-//   │                                                                │ │ [ 作品 | 情绪板 ]        │
-//   │                                                                │ │ 内容：全部 / 筛选 / 系列▾ │
-//   │                                                                │ │ 版式：长图 网格 拼图 PDF │
-//   │                                                                │ │ 列数 / 比例 / 页面       │
-//   │                                                                │ │ 底色、留白、间距          │
-//   │                                                                │ │ 底部说明（标题、作者）    │
-//   │                                                                │ │ 每幅的标题和日期、标识    │
-//   │                                                                │ │ 尺寸、格式               │
-//   │                                                                │ │ 1600 × 18 240 px  [导出] │
-//   └────────────────────────────────────────────────────────────────┘ └────────────────────┘
-//
-// 两种模式：
-//   作品    当前预览集的全部作品 / 筛选结果 / 任意一个系列，按版式排
-//   情绪板  选一个情绪板，按画布上的样子原样导出（网点底、照片、标注，export-board.ts），没有版式、间距、每幅标题；
-//           说明和 Peekit 标识默认关，说明里不写幅数；底色、留白、尺寸这些和作品模式分开记
-//
-// 设置（除了说明的标题）记在 localStorage（peekit:export），下次打开还是上次的样子。
-// 预览只在打开、改设置、窗口变大小时重建；真正导出时才按导出尺寸读图、画到画布上（export-render.ts）。
+// Export page
+
 import type { Work } from '../data/types';
 import type { Board, BoardItem } from '../data/boards';
 import { groupColor } from '../data/boards';
@@ -50,34 +30,23 @@ export interface ExportSeries {
 }
 
 export interface ExportHost {
-  /** 当前预览集的全部作品 */
   all(): readonly Work[];
-  /** 按星 / 颜色筛选后的作品；没在筛选时 null */
   filtered(): readonly Work[] | null;
-  /** 当前预览集里有作品的系列（按系列顺序） */
   seriesList(): readonly ExportSeries[];
-  /** 当前这幅所在的系列 */
   currentSeries(): string | null;
   setName(): string;
-  /** 预览用的缩略图地址：有就直接给，示例数据 null，还没有 undefined（再用 makeThumb 生成） */
   thumb(w: Work): string | null | undefined;
-  /** 还没有缩略图的作品生成一张（预览排队调用，最多同时 3 个） */
   makeThumb(w: Work): Promise<string | null>;
-  /** 导出时读图 */
   images(works: readonly Work[]): ExportImages;
-  /** 全部情绪板（最近用过的在前） */
   boards(): readonly Board[];
-  /** 情绪板里一张照片的缩略图（同 thumb / makeThumb） */
   boardThumb(it: BoardItem): string | null | undefined;
   makeBoardThumb(it: BoardItem): Promise<string | null>;
-  /** 导出情绪板时读图（下标是 board.items 的下标） */
   boardImages(b: Board): ExportImages;
   save(bytes: Uint8Array, fileName: string): Promise<string | null>;
   toast(msg: string, sticky?: boolean): void;
   close(): void;
 }
 
-/** 两种模式共用的几项（情绪板模式另记一份） */
 interface Shared {
   bg: ExportBg;
   margin: Spacing;
@@ -91,7 +60,6 @@ export interface Saved extends ExportSettings {
   bg: ExportBg;
   format: 'jpg' | 'png';
   author: string;
-  /** 情绪板模式的设置 */
   board: Shared;
 }
 
@@ -107,10 +75,8 @@ const PAGES: PdfPageSize[] = ['a4-landscape', 'a4-portrait', 'wide'];
 const BGS: ExportBg[] = ['white', 'paper', 'gray', 'ink'];
 const SIZES: ExportSize[] = [1, 1.5, 2];
 const SPACINGS: Spacing[] = [0, 1, 2];
-/** 预览区四周留的空（px） */
 const PAD = 40;
 
-/** 版式的小图标：一列、瀑布流、一页拼图、几页纸 */
 const LAYOUT_ICONS: Record<ExportLayout, Icon> = {
   long: ICON_LAYOUT_LONG,
   grid: ICON_BOARD,
@@ -153,12 +119,10 @@ function load(): Saved {
   }
 }
 
-/** 文件名里不能有的字符换成短横 */
 const safeName = (s: string): string => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').trim().slice(0, 120) || 'Peekit';
 
 const fmtNum = (n: number): string => n.toLocaleString();
 
-/** 网点颜色（预览用，和 export-board.ts 一致） */
 const dotCss = (bg: ExportBg): [string, string] =>
   bg === 'ink' ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.22)'] : ['rgba(22,22,22,0.17)', 'rgba(22,22,22,0.28)'];
 
@@ -179,18 +143,14 @@ export class ExportView {
   private s: Saved = load();
   private mode: ExportMode = 'works';
   private scope: ExportScope = 'all';
-  /** 选的系列、情绪板 */
   private seriesId: string | null = null;
   private boardId: string | null = null;
-  /** 系列列表展开着 */
   private seriesOpen = false;
-  /** 说明的标题：用户改过就不再跟着范围变 */
   private title = '';
   private titleEdited = false;
   private open = false;
   private returnFocus: HTMLElement | null = null;
   private ctl: RenderControl | null = null;
-  /** 预览的代次：重建后，之前还没回来的缩略图不再往旧节点里填 */
   private gen = 0;
 
   constructor(private host: ExportHost) {
@@ -242,7 +202,6 @@ export class ExportView {
       this.panel,
     ]);
 
-    // 捕获阶段：开着时 Esc 回到预览（在输入框里按 Esc 先离开输入框，系列列表展开着先收起）
     document.addEventListener('keydown', (e) => {
       if (!this.open || e.defaultPrevented || e.key !== 'Escape') return;
       const tg = e.target as HTMLElement | null;
@@ -267,7 +226,6 @@ export class ExportView {
     return this.open;
   }
 
-  /** 打开。board：直接进情绪板模式、选中这个情绪板 */
   show(opts: { board?: string } = {}): void {
     this.returnFocus = document.activeElement as HTMLElement | null;
     const boards = this.host.boards();
@@ -308,7 +266,6 @@ export class ExportView {
     if (back && document.contains(back)) back.focus({ preventScroll: true });
   }
 
-  /** 作品库变了（换预览集、筛选、补出缩略图、换了语言）：开着就重建预览 */
   refresh(): void {
     if (!this.open) return;
     if (this.scope === 'filtered' && !this.host.filtered()) this.scope = 'all';
@@ -318,9 +275,6 @@ export class ExportView {
     this.renderPreview();
   }
 
-  // ───────────── 设置 ─────────────
-
-  /** 当前模式下的共用设置（底色、留白、说明、标识、尺寸、格式） */
   private get st(): Shared {
     return this.mode === 'board' ? this.s.board : this.s;
   }
@@ -344,7 +298,6 @@ export class ExportView {
     return this.scope === 'series' ? this.currentSeries()?.name ?? this.host.setName() : this.host.setName();
   }
 
-  /** 换了内容：标题没被改过就跟着换 */
   private retitle(): void {
     if (this.titleEdited) return;
     this.title = this.defaultTitle();
@@ -355,11 +308,9 @@ export class ExportView {
     try {
       localStorage.setItem(KEY, JSON.stringify(this.s));
     } catch {
-      /* 存不了就算了，下次用默认值 */
     }
   }
 
-  /** 改了设置：记下来、刷新控件和预览 */
   private set<K extends keyof Saved>(k: K, v: Saved[K]): void {
     this.s[k] = v;
     this.persist();
@@ -367,7 +318,6 @@ export class ExportView {
     this.renderPreview();
   }
 
-  /** 改当前模式下的共用设置 */
   private setShared<K extends keyof Shared>(k: K, v: Shared[K]): void {
     this.st[k] = v;
     this.persist();
@@ -376,7 +326,6 @@ export class ExportView {
   }
 
   private previewTimer = 0;
-  /** 打字时稍等一下再重建预览 */
   private schedule(): void {
     window.clearTimeout(this.previewTimer);
     this.previewTimer = window.setTimeout(() => this.renderPreview(), 160);
@@ -386,10 +335,8 @@ export class ExportView {
     for (const f of this.syncers) f();
   }
 
-  /** 一组单选按钮（分段开关）。labels 是文案 key 或直接的文字 */
   private seg<T>(label: MessageKey, opts: readonly (readonly [T, string])[], get: () => T, set: (v: T) => void, extra = ''): HTMLElement {
     const btns = opts.map(([v, text]) => {
-      // 文案 key（export.small 这种）还是直接显示的文字（16:9、JPG、2）
       const key = /^[a-z]+\.[\w.-]+$/.test(text) ? (text as MessageKey) : null;
       const b = el('button', { type: 'button', role: 'radio', class: 'export-seg-btn', ...(key ? { 'data-i18n': key } : {}) }, [key ? t(key) : text]);
       b.addEventListener('click', () => set(v));
@@ -434,7 +381,6 @@ export class ExportView {
     return b;
   }
 
-  /** 只在某个模式下显示的一块 */
   private only(mode: ExportMode, node: HTMLElement): HTMLElement {
     this.syncers.push(() => (node.hidden = this.mode !== mode));
     return node;
@@ -455,7 +401,6 @@ export class ExportView {
     const s = this.s;
     const works = () => this.mode === 'works';
 
-    // ── 内容（作品）：全部 / 筛选结果 / 系列 ▾ ──
     const scopeRows = (['all', 'filtered', 'series'] as ExportScope[]).map((k) => {
       const name = el('span', { class: 'export-scope-name' });
       const count = el('span', { class: 'export-scope-count' });
@@ -464,7 +409,6 @@ export class ExportView {
       const b = el('button', { type: 'button', role: 'radio', class: 'export-scope' }, chev ? [name, count, chev] : [name, count]);
       if (k === 'series') b.setAttribute('aria-haspopup', 'true');
       b.addEventListener('click', () => {
-        // 系列：第一次点选中当前系列，再点（或已经选中时点）展开系列列表
         if (k === 'series') this.seriesOpen = this.scope === 'series' ? !this.seriesOpen : false;
         else this.seriesOpen = false;
         this.scope = k;
@@ -486,7 +430,6 @@ export class ExportView {
       });
       return b;
     });
-    // 系列列表：展开时列出当前预览集里的全部系列
     this.syncers.push(() => {
       this.seriesListEl.hidden = !(works() && this.scope === 'series' && this.seriesOpen);
       if (this.seriesListEl.hidden) return;
@@ -510,7 +453,6 @@ export class ExportView {
       ...scopeRows, this.seriesListEl,
     ]);
 
-    // ── 内容（情绪板）：情绪板列表 ──
     this.syncers.push(() => {
       if (this.mode !== 'board') return;
       const list = this.host.boards();
@@ -534,7 +476,6 @@ export class ExportView {
       }));
     });
 
-    // ── 版式：四张小卡片 ──
     const cards = LAYOUTS.map((k) => {
       const b = el('button', { type: 'button', role: 'radio', class: 'export-layout' }, [
         svgIcon(LAYOUT_ICONS[k], 22), el('span', { 'data-i18n': `export.layout.${k}` }, [t(`export.layout.${k}`)]),
@@ -545,7 +486,6 @@ export class ExportView {
     });
     const layouts = el('div', { class: 'export-layouts', role: 'radiogroup', 'data-i18n-aria': 'export.layout', 'aria-label': t('export.layout') }, cards);
 
-    // ── 底色：四个圆点 ──
     const dots = BGS.map((k) => {
       const sw = el('span', { class: 'export-bg-fill' });
       sw.style.background = EXPORT_THEMES[k].bg;
@@ -589,8 +529,6 @@ export class ExportView {
     ];
   }
 
-  // ───────────── 排版 ─────────────
-
   private plan(works: readonly Work[], s: Saved = this.s): ExportPlan {
     const aspects = works.map((w) => (w.width && w.height ? w.width / w.height : 0.8));
     return planExport(aspects, s, s.layout === 'pdf' ? pickCover(works.map((w) => w.rating)) : []);
@@ -601,12 +539,10 @@ export class ExportView {
     return planBoardExport(contentBounds(b.items, b.marks), settings);
   }
 
-  /** 当前设置（自检用） */
   get settings(): Saved {
     return { ...this.s, board: { ...this.s.board } };
   }
 
-  /** 按设置 s 把 works 画成文件（PDF 或图片）的字节 */
   render(works: readonly Work[], s: Saved, ctl: RenderControl = {}): Promise<Uint8Array> {
     const plan = this.plan(works, s);
     const texts = this.texts(works);
@@ -615,7 +551,6 @@ export class ExportView {
     return s.layout === 'pdf' ? renderPdf(plan, s.page, theme, texts, images, ctl) : renderImage(plan, theme, texts, images, s.format, ctl);
   }
 
-  /** 把一个情绪板画成图片的字节 */
   renderBoardBytes(b: Board, st: Shared = this.s.board, ctl: RenderControl = {}): Promise<Uint8Array> {
     return renderBoard(b, this.boardPlan(b, st), st.bg, EXPORT_THEMES[st.bg], this.boardTexts(b), this.host.boardImages(b), st.format, ctl);
   }
@@ -629,12 +564,9 @@ export class ExportView {
     };
   }
 
-  /** 情绪板的说明：标题和作者，不写幅数 */
   private boardTexts(b: Board): ExportTexts {
     return { title: this.title.trim() || b.name, meta: this.s.author.trim(), captions: [] };
   }
-
-  // ───────────── 预览 ─────────────
 
   private renderPreview(): void {
     if (!this.open) return;
@@ -661,7 +593,6 @@ export class ExportView {
     const texts = this.texts(works);
     const theme = EXPORT_THEMES[this.s.bg];
     const first = plan.pages[0];
-    // 缩放：长图、网格按宽；拼图整页放进预览区；PDF 每页按宽（最宽 760）
     const scale = this.s.layout === 'collage'
       ? Math.min(pw / first.w, ph / first.h)
       : Math.min(this.s.layout === 'pdf' ? 760 : 680, pw) / first.w;
@@ -714,7 +645,6 @@ export class ExportView {
     }
   }
 
-  /** 细线、说明、Peekit 标识 */
   private chromeInto(
     sheet: HTMLElement, p: Page, ty: ExportPlan['type'], cover: ExportPlan['cover'], texts: ExportTexts, theme: ExportTheme,
   ): void {
@@ -735,7 +665,6 @@ export class ExportView {
       sheet.append(title, meta);
     }
     if (p.brand) {
-      // Peekit 标识：手写字标（灰色）
       const b = p.brand;
       const brand = el('div', { class: 'export-brand', 'aria-hidden': 'true' }, [markSvg(PEEKIT, b.h)]);
       Object.assign(brand.style, { left: `${b.x - brandWidth(b.h)}px`, top: `${b.y}px`, height: `${b.h}px`, color: theme.sub });
@@ -743,7 +672,6 @@ export class ExportView {
     }
   }
 
-  /** 情绪板的预览：网点底 + 照片（用画布上同一套样式）+ 标注 */
   private boardSheet(b: Board, plan: BoardPlan, scale: number, gen: number): HTMLElement {
     const st = this.s.board;
     const theme = EXPORT_THEMES[st.bg];
@@ -757,11 +685,9 @@ export class ExportView {
     ].join(', ');
     sheet.style.backgroundSize = `${plan.dotMajor}px ${plan.dotMajor}px, ${plan.dot}px ${plan.dot}px`;
     sheet.style.backgroundPosition = `${plan.ox - plan.dotMajor / 2}px ${plan.oy - plan.dotMajor / 2}px, ${plan.ox - plan.dot / 2}px ${plan.oy - plan.dot / 2}px`;
-    // 画布坐标的一层：照片、标注按画布上的位置摆，整体缩放；描边粗细在导出图上是 1.5u（--bz = k / u）
     const world = el('div', { class: 'export-board-world' });
     Object.assign(world.style, { transform: `translate(${plan.ox}px, ${plan.oy}px) scale(${plan.k})` });
     world.style.setProperty('--bz', String(plan.k / u));
-    // 墨色按导出底色定（深色底上是浅墨），不跟应用的深浅色走
     world.style.setProperty('--color-mark-ink', autoInk(st.bg === 'ink'));
     for (const it of b.items) {
       const canvas = el('span', { class: 'art-canvas' });
@@ -778,7 +704,6 @@ export class ExportView {
     return this.wrap(sheet, p, scale);
   }
 
-  /** 预览里填一幅：有缩略图直接放；还没有的先显示主色，排队生成，好了再换上（预览重建过就不填旧节点） */
   private fillThumb(canvas: HTMLElement, w: Work, src: string | null | undefined, make: () => Promise<string | null>, gen: number): void {
     const put = (url: string | undefined) => {
       fillArt(canvas, w, undefined);
@@ -826,17 +751,13 @@ export class ExportView {
       this.info.textContent = `${st.format.toUpperCase()}  ·  ${fmtNum(Math.round(p.w))} × ${fmtNum(Math.round(p.h))} px`;
     } else this.info.textContent = '';
     let hint = '';
-    // 没有情绪板时列表里已经写了，这里不重复
     if (this.mode === 'board') {
       if (this.host.boards().length && !n) hint = t('export.boardEmpty');
     } else if (!n) hint = t('export.empty');
-    // 长图太大时整张缩小（engine/export-layout.ts 的 shrunk），2026-11-29 起不再提示
     this.hint.textContent = hint;
     this.hint.hidden = !hint;
     if (!this.ctl) this.saveBtn.disabled = !n;
   }
-
-  // ───────────── 导出 ─────────────
 
   private async doExport(): Promise<void> {
     if (this.ctl) return;

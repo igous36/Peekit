@@ -1,3 +1,5 @@
+// Tests for spring integration
+
 import { describe, it, expect } from 'vitest';
 import { createMotion, type Motion } from './motion';
 import { stepMotion, clampDt, type StepOptions, type Spring } from './springs';
@@ -9,7 +11,6 @@ const rest = (feel: Spring = spring.settleStandard): StepOptions => ({
   axis: null, dragging: false, feel, navMove: false, avoidGlass: true,
 });
 
-/** 跑到静止或超时，返回帧数和过程中 pos 的最大值 */
 function run(m: Motion, o: StepOptions, maxFrames = 600): { frames: number; peak: number; settled: boolean } {
   let peak = m.pos;
   for (let i = 1; i <= maxFrames; i++) {
@@ -151,7 +152,7 @@ describe('§7.2 玻璃运动系数 mot', () => {
   it('一松手立刻开始合拢，约 0.25s 基本复原', () => {
     const m = createMotion(0);
     m.mot = 1;
-    for (let i = 0; i < 15; i++) stepMotion(m, FRAME, rest()); // 0.25s
+    for (let i = 0; i < 15; i++) stepMotion(m, FRAME, rest());
     expect(m.mot).toBeLessThan(0.07);
   });
 

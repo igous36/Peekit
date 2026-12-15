@@ -1,5 +1,4 @@
-//! 扫描导入的文件 / 文件夹：找出图片（PNG / JPG / WebP，2026-11-17 起加 GIF / BMP / TIFF / SVG），读尺寸、日期。
-//! 文件没变（修改时间和大小都一样）就直接用前端传回来的旧结果，启动时不必重新读每张图。
+// Scans imported files and folders for images
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,20 +10,16 @@ use tauri::AppHandle;
 
 use crate::dates;
 
-/// 和前端 data/formats.ts 的 IMAGE_EXTS 一致（2026-11-18 起另外支持相机 RAW，见 raw.rs 的 RAW_EXTS）
 pub const IMAGE_EXTS: [&str; 9] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "svg"];
 
-/// RAW + JPG 同时拍时，和 RAW 配对的那张（同一文件夹、同名）可以是这些格式
 const PAIR_EXTS: [&str; 2] = ["jpg", "jpeg"];
 
 #[derive(Deserialize)]
 pub struct Source {
     pub path: String,
-    /// "file" | "folder"
     pub kind: String,
 }
 
-/// 上次扫描的结果，文件没变就复用
 #[derive(Deserialize)]
 pub struct Known {
     pub mtime: f64,
@@ -40,22 +35,15 @@ pub struct Known {
 pub struct ScanItem {
     pub path: String,
     pub file_name: String,
-    /// 文件名去掉扩展名
     pub title: String,
-    /// 从文件夹导入时，图片所在的文件夹（按它自动建系列）；单独选的文件为空
     pub folder: Option<String>,
-    /// 自动建系列用的名字：导入的文件夹名 + 往下各级子文件夹名，用“-”连接（见 folder_series_name）
     pub folder_name: Option<String>,
-    /// 元数据里的日期（YYYY.MM.DD）；没有时为空，前端用 mtime 显示
     pub date: Option<String>,
-    /// 排序用：元数据日期，没有就是修改时间（ms）
     pub ts: f64,
     pub mtime: f64,
     pub size: u64,
-    /// 已按 EXIF 方向换算过的宽高
     pub width: u32,
     pub height: u32,
-    /// RAW + JPG 同时拍、合并成一幅时（2026-11-18）：这幅显示的是 JPG，这里是同名 RAW 原片的路径（另存为时可以选）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
 }
@@ -64,7 +52,6 @@ pub struct ScanItem {
 #[serde(rename_all = "camelCase")]
 pub struct ScanResult {
     pub items: Vec<ScanItem>,
-    /// 找不到的来源（被移走或删掉了）
     pub missing: Vec<String>,
 }
 
@@ -76,7 +63,6 @@ pub fn is_image(p: &Path) -> bool {
     ext_of(p).is_some_and(|e| IMAGE_EXTS.contains(&e.as_str())) || crate::raw::is_raw(p)
 }
 
-/// SVG：不经过 image 解码，界面直接显示矢量原图
 pub fn is_svg(p: &Path) -> bool {
     ext_of(p).is_some_and(|e| e == "svg")
 }
@@ -85,20 +71,13 @@ fn is_hidden(name: &str) -> bool {
     name.starts_with('.') || name.eq_ignore_ascii_case("thumbs.db")
 }
 
-/// 扫描找到的一张图
 struct Found {
     path: PathBuf,
-    /// 所在文件夹（从文件夹导入时才有）
     folder: Option<PathBuf>,
-    /// 自动建系列用的名字
     series: Option<String>,
-    /// 和它同名的 RAW 原片（RAW + JPG 合并成一幅时，挂在 JPG 上）
     raw: Option<PathBuf>,
 }
 
-/// RAW + JPG 同时拍（2026-11-18 用户选的合并）：同一文件夹里同名（不分大小写）的 RAW 和 JPG 合并成一幅，
-/// 显示 JPG（相机直出、不用再解码 RAW），RAW 原片的路径挂在 JPG 上，另存为时可以选。
-/// 返回合并后的列表：被合并的 RAW 去掉；没有配对的 RAW 照常保留
 fn pair_raw_with_jpeg(files: Vec<Found>) -> Vec<Found> {
     let key = |p: &Path| {
         let dir = p.parent().map(|d| d.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -139,11 +118,7 @@ fn pair_raw_with_jpeg(files: Vec<Found>) -> Vec<Found> {
         .collect()
 }
 
-/// 文件夹导入时自动建系列的名字（2026-11-17 用户定的规则）：
-/// 直接放在导入文件夹里的图归入「文件夹名」，子文件夹里的归入「文件夹名-子文件夹名」，再往下依此类推。
-/// 例：导入 D:\画\插画 → 插画\a.png 归「插画」，插画\2024\b.png 归「插画-2024」，插画\2024\夏\c.png 归「插画-2024-夏」。
 pub fn folder_series_name(root: &Path, folder: &Path) -> String {
-    // 导入的是盘符根目录（D:\）时没有文件夹名，用“D:”
     let root_name = root
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -158,7 +133,6 @@ pub fn folder_series_name(root: &Path, folder: &Path) -> String {
     parts.join("-")
 }
 
-/// 一个来源里的所有图片。按路径的实际类型判断文件 / 文件夹（拖进来的路径不一定标对）
 fn collect(source: &Source) -> Vec<Found> {
     let root = PathBuf::from(&source.path);
     if root.is_dir() {
@@ -216,7 +190,6 @@ fn read_item(found: &Found, known: Option<&Known>) -> Option<ScanItem> {
         }
     }
 
-    // SVG：从根标签读尺寸（读不到给 0，前端按默认比例摆）；没有 EXIF，日期只可能来自 XMP 元数据
     if is_svg(path) {
         let (w, h) = crate::svg::svg_size(path).unwrap_or((0, 0));
         let (date, ts) = match dates::read_xmp_date(path) {
@@ -226,8 +199,6 @@ fn read_item(found: &Found, known: Option<&Known>) -> Option<ScanItem> {
         return Some(base(date, ts, w, h));
     }
 
-    // 相机 RAW（2026-11-18）：只读文件结构（几 KB），尺寸用内嵌预览的（已按方向换算），日期读 EXIF。
-    // 读不出结构也照样收进来（宽高 0，前端按默认比例摆；生成缩略图失败时卡片显示“无法打开这张图”）
     if crate::raw::is_raw(path) {
         let info = crate::raw::probe(path, false).unwrap_or_default();
         let (w, h) = info.display_size();
@@ -238,9 +209,7 @@ fn read_item(found: &Found, known: Option<&Known>) -> Option<ScanItem> {
         return Some(base(date, ts, w, h));
     }
 
-    // 只读文件头拿尺寸，不解码整张图（GIF / BMP / TIFF 也一样）
     let (mut w, mut h) = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.into_dimensions().ok()?;
-    // EXIF：JPEG / PNG / WebP / TIFF 有；GIF / BMP 没有，读不到就用 XMP 或修改时间
     let exif = dates::read_exif(path);
     if (5..=8).contains(&exif.orientation) {
         std::mem::swap(&mut w, &mut h);
@@ -259,7 +228,6 @@ pub async fn scan_sources(
     sources: Vec<Source>,
     known: HashMap<String, Known>,
 ) -> Result<ScanResult, String> {
-    // 让前端能用 asset 协议读这些位置的原图
     for s in &sources {
         let p = Path::new(&s.path);
         crate::asset_scope::allow(&app, p, p.is_dir() || s.kind == "folder");
@@ -272,13 +240,11 @@ pub async fn scan_sources(
         let mut files: Vec<Found> = Vec::new();
         for s in &sources {
             for f in collect(s) {
-                // 同一张图既在文件夹里又被单独选过：以先出现的为准
                 if seen.insert(f.path.clone()) {
                     files.push(f);
                 }
             }
         }
-        // RAW + JPG 同名：合并成一幅（显示 JPG，RAW 挂在上面）
         let files = pair_raw_with_jpeg(files);
         let items: Vec<ScanItem> = files
             .par_iter()
@@ -328,11 +294,9 @@ mod tests {
         let item = read_item(a, None).unwrap();
         assert_eq!((item.width, item.height), (40, 50));
         assert_eq!(item.title, "a");
-        // 子文件夹里的图：「导入的文件夹名-子文件夹名」
         assert_eq!(item.folder_name, Some(format!("{root_name}-夏日")));
         assert!(item.date.is_none());
         assert_eq!(item.ts, item.mtime);
-        // 直接放在导入文件夹里的图：「导入的文件夹名」
         let b = files.iter().find(|f| f.path.ends_with("b.jpg")).unwrap();
         assert_eq!(read_item(b, None).unwrap().folder_name, Some(root_name));
         std::fs::remove_dir_all(&dir).ok();
@@ -340,8 +304,6 @@ mod tests {
 
     #[test]
     fn pairs_raw_with_same_name_jpeg() {
-        // 同一文件夹、同名（不分大小写）的 RAW + JPG 合并成一幅：留 JPG、RAW 挂在上面；
-        // 没配对的 RAW 照常保留；别的文件夹里的同名 RAW 不算
         let f = |p: &str| Found { path: PathBuf::from(p), folder: None, series: None, raw: None };
         let out = pair_raw_with_jpeg(vec![
             f(r"D:\a\IMG_1.CR3"),
@@ -363,7 +325,6 @@ mod tests {
         assert_eq!(folder_series_name(root, root), "插画");
         assert_eq!(folder_series_name(root, &root.join("2024")), "插画-2024");
         assert_eq!(folder_series_name(root, &root.join("2024").join("夏")), "插画-2024-夏");
-        // 盘符根目录没有文件夹名
         assert_eq!(folder_series_name(Path::new(r"D:\"), Path::new(r"D:\草稿")), "D:-草稿");
     }
 }

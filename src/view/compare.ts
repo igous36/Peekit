@@ -1,13 +1,5 @@
-// 新旧对比（2026-11-20）：整页深色底（和全屏一样），两幅一起看。配对和相隔多久在 engine/compare.ts。
-//
-//                 [ 并排 | 分割 | 叠加 ]                    ⇄  ✕
-//   并排：左边早的、右边晚的，各自适应半边；下面各写标题和日期
-//   分割：两幅叠在同一个框里，一条竖线分开，左边是早的、右边是晚的；拖竖线（或 ←/→）换比例
-//   叠加：晚的那幅半透明盖在早的上面，底部滑条调透明度（或 ←/→）
-//                       相隔 1 年 3 个月
-//
-// 滚轮以光标为中心缩放、拖动平移，两幅同步（看局部细节）；双击回到适应框。Esc / ✕ 关掉。
-// 先显示缩略图，原图读好了再换上。
+// Before/after compare page
+
 import type { Work } from '../data/types';
 import { displayTitle } from '../data/series-ops';
 import { t, type MessageKey } from '../i18n';
@@ -21,9 +13,7 @@ import { fillArt } from './art';
 const MODE_KEY: Record<CompareMode, MessageKey> = { side: 'compare.side', split: 'compare.split', overlay: 'compare.overlay' };
 
 export interface CompareHost {
-  /** 先用的图（缩略图） */
   thumb: (w: Work) => string | undefined;
-  /** 原图地址（读不了返回 null） */
   original: (w: Work) => Promise<string | null>;
   close: () => void;
 }
@@ -110,7 +100,6 @@ export class CompareViewer {
     return this.open;
   }
 
-  /** 打开 a、b 的对比：早的在左（并排）/ 底下（叠加） */
   show(a: Work, b: Work): void {
     if (!this.open) this.returnFocus = document.activeElement as HTMLElement | null;
     this.pair = olderFirst(a, b);
@@ -150,7 +139,6 @@ export class CompareViewer {
     this.layout();
   }
 
-  /** 填图：先缩略图，原图好了再换 */
   private fill(): void {
     const pair = this.pair;
     if (!pair) return;
@@ -174,9 +162,6 @@ export class CompareViewer {
     this.gapText.textContent = !gap ? '' : same ? t('compare.sameDay') : t('compare.gap', { text: gapLabel(gap) });
   }
 
-  // ───────────── 排版 ─────────────
-
-  /** 按模式和窗口大小摆两个框（只在打开、换模式、缩放窗口时算，不在每帧） */
   private layout(): void {
     const pair = this.pair;
     if (!pair) return;
@@ -194,7 +179,6 @@ export class CompareViewer {
       const colW = (W - 2 * side - gap) / 2;
       rects = [fit(aspect(pair[0]), side, top, colW, areaH - 28), fit(aspect(pair[1]), side + colW + gap, top, colW, areaH - 28)];
     } else {
-      // 分割、叠加：两幅放在同一个框里（框按早的那幅的比例），晚的那幅在框里适应
       const r = fit(aspect(pair[0]), side, top, W - 2 * side, areaH);
       rects = [r, r];
     }
@@ -212,7 +196,6 @@ export class CompareViewer {
     this.paint();
   }
 
-  /** 缩放、分割线、透明度：只改 transform / clip-path / opacity */
   private paint(): void {
     const v = this.view;
     for (const L of this.layers) {
@@ -237,8 +220,6 @@ export class CompareViewer {
     this.slider.value = String(Math.round(this.alpha * 100));
   }
 
-  // ───────────── 输入 ─────────────
-
   private frameAt(x: number, y: number): HTMLElement | null {
     for (const L of this.layers) {
       const r = L.frame.getBoundingClientRect();
@@ -262,7 +243,6 @@ export class CompareViewer {
     if (e.button !== 0) return;
     const f = this.frameAt(e.clientX, e.clientY);
     const nearDivider = this.mode === 'split' && Math.abs(e.clientX - this.divider.getBoundingClientRect().left) < 24;
-    // 分割模式：抓竖线（或者没放大时在框里随便拖）换比例；放大了在别处拖是平移
     const kind = this.mode === 'split' && (nearDivider || this.view.z <= 1) ? 'split' : this.view.z > 1 && f ? 'pan' : null;
     if (!kind || (!f && !nearDivider)) return;
     e.preventDefault();
@@ -320,7 +300,6 @@ export class CompareViewer {
   };
 }
 
-/** “1 年 3 个月”“23 天”“同一天” */
 export function gapLabel(g: { years: number; months: number; days: number }): string {
   const parts: string[] = [];
   if (g.years) parts.push(t('compare.years', { n: g.years }));

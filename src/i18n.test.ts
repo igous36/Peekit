@@ -1,3 +1,5 @@
+// Tests for i18n
+
 import { describe, it, expect } from 'vitest';
 import { LANGS, LANG_NATIVE, MESSAGES, langFromLocale, langTag, t } from './i18n';
 import { monthLabel } from './engine/months';
@@ -36,7 +38,6 @@ describe('界面文案（2026-11-18 起 12 种语言）', () => {
     expect(langFromLocale('ar-EG')).toBe('ar');
     expect(langFromLocale('ja-JP')).toBe('ja');
     expect(langFromLocale('xx-YY')).toBe('en');
-    // 中文分简繁
     expect(langFromLocale('zh')).toBe('zh');
     expect(langFromLocale('zh-SG')).toBe('zh');
     expect(langFromLocale('zh-TW')).toBe('zh-TW');

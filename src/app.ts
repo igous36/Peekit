@@ -1,6 +1,5 @@
-// 应用外壳：持有作品库和运动状态，组装各个视图，render() 把状态算成样式。
-// 弹簧积分和输入处理在 Controller 里；render() 由 Controller 的 rAF 循环每帧调用一次。
-// 2026-11-18：情绪板——长按中间那幅拖起（BoardPicker），拖进情绪板；情绪板画布（BoardView）盖在舞台上面。
+// App shell: owns the library and motion state, renders all views
+
 import type { Library, Series, Work } from './data/types';
 import { createMotion, type Motion } from './engine/motion';
 import {
@@ -95,20 +94,14 @@ export interface UiState extends UiFlags {
 export interface AppOptions {
   lib: Library;
   service: LibraryService;
-  /** 情绪板（2026-11-18） */
   boards: BoardStore;
   initialIndex: number;
-  /** 启动时还在扫描导入过的来源 */
   loading?: boolean;
-  /** 加载当前预览集的作品（桌面版：重新扫描；浏览器调试：示例数据或空） */
   loadLibrary: () => Promise<Library>;
 }
 
-/** 在某一幅停留超过这么久才加载原图（HANDOFF §8） */
 const HIRES_DWELL_MS = 300;
-/** 缩略图加载失败后的重试间隔 */
 const THUMB_RETRY_MS = [400, 1200];
-/** 全屏时鼠标离顶边这么近，对应一侧的顶栏图标才浮出来 */
 const REVEAL_ZONE_PX = 64;
 
 const needsOriginal = (w: Work, magnified: boolean): boolean =>
@@ -118,19 +111,14 @@ const aspectOf = (w: Work): number | undefined => (w.width && w.height ? w.width
 
 const NO_MEMBERS: readonly number[] = [];
 
-/** 拖起阵列里情绪板预览框的宽高比（和 styles.css 里 .pick-art 的 78% × 62% 一致） */
 const PICK_ART_ASPECT = 0.78 / 0.62;
 
-/** 右键删除前的作品库状态（撤销用）；都是全部作品（不管有没有按星筛选） */
 interface UndoSnapshot {
   works: Work[];
-  /** 删除前屏幕上的那一份（按星筛选时是筛选后的）：删除后停在哪一幅按它算 */
   viewWorks: Work[];
   seriesOf: Map<string, string>;
   series: Series[];
-  /** 被标成“已移除”的作品 */
   removed: string[];
-  /** 撤销后停在哪一幅 */
   focusId: string | undefined;
 }
 
@@ -140,51 +128,31 @@ export class App {
   readonly ui: UiState = { editing: false, touched: false, axis: null, hoverThumb: null };
   readonly controller: Controller;
 
-  /**
-   * 星级筛选（2026-11-20）：full 是当前预览集的全部作品，lib 是屏幕上显示的（按星筛选后的）。
-   * 没有筛选时两者是同一个对象。筛选时 lib.works 是 full.works 的子集（同一批作品对象），
-   * lib.series 是转到 full.series 的存取器，所以改标题、改归属、改系列都直接落到 full 上；
-   * 会换掉作品数组的操作（移除、删除系列、撤销）和保存都对着 full 做。
-   * 筛选开着时改了星级，那幅不会马上消失，下次换筛选线或重新加载时才按新星级筛
-   */
   private full: Library;
   private lib: Library;
-  /** 只看几星以上（0 = 不筛选）；只在这次运行里有效，不存盘 */
   private ratingMin = 0;
   private filterChip: HTMLButtonElement;
   private filterChipText: HTMLElement;
-  /** 按颜色筛选（2026-11-20）：一个色系或任意颜色；也只在这次运行里有效 */
   private colorFilter: ColorFilter | null = null;
   private colorToken = 0;
   private colorIndex: ColorIndex;
   private colorChip: HTMLButtonElement;
   private colorChipDot: HTMLElement;
   private colorChipText: HTMLElement;
-  /**
-   * AI 搜图（2026-11-29，附加模块）：状态、按画面筛选（搜索或找相似的结果点了“只看这些”；只在这次运行里有效）。
-   * label 显示在状态标签上（搜的词，或“和《标题》相似”）
-   */
   private ai = new AiSearch();
   private aiFilter: { label: string; ids: Set<string> } | null = null;
   private aiChip: HTMLButtonElement;
   private aiChipText: HTMLElement;
-  /** “任意颜色”用的系统取色框（藏起来的 <input type="color">） */
-  /** 画师自检（2026-11-20）：翻转 / 灰度 / 模糊，只在这次运行里有效 */
   private checks: CheckState = { ...NO_CHECKS };
   private checkBar: CheckBar;
   private checkChip: HTMLButtonElement;
   private checkChipIcons: HTMLElement;
   private magClass = false;
-  /** 命令面板（2026-11-20，Ctrl+K） */
   private cmdPalette: Palette;
-  /** 删除确认框（2026-11-20） */
   private confirmDialog: ConfirmDialog;
-  /** 创作年历（2026-11-20） */
   private calendar: CalendarView;
   private exporter: ExportView;
-  /** 新旧对比（2026-11-20） */
   private compare: CompareViewer;
-  /** 筛选时编辑卡的系列芯片按全部作品算（被筛掉的作品所在的系列也要能选） */
   private usedSeries: Set<string> | null = null;
   private usedFor: readonly Work[] | null = null;
   private service: LibraryService;
@@ -195,7 +163,6 @@ export class App {
   private membersDirty = true;
   private stage: StageView;
   private hud: Hud;
-  /** 当前作品的主题色（左上角计数圆环的外圈，2026-11-18） */
   private palette: PaletteLoader;
   private info: InfoPanel;
   private timeline: Timeline;
@@ -211,40 +178,31 @@ export class App {
   private zoomBadge: HTMLElement;
   private zoomBadgeText: Styled;
   private zoomBadgeTimer = 0;
-  /** 全屏时上一帧的当前作品：换了作品，缩放回到适应屏幕 */
   private fsCur = -1;
   private ctxMenu: ContextMenu;
   private colorPicker: ColorPicker;
   private renamePop: RenamePopover;
   private about: AboutDialog;
-  /** 自动更新（2026-11-18） */
   private updater: Updater;
-  /** 编辑卡打开时的快照：点外面 / Esc 放弃修改时恢复 */
   private editSnapshot: EditSnapshot | null = null;
-  /** 编辑卡里和打开时比有没有改动（每次修改后算一次，不在每帧算） */
   private editDirty = false;
-  /** 最近一次右键删除的快照：提示条里“撤销”用；作品库被换掉（导入、切换预览集）后作废 */
   private undo: UndoSnapshot | null = null;
   private thumbs: ThumbLoader | null = null;
   private announced = -1;
   private labelsVersion = 0;
   private isEmpty: boolean | null = null;
   private loading: boolean;
-  /** 接入 Artikit（2026-12-02）：作品摘要过几秒再写，连续改动只写一次；作品库还没读好时收到的跳转先存着 */
   private artikitTimer = 0;
   private artikitLink: ArtikitLink | null = null;
   private importing = false;
   private loadToken = 0;
-  // 原图：停留 300ms 后加载、解码好再换上
   private hiRes: { id: string; url: string } | null = null;
   private hiResFor: string | null = null;
   private hiResTimer = 0;
   private loaderCur = -1;
   private loaderWorks: readonly Work[] | null = null;
   private loaderPage: readonly number[] | null = null;
-  /** 动图地址的解码状态（GIF 在旁边也动） */
   private animState = new Map<string, 'loading' | 'ready' | 'failed'>();
-  // 系列视图缩略图分页：每排容量（按窗口尺寸缓存）、手动翻到的页（换了作品就回到自动）
   private caps: ThumbCaps = { top: 1, bottom: 1 };
   private capsKey = '';
   private pageSel: number | null = null;
@@ -254,18 +212,12 @@ export class App {
   private saveTimer = 0;
   private thumbRetries = new Map<string, number>();
   private reveal = { left: false, right: false, bottom: false };
-  // 情绪板（2026-11-18）
   private boards: BoardStore;
   private boardView: BoardView;
   private picker: BoardPicker;
   private boardThumbs: BoardThumbs;
-  /**
-   * 拖起阵列开着时要加进情绪板的作品：一幅（长按画作 / 点选），或者一整个系列（拖信息卡上的系列标签）。
-   * hide：舞台上由替身接替、要藏起来的那幅；mode：拖着进来的还是点选
-   */
   private carry: { works: Work[]; series?: string; hide: string | null; mode: PickMode } | null = null;
   private boardCover = false;
-  /** 文件路径 → 作品（情绪板复用舞台已经生成好的缩略图），作品列表换了重建 */
   private byPath = new Map<string, Work>();
   private byPathFor: readonly Work[] | null = null;
 
@@ -285,7 +237,6 @@ export class App {
     this.stage = new StageView({
       go: (i, fromThumb) => {
         const thumbFocused = fromThumb && document.activeElement?.classList.contains('thumb');
-        // 用键盘点了缩略图：镜头推回后缩略图会隐藏，焦点交还给舞台，方向键可以继续用
         if (ctl.go(i, fromThumb) && thumbFocused) this.stage.section.focus({ preventScroll: true });
       },
       thumbHover: (id) => {
@@ -296,7 +247,6 @@ export class App {
         if (this.service.desktop) void diagnoseImage(src);
         this.onArtError(id, original, src);
       },
-      // 右键画作 / 缩略图；放大查看时右键的是放大层下面的舞台，算当前那幅
       menu: (index, x, y) => {
         const i = index >= 0 ? index : ctl.magnified ? currentOf(this.m.pos, this.lib.works.length).cur : -1;
         if (i >= 0) this.openWorkMenu(i, x, y);
@@ -314,7 +264,6 @@ export class App {
     });
     this.palette = new PaletteLoader(
       (colors) => this.hud.counter.setPalette(colors),
-      // 取主题色抓到了像素：还没算过主色组成的顺手算掉（按颜色筛选用，2026-11-20）
       (w, px) => {
         if (w.swatches || !w.path) return;
         const s = swatchesOf(px);
@@ -367,7 +316,6 @@ export class App {
       renameBoard: this.renameBoard,
       deleteBoard: this.deleteBoard,
       duplicateBoard: this.duplicateBoard,
-      // 多选后批量操作（2026-11-28）
       deleteSets: this.deleteSets,
       duplicateSets: this.duplicateSets,
       mergeSets: this.mergeSets,
@@ -392,15 +340,12 @@ export class App {
       aiRemove: () => this.removeAi(),
     });
     this.ctxMenu = new ContextMenu();
-    // 删除预览集 / 情绪板的确认框（2026-11-20，屏幕中央）
     this.confirmDialog = new ConfirmDialog();
-    // 新旧对比（2026-11-20）：整页深色
     this.compare = new CompareViewer({
       thumb: (w) => (w.broken ? undefined : w.thumb),
       original: (w) => this.originalUrl(w),
       close: () => this.closeCompare(),
     });
-    // 创作年历（2026-11-20）：整页，统计的是当前预览集的全部作品（不受筛选影响）
     this.calendar = new CalendarView({
       works: () => this.full.works,
       setName: () => this.service.current.name,
@@ -422,11 +367,9 @@ export class App {
       close: () => this.closeCalendar(),
       exportYear: (stats, works) => void this.exportYear(stats, works),
     });
-    // 导出（2026-11-21）：长图、网格、拼图、PDF 作品集
     this.exporter = new ExportView({
       all: () => this.full.works,
       filtered: () => (this.filtering ? this.lib.works : null),
-      // 系列（2026-11-21 起可以选任意一个）：当前预览集里有作品的系列，按系列顺序，未归类放最后
       seriesList: () => {
         const by = new Map<string, Work[]>();
         for (const w of this.full.works) {
@@ -456,7 +399,6 @@ export class App {
           shapes: (i) => (works[i].path ? undefined : works[i].shapes),
         };
       },
-      // 情绪板导出（2026-11-21）
       boards: () => boardsByRecent(this.boards.data),
       boardThumb: (it) => (it.path ? this.workByPath(it.path)?.thumb : null),
       makeBoardThumb: async (it) => {
@@ -485,7 +427,6 @@ export class App {
       toast: (msg, sticky) => this.toast.show(msg, sticky),
       close: () => this.closeExport(),
     });
-    // F5：刷新（2026-11-18，查看 → 刷新）。WebView 默认按 F5 会重新加载整个页面，这里拦掉
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'F5' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
@@ -503,7 +444,6 @@ export class App {
       sets: this.setInfos,
       switchSet: this.switchSet,
       newSet: this.newSet,
-      // 右键预览集：修改名称 / 创建副本 / 删除（2026-11-18，和左上角菜单里的一样）
       renameSet: this.renameSet,
       deleteSet: this.deleteSet,
       duplicateSet: this.duplicateSet,
@@ -511,7 +451,6 @@ export class App {
       confirm: (opts, run) => this.confirmDialog.open(opts, run),
     });
     this.hud.setSlot.append(this.switcher.root);
-    // 星级筛选开着时，字标那一行多一个“★ 3+ ×”，点了恢复显示全部（2026-11-20）
     this.filterChipText = el('span', { class: 'status-chip-text' });
     this.filterChip = el('button', { type: 'button', class: 'status-chip', hidden: true }, [
       svgIcon(ICON_STAR, 14),
@@ -519,7 +458,6 @@ export class App {
       el('span', { class: 'status-chip-x' }, [svgIcon(ICON_CLOSE, 12)]),
     ]);
     this.filterChip.addEventListener('click', () => this.setRatingFilter(0));
-    // 按颜色筛选的状态标签（2026-11-20）：“● 蓝 ×”
     this.colorChipDot = el('span', { class: 'status-chip-dot' });
     this.colorChipText = el('span', { class: 'status-chip-text status-chip-text--sans' });
     this.colorChip = el('button', { type: 'button', class: 'status-chip', hidden: true }, [
@@ -528,7 +466,6 @@ export class App {
       el('span', { class: 'status-chip-x' }, [svgIcon(ICON_CLOSE, 12)]),
     ]);
     this.colorChip.addEventListener('click', () => void this.setColorFilter(null));
-    // 按画面筛选的状态标签（2026-11-29）：“✦ 雨夜的街道 ×”
     this.aiChipText = el('span', { class: 'status-chip-text status-chip-text--sans status-chip-text--clip' });
     this.aiChip = el('button', { type: 'button', class: 'status-chip', hidden: true }, [
       svgIcon(ICON_SPARKLE, 14),
@@ -537,7 +474,6 @@ export class App {
     ]);
     this.aiChip.addEventListener('click', () => this.clearAiFilter());
     this.hud.statusSlot.append(this.filterChip, this.colorChip, this.aiChip);
-    // 命令面板（2026-11-20）：Ctrl+K 在哪都能打开（情绪板里也行）；拖起阵列开着时不行
     this.cmdPalette = new Palette();
     document.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
@@ -545,7 +481,6 @@ export class App {
       if (this.cmdPalette.isOpen) this.cmdPalette.close();
       else this.openPalette();
     });
-    // 画师自检（2026-11-20）：底部工具条 + 字标那一行的状态标签（显示开着的几项，点了全部关掉）
     this.checkBar = new CheckBar((k) => this.toggleCheck(k));
     this.checkChipIcons = el('span', { class: 'status-chip-icons' });
     this.checkChip = el('button', { type: 'button', class: 'status-chip', hidden: true }, [
@@ -554,8 +489,6 @@ export class App {
     ]);
     this.checkChip.addEventListener('click', () => this.clearChecks());
     this.hud.statusSlot.append(this.checkChip);
-    // 单键快捷键（2026-11-20），焦点不在舞台上（比如在时间轴按钮上）也能用：
-    // 数字键 1–5 打星、0 清除；H 翻转、G 灰度、B 模糊
     document.addEventListener('keydown', (e) => {
       if (!this.shortcutAllowed(e)) return;
       const r = ratingFromKey(e.key);
@@ -571,7 +504,6 @@ export class App {
     });
     this.drop = new DropOverlay();
     this.toast = new Toast();
-    // 自动更新：安装程序会直接关掉应用，交给它之前先把作品库写盘
     this.updater = new Updater(updaterDeps(async () => {
       this.flushSave();
       await this.boards.flush();
@@ -579,24 +511,20 @@ export class App {
     }));
     this.updater.subscribe(this.onUpdate);
     this.scheduleUpdateChecks();
-    // 接入 Artikit（2026-12-02）：从 Artikit 的小组件点过来时跳到那一幅 / 那个情绪板；情绪板存盘后更新摘要
     onArtikitLink((l) => this.followArtikitLink(l));
     void takeArtikitLink().then((l) => l && this.followArtikitLink(l)).catch(() => {});
     onBoardsSaved(() => this.scheduleArtikitFeed());
-    // AI 搜图（2026-11-29）：读模块状态；状态变了刷新菜单（偏好设置里的下载进度、建索引进度）
     this.ai.onChange(() => this.menu.refreshAi());
     void this.ai.init().then(async () => {
       this.syncAiScope();
       if (await this.ai.probeMode()) void this.runAiProbe();
     });
-    // 全屏缩放时底部的倍率（2026-11-18）
     this.zoomBadge = el('div', { class: 'zoom-badge', 'aria-hidden': 'true' });
     this.zoomBadgeText = new Styled(this.zoomBadge);
     this.winControls = new WindowControls(() => ctl.toggleFullscreen());
     this.infoFade = new Styled(this.info.root);
     this.timelineFade = new Styled(this.timeline.root);
 
-    // 情绪板：缩略图和舞台共用 Rust 端的缓存；舞台上已经有的直接用
     this.boardThumbs = new BoardThumbs(
       this.service.desktop
         ? async (it, size) => {
@@ -640,7 +568,6 @@ export class App {
         const b = this.boardView.board;
         if (b) this.openExport(b.id);
       },
-      // 生成色卡（2026-11-20）：照片的主色组成，最多 5 个
       swatchesFor: async (it) => {
         if (!it.path) return swatchesFromShapes(it.shapes ?? [], it.color ?? '#808080').slice(0, 5).map((s) => s.hex);
         const svg = imageKind(it.path) === 'svg';
@@ -648,7 +575,6 @@ export class App {
         const px = svg ? await sampleSvg(url, 48) : await sampleImage(url, 48);
         return swatchesOf(px, 5).map((s) => s.hex);
       },
-      // AI 搜图（2026-11-29）：右键照片“找相似的作品”（从当前预览集里找，选中的加进情绪板）
       aiReady: () => this.ai.ready,
       findSimilar: (it) => this.findSimilarForBoard(it),
       desktop: this.service.desktop,
@@ -660,7 +586,6 @@ export class App {
       finished: (added, mode) => {
         const w = this.carry?.works[0];
         this.carry = null;
-        // 点选：加进去之后直接打开那个情绪板
         const b = added && mode === 'browse' ? this.boards.byId(added) : undefined;
         if (b) this.openBoard(b.id, w ? this.itemIn(b, w) : undefined);
         ctl.kick();
@@ -668,7 +593,6 @@ export class App {
       suppressClick: () => ctl.suppressClick(),
     });
 
-    // DOM 顺序即焦点顺序：舞台 → 菜单 → 预览集 → 信息卡 → 时间轴 → 窗口按钮（HANDOFF §9）
     this.root = el('div', { class: 'app' }, [
       this.stage.section,
       this.magnifier.root,
@@ -701,7 +625,6 @@ export class App {
     ]);
     mount.replaceChildren(this.root);
     applyI18n(this.root);
-    // 系统自带的右键菜单不再出现（“另存为 / 复制图像”在自绘菜单里重做）；文本框保留，方便复制粘贴
     document.addEventListener('contextmenu', (e) => {
       const target = e.target as Element | null;
       if (!target?.closest?.('input, textarea')) e.preventDefault();
@@ -733,14 +656,13 @@ export class App {
           }
         },
         () => {
-          this.persistSoon(); // 主色要存下来，下次启动加载前就有底色
+          this.persistSoon();
           ctl.kick();
         },
       );
       void onFileDrop((phase, paths) => {
         this.drop.set(phase === 'over');
         if (phase !== 'drop' || !paths.length) return;
-        // 情绪板开着：拖进来的图片加进情绪板（多张按最密结构排成一块）
         if (this.boardView.isOpen) void this.addFilesToBoard(classifyDropped(paths));
         else void this.importSources(classifyDropped(paths), this.service.current.id);
       });
@@ -752,7 +674,6 @@ export class App {
     return this.lib.works.length;
   }
 
-  /** 系列列表或作品归属变了之后调用：重建 id → 系列，并让“系列 → 作品下标”下次用到时重建 */
   private indexSeries(): void {
     this.seriesById.clear();
     for (const s of this.lib.series) this.seriesById.set(s.id, s);
@@ -760,11 +681,6 @@ export class App {
     this.usedSeries = null;
   }
 
-  /**
-   * 某个系列的全部作品下标（按时间顺序）。整张表在作品列表或归属变了之后第一次用到时重建一次（O(n)），
-   * 平时查表 O(1)。几万幅时每帧扫一遍全部作品太费（2026-11-17 压力测试后改）。
-   * 返回的数组在下次重建前不变，时间轴靠它的身份判断要不要重新标刻度。
-   */
   private membersOf(seriesId: string): readonly number[] {
     if (this.membersDirty || this.membersFor !== this.lib.works) {
       const map = new Map<string, number[]>();
@@ -780,13 +696,11 @@ export class App {
     return this.members.get(seriesId) ?? NO_MEMBERS;
   }
 
-  /** 有作品的系列（编辑卡的芯片；空系列隐藏，数据保留） */
   private seriesInUse(): Series[] {
     if (this.lib === this.full) {
       this.membersOf('');
       return this.lib.series.filter((s) => this.members.has(s.id));
     }
-    // 按星筛选时：按全部作品算（被筛掉的作品所在的系列也要能选），归属变了或作品列表换了才重算
     if (!this.usedSeries || this.usedFor !== this.full.works) {
       this.usedSeries = new Set(this.full.works.map((w) => w.series));
       this.usedFor = this.full.works;
@@ -799,8 +713,6 @@ export class App {
     return this.seriesById.get(w.series) ?? { id: w.series, name: t('series.unassigned'), color: UNASSIGNED_COLOR };
   }
 
-  // ───────────── 全屏（Controller 调用） ─────────────
-
   setFullscreen(on: boolean): void {
     this.root.classList.toggle('is-fullscreen', on);
     this.winControls.setFullscreen(on);
@@ -811,18 +723,12 @@ export class App {
     void setWindowFullscreen(on).catch((err) => logError(`切换全屏失败: ${String(err)}`));
   }
 
-  // ───────────── 全屏缩放（2026-11-18，Controller 调用） ─────────────
-
-  /** 当前作品适应屏幕时的大小（全屏框）、原图宽度、屏幕像素比 */
   fsBase(): { w: number; h: number; naturalW?: number; dpr: number } {
     const w = this.lib.works[currentOf(this.m.pos, this.lib.works.length).cur];
     const full = magnifyTargets(w ? aspectOf(w) : undefined, window.innerWidth, window.innerHeight).full;
     return { w: full.w, h: full.h, naturalW: w?.width, dpr: window.devicePixelRatio || 1 };
   }
 
-  // ───────────── 情绪板（2026-11-18） ─────────────
-
-  /** 舞台以外的弹簧：拖起阵列、情绪板（Controller 的循环每帧调用） */
   stepExtra(dt: number): boolean {
     const a = this.picker.step(dt);
     const b = this.boardView.step(dt);
@@ -836,7 +742,6 @@ export class App {
     );
   }
 
-  /** 舞台中间那幅卡片在屏幕上的位置 */
   private cardRectOf(i: number): { cx: number; cy: number; w: number; h: number } | null {
     const w = this.lib.works[i];
     if (!w) return null;
@@ -846,7 +751,6 @@ export class App {
     return p ? cardRect(p.x, p.y, art.w, art.h, p.s, stageUnit(vw, vh), cameraScale(this.m.zoom), vw, vh) : null;
   }
 
-  /** 长按到时间：按在中间那幅上就拖起它 */
   lift(pointerId: number, x: number, y: number): boolean {
     if (this.ui.editing || this.loading || this.picker.active || this.boardView.isOpen) return false;
     const works = this.lib.works;
@@ -867,7 +771,6 @@ export class App {
     return true;
   }
 
-  /** 信息卡上的系列标签按下：拖出 6px 后把整个系列拖起来（只是点一下不算） */
   private onSeriesChipDown(e: PointerEvent, chip: HTMLElement): void {
     if (e.button !== 0 || this.ui.editing || this.loading || this.picker.active || this.boardView.isOpen) return;
     const id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
@@ -889,10 +792,6 @@ export class App {
     window.addEventListener('pointercancel', up);
   }
 
-  /**
-   * 拖起整个系列：替身是一叠照片（当前这幅在最上面，后面垫两张），从标签那么小长出来，右上角写张数；
-   * 落进格子后整个系列加进情绪板，排成一个集合
-   */
   private liftSeries(pointerId: number, x: number, y: number, chip: DOMRect): void {
     const works = this.lib.works;
     if (!works.length) return;
@@ -914,15 +813,10 @@ export class App {
     );
   }
 
-  /** 这幅作品在情绪板里对应的照片 */
   private itemIn(b: Board, w: Work): string | undefined {
     return b.items.find((it) => (w.path ? it.path === w.path : it.ref === w.id))?.id;
   }
 
-  /**
-   * 系列视图里继续往下拉 / 往下滚（Controller 调用）：进入当前这幅所在的情绪板。
-   * 只在一个情绪板里：直接打开；在好几个里：弹出列表选；还不在任何情绪板里：打开阵列（点选，不用拖）
-   */
   boardsGesture(): void {
     if (this.ui.editing || this.loading || this.picker.active || this.boardView.isOpen) return;
     const w = this.target();
@@ -948,7 +842,6 @@ export class App {
   }
 
   private workByPath(path: string): Work | undefined {
-    // 按全部作品找：按星筛掉的作品在情绪板里照样能复用缩略图
     if (this.byPathFor !== this.full.works) {
       this.byPath = new Map(this.full.works.filter((w) => w.path).map((w) => [w.path!, w]));
       this.byPathFor = this.full.works;
@@ -956,7 +849,6 @@ export class App {
     return this.byPath.get(path);
   }
 
-  /** 作品 → 情绪板照片的来源 */
   private photoOf(w: Work): PhotoSource {
     const info = w.path ? this.service.fileInfo(w.id) : { mtime: 0, size: 0 };
     return {
@@ -966,7 +858,6 @@ export class App {
     };
   }
 
-  /** 情绪板照片 → 作品（复制图像、画示例占位图用） */
   private workOfItem(it: BoardItem): Work {
     return {
       id: it.path ?? it.ref ?? it.id, title: it.title, date: '', series: '', bg: it.color ?? '#D8D8D6',
@@ -974,18 +865,15 @@ export class App {
     };
   }
 
-  /** 情绪板列表（菜单用；current = 正在看的那个） */
   private boardInfos = (): SetInfo[] => {
     const open = this.boardView.isOpen ? this.boardView.board?.id : undefined;
     return boardsByRecent(this.boards.data).map((b) => ({ id: b.id, name: b.name, count: b.items.length, current: b.id === open }));
   };
 
-  /** 拖起阵列里的情绪板预览：整个情绪板的外框按比例放进预览框（居中），最多画最大的 16 张 */
   private boardPreviews(): BoardPreview[] {
     return boardsByRecent(this.boards.data).map((b) => {
       const bb = bounds(b.items);
       const A = PICK_ART_ASPECT;
-      // 预览框对应的画布范围（宽 W、高 H），外框居中放进去
       const W = Math.max(bb.w, bb.h * A, 1), H = W / A;
       const ox = bb.x - (W - bb.w) / 2, oy = bb.y - (H - bb.h) / 2;
       const items = [...b.items].sort((p, q) => q.w * q.h - p.w * p.h).slice(0, 16);
@@ -999,7 +887,6 @@ export class App {
     });
   }
 
-  /** 拖起的画作（或系列）落进格子 / 点选了格子 */
   private dropLifted(target: PickTarget, a: { x: number; y: number; w: number; h: number }): Promise<string | null> {
     const c = this.carry;
     if (!c) return Promise.resolve(null);
@@ -1010,10 +897,8 @@ export class App {
         this.toast.show(t(c.series ? 'board.allAlreadyIn' : 'board.alreadyIn', { name: b.name }));
         return null;
       }
-      // 多张（系列）按最密结构排成一块，是一个集合
       const items = addPhotos(b, fresh);
       this.boards.saveSoon();
-      // 点选的话马上就打开这个情绪板，不用提示
       if (c.mode === 'drag') {
         const msg = c.series
           ? t('board.addedSeries', { series: c.series, n: items.length, name: b.name })
@@ -1068,10 +953,8 @@ export class App {
   }
 
   private closeBoard = (): void => {
-    // Mood boards 跟着情绪板一起淡出，Peekit 再按笔顺写回来
     if (this.boardView.isOpen) this.hud.writeWordmark();
     this.boardView.close();
-    // 舞台马上恢复可见（不等情绪板淡出完），焦点才能交还给它
     this.boardCover = false;
     this.root.classList.remove('is-board');
     this.boards.saveSoon();
@@ -1095,7 +978,6 @@ export class App {
   private deleteBoard = (id: string): void => {
     const i = this.boards.data.boards.findIndex((b) => b.id === id);
     if (this.boardView.board?.id === id) {
-      // 正开着的情绪板被删掉：情绪板直接消失，Peekit 马上开始写
       if (this.boardView.isOpen) this.hud.writeWordmark(0);
       this.boardView.detach();
     }
@@ -1123,7 +1005,6 @@ export class App {
     return b.id;
   };
 
-  /** 情绪板里聚焦 / 全屏的照片停留 300ms 后换原图（规则和舞台一样，见 requestHiRes） */
   private async boardHiRes(it: BoardItem, done: (url: string) => void): Promise<void> {
     if (!it.path || !this.service.desktop) return;
     const kind = imageKind(it.path);
@@ -1137,11 +1018,9 @@ export class App {
       await img.decode();
       done(url);
     } catch {
-      /* 原图读不了：继续用缩略图 */
     }
   }
 
-  /** 读图片文件的尺寸和日期（扫描），变成情绪板照片的来源 */
   private async photosFrom(sources: Source[]): Promise<PhotoSource[]> {
     const r = await scanSources(sources, {});
     return r.items.map((x) => ({
@@ -1174,12 +1053,10 @@ export class App {
     }
   }
 
-  /** 已经在头 / 尾还往外翻：左上角计数跳一下（2026-11-18） */
   edgeBump(): void {
     this.hud.counter.bump();
   }
 
-  /** 缩放了一下：底部显示倍率，停 1.2 秒后淡出 */
   zoomActivity(): void {
     window.clearTimeout(this.zoomBadgeTimer);
     this.zoomBadge.classList.add('is-visible');
@@ -1191,13 +1068,11 @@ export class App {
     this.zoomBadge.classList.remove('is-visible');
   }
 
-  /** 全屏时：鼠标到顶部左半边浮出菜单和字标，右半边浮出窗口按钮 */
   private onRevealMove = (e: PointerEvent): void => {
     if (!this.controller.fullscreen) return;
     const top = e.clientY < REVEAL_ZONE_PX;
     const left = top && e.clientX < window.innerWidth / 2;
     const right = top && !left;
-    // 底边：浮出画师自检的工具条（2026-11-20）
     const bottom = e.clientY > window.innerHeight - REVEAL_ZONE_PX * 1.5;
     if (left !== this.reveal.left) this.root.classList.toggle('reveal-left', left);
     if (right !== this.reveal.right) this.root.classList.toggle('reveal-right', right);
@@ -1205,9 +1080,6 @@ export class App {
     this.reveal = { left, right, bottom };
   };
 
-  // ───────────── 作品库：导入、换库 ─────────────
-
-  /** 当前作品列表（只读；性能探针用） */
   get works(): readonly Work[] {
     return this.lib.works;
   }
@@ -1216,24 +1088,16 @@ export class App {
     return this.lib.series;
   }
 
-  /** 性能探针：可以临时关掉原图加载，单独测量它的影响 */
   hiResEnabled = true;
 
-  /** 性能探针运行期间不保存任何东西 */
   freezeSaving(): void {
     window.clearTimeout(this.saveTimer);
     this.service.freeze();
     this.boards.freeze();
   }
 
-  /**
-   * 换成新的作品列表，定位到第 focus 幅（直接跳过去，不做动画）。
-   * keepCamera：移除作品后用，镜头（系列视图）保持不变；keepUndo：删除 / 撤销自己调用时不作废撤销。
-   */
   setLibrary(lib: Library, focus: number, keepCamera = false, keepUndo = false): void {
-    // 作品库换掉了（导入、切换预览集、重新扫描）：之前的“撤销”作废
     if (!keepUndo) this.undo = null;
-    // 重新扫描后作品对象是新的：已经到位的缩略图和主色接着用，不用重新请求、也不会闪一下
     const prev = new Map(this.full.works.map((w) => [w.id, w]));
     for (const w of lib.works) {
       const old = prev.get(w.id);
@@ -1252,9 +1116,7 @@ export class App {
       this.artikitLink = null;
       window.setTimeout(() => this.followArtikitLink(l), 0);
     }
-    // 作品库换了：还没补完的主色分析作废
     this.colorIndex.cancel();
-    // 筛选开着，但换来的作品里一幅够格的都没有（换了预览集）：自动显示全部
     if (this.filtering && lib.works.length && !this.countMatches(lib.works, this.ratingMin, this.colorFilter)) {
       this.toast.show(t('filter.noneShowAll'));
       this.ratingMin = 0;
@@ -1266,12 +1128,10 @@ export class App {
     this.showView(viewIndexOf(lib.works, this.lib.works, focus), keepCamera);
   }
 
-  /** 星级、颜色或画面（AI）筛选开着 */
   private get filtering(): boolean {
     return this.ratingMin > 0 || !!this.colorFilter || !!this.aiFilter;
   }
 
-  /** 这幅过不过筛选（星级、颜色、画面几个条件都要满足；画面筛选总是用当前的） */
   private passesFilter(w: Work, min: number, color: ColorFilter | null): boolean {
     return passes(w, min) && (!color || matchesColor(w.swatches, color)) && (!this.aiFilter || this.aiFilter.ids.has(w.id));
   }
@@ -1282,10 +1142,6 @@ export class App {
     return n;
   }
 
-  /**
-   * 按星 / 按颜色筛选（2026-11-20）：从全部作品得出屏幕上显示的作品。不筛选时就是 full 本身；
-   * 筛选时作品是子集，系列列表转到 full 上（改名、新建、删除系列都落在 full 上）
-   */
   private viewOf(full: Library): Library {
     if (!this.filtering) return full;
     const min = this.ratingMin, color = this.colorFilter;
@@ -1300,7 +1156,6 @@ export class App {
     };
   }
 
-  /** 屏幕上的作品列表换了（换库、筛选、删除、撤销）：定位到第 focus 幅（直接跳过去，不做动画） */
   private showView(focus: number, keepCamera: boolean): void {
     const lib = this.lib;
     this.indexSeries();
@@ -1323,7 +1178,6 @@ export class App {
     this.controller.kick();
   }
 
-  /** 选择文件 / 文件夹，导入到新建预览集（target = 'new'）或某个现有预览集 */
   private async importTo(kind: ImportKind, target: 'new' | string): Promise<void> {
     if (!this.service.desktop) {
       this.toast.show(t('import.desktopOnly'));
@@ -1345,7 +1199,7 @@ export class App {
 
   async importSources(sources: Source[], targetSetId: string): Promise<void> {
     if (!sources.length || this.importing) return;
-    this.flushSave(); // 先把当前预览集没写盘的修改存好，再换
+    this.flushSave();
     this.importing = true;
     const switching = targetSetId !== this.service.current.id;
     this.toast.show(t('empty.loading'), true);
@@ -1355,7 +1209,6 @@ export class App {
       const keep = switching ? undefined : this.lib.works[this.controller.targetIndex()]?.id;
       const r = await this.service.import(sources, targetSetId);
       if (token !== this.loadToken) return;
-      // 新导入的作品还没打星、没分析过颜色：筛选开着的话先关掉，不然导入了却看不到
       if (this.filtering) {
         this.ratingMin = 0;
         this.colorFilter = null;
@@ -1363,11 +1216,10 @@ export class App {
         this.updateFilterChip();
       }
       const added = new Set(r.added);
-      // 有新作品就跳到第一幅新作品，否则留在原来那幅（换了预览集就到最新一幅）
       let focus = r.lib.works.findIndex((w) => added.has(w.id));
       if (focus < 0) focus = keep ? Math.max(0, r.lib.works.findIndex((w) => w.id === keep)) : r.lib.works.length - 1;
       this.setLibrary(r.lib, focus);
-      this.ui.touched = false; // 第一次有作品时显示操作提示
+      this.ui.touched = false;
       this.toast.show(r.added.length ? t('import.done', { n: r.added.length }) : t('import.none'));
     } catch (err) {
       this.toast.show(t('import.failed', { msg: String(err) }));
@@ -1376,8 +1228,6 @@ export class App {
       this.updateSetChip();
     }
   }
-
-  // ───────────── 预览集 ─────────────
 
   private setInfos = (): SetInfo[] => {
     const cur = this.service.current.id;
@@ -1393,7 +1243,6 @@ export class App {
     this.switcher.update(this.service.current.name);
   }
 
-  /** 加载当前预览集（切换、删除后）：先显示“正在读取”，旧的加载结果作废 */
   private async reloadCurrent(): Promise<void> {
     const token = ++this.loadToken;
     if (this.controller.magnified) this.controller.magnify(false);
@@ -1429,18 +1278,13 @@ export class App {
     if (this.service.renameSet(id, name)) this.updateSetChip();
   };
 
-  /** 右键预览集 → 创建副本（2026-11-18）：不切换过去，返回副本的 id */
   private duplicateSet = (id: string): string | null => {
-    this.flushSave(); // 复制当前预览集时，把还没写盘的修改也带上
+    this.flushSave();
     const s = this.service.duplicateSet(id);
     if (s) this.toast.show(t('sets.duplicated', { name: s.name }));
     return s?.id ?? null;
   };
 
-  /**
-   * 刷新（查看 → 刷新 / F5，2026-11-18）：重新扫描当前预览集导入过的文件夹和文件，
-   * 新增的图片加进来、找不到的去掉、改过的重新生成缩略图；停在原来那一幅（它没了就停在附近），镜头不动
-   */
   async refresh(): Promise<void> {
     if (!this.service.desktop) {
       this.toast.show(t('refresh.desktopOnly'));
@@ -1482,9 +1326,6 @@ export class App {
     if (changed) void this.reloadCurrent();
   };
 
-  // ───────────── 多选预览集 / 情绪板（2026-11-28，三道杠菜单里 Ctrl / Shift 多选） ─────────────
-
-  /** 一次删掉几个预览集：全删完才重新加载一次 */
   private deleteSets = (ids: readonly string[]): void => {
     this.flushSave();
     let changed = false;
@@ -1501,7 +1342,6 @@ export class App {
     if (n) this.toast.show(t('sets.duplicatedMany', { n }));
   };
 
-  /** 合并预览集：留下列表里最靠前的那个；它是当前预览集（或当前的被并进去了）就重新扫描 */
   private mergeSets = (ids: readonly string[]): void => {
     this.flushSave();
     const m = this.service.mergeSets(ids);
@@ -1511,7 +1351,6 @@ export class App {
     if (this.service.current.id === m.id) void this.reloadCurrent();
   };
 
-  /** 一次删掉几个情绪板，提示条里可以一起撤销 */
   private deleteBoards = (ids: readonly string[]): void => {
     const open = this.boardView.board;
     if (open && ids.includes(open.id)) {
@@ -1531,7 +1370,6 @@ export class App {
       action: {
         label: t('toast.undo'),
         run: () => {
-          // 按删的反序放回原来的位置
           for (const { i, b } of [...gone].reverse()) this.boards.data.boards.splice(Math.min(i, this.boards.data.boards.length), 0, b);
           this.boards.saveSoon();
           this.toast.show(t('toast.undone'));
@@ -1548,7 +1386,6 @@ export class App {
     this.toast.show(t('board.duplicatedMany', { n }));
   };
 
-  /** 合并情绪板：留下 ids 里第一个（菜单里排在最前面的），正开着其中一个就打开合并后的 */
   private mergeBoards = (ids: readonly string[]): void => {
     const open = this.boardView.board;
     const wasOpen = !!open && this.boardView.isOpen && ids.includes(open.id);
@@ -1561,11 +1398,8 @@ export class App {
     this.controller.kick();
   };
 
-  // ───────────── 图片 ─────────────
-
   private onArtError(id: string, original: boolean, src = ''): void {
     if (original) {
-      // 原图（或动图）读不了就继续用缩略图
       if (this.hiRes?.id === id) this.hiRes = null;
       if (this.animState.has(src)) this.animState.set(src, 'failed');
       this.controller.kick();
@@ -1573,7 +1407,6 @@ export class App {
     }
     const w = this.lib.works.find((x) => x.id === id);
     if (!w) return;
-    // 刚生成的缩略图可能正被杀毒软件扫描、短暂锁住：先隔 0.4s、1.2s 各重试一次，再判定读不了
     const n = this.thumbRetries.get(id) ?? 0;
     if (w.thumb && n < THUMB_RETRY_MS.length) {
       this.thumbRetries.set(id, n + 1);
@@ -1588,23 +1421,13 @@ export class App {
     this.controller.kick();
   }
 
-  /** 停留 300ms 后加载原图；放大查看时按全屏尺寸判断需不需要 */
-  /**
-   * 停留 300ms 后换成原图（2026-11-17 起按格式区分，见 data/formats.ts）：
-   * - SVG：缩略图就是矢量原图，不用换
-   * - GIF：总是换原图，让动图动起来（缩略图只是第一帧）
-   * - TIFF：界面显示不了原图，换成 Rust 端生成的显示用大图（长边 ≤ 4096，有缓存）
-   * - 其余按需要（needsOriginalFor）换原图
-   */
   private requestHiRes(w: Work | undefined): void {
     const magnified = this.controller.magnified;
     const kind = w?.path ? imageKind(w.path) : 'web';
-    // 能在旁边动的 GIF 由 pickAnimated 管（中间那幅也是，不用等 300ms）；太大的 GIF 仍在这里停留后换原图
     const animByPool = kind === 'gif' && !!w && this.gifAllowed(w);
     const ok =
       w && w.path && !w.broken && this.hiResEnabled && kind !== 'svg' && !animByPool &&
       (kind === 'gif' || needsOriginal(w, magnified) || this.controller.fsZoomed);
-    // 同一幅不管放不放大用的都是同一张原图（或显示用大图）：键只看作品，放大 / 全屏缩放时不会重新加载、闪回缩略图
     const key = ok && w ? w.id : null;
     if (key === this.hiResFor) return;
     this.hiResFor = key;
@@ -1630,27 +1453,18 @@ export class App {
             this.controller.kick();
           }
         } catch {
-          /* 原图（或显示用大图）读不了：继续用缩略图 */
         }
       })();
     }, HIRES_DWELL_MS);
   }
 
-  // ───────────── GIF 在旁边也动（2026-11-17，规则见 data/formats.ts） ─────────────
-
-  /** 这幅 GIF 能不能在“不是主预览图”的位置动（文件、画面不太大） */
   private gifAllowed(w: Work): boolean {
     return !!w.path && !w.broken && gifMayAnimate(w.path, this.service.fileInfo(w.id).size, w.width, w.height);
   }
 
-  /**
-   * 这一帧里哪些 GIF 用动图（作品 id → 已解码好的动图地址）。按优先级最多 GIF_ANIM_BUDGET 个；
-   * 还没解码好的先开始解码（这一帧用静态缩略图），好了再 kick 一帧换上
-   */
   private pickAnimated(works: readonly Work[], cur: number, pageItems: readonly number[], zoom: number, mag: number): Map<string, string> {
     const out = new Map<string, string>();
     if (!this.service.desktop) return out;
-    // 减少动态效果：只有中间那幅动（和原来一样）
     const order = this.controller.reduced ? [cur] : gifCandidates(cur, pageItems, zoom, mag);
     let taken = 0;
     for (const i of order) {
@@ -1666,7 +1480,6 @@ export class App {
     return out;
   }
 
-  /** 先把动图的第一帧解码好（换上时不闪）；记录最多 64 条，旧的丢掉让浏览器回收 */
   private predecode(url: string): void {
     this.animState.set(url, 'loading');
     if (this.animState.size > 64) {
@@ -1685,7 +1498,6 @@ export class App {
     );
   }
 
-  /** 右键“复制图像”：TIFF 先在 Rust 端转成原尺寸 PNG；SVG 画成位图；其余直接读原图 */
   private async copyWork(w: Work): Promise<void> {
     const file = w.path!;
     let url = assetUrl(file);
@@ -1697,12 +1509,6 @@ export class App {
     await copyImage(url, w.width && w.height ? { w: w.width, h: w.height } : undefined);
   }
 
-  // ───────────── 系列视图缩略图分页 ─────────────
-
-  /**
-   * 每排能放几张：按窗口尺寸缓存，窗口变了才重新量一次信息卡的位置（上排要躲开它）。
-   * 信息卡还没显示（空状态）时只按窗口宽度算，不缓存，下次再量。
-   */
   private thumbCapsFor(vw: number, vh: number): ThumbCaps {
     const key = `${vw}x${vh}`;
     if (key === this.capsKey) return this.caps;
@@ -1713,7 +1519,6 @@ export class App {
     return this.caps;
   }
 
-  /** 胶囊里的 ‹ ›：只翻缩略图，不换当前作品；新一页按拉远镜头时的节奏依次浮现 */
   private turnPage(dir: 1 | -1): void {
     const p = this.lastPage;
     if (!p || p.pages <= 1) return;
@@ -1732,17 +1537,11 @@ export class App {
     this.controller.go(monthJump(works.map((w) => w.date), this.controller.targetIndex(), dir));
   }
 
-  // ───────────── 标题和系列编辑（HANDOFF §4 SeriesEditor / §5） ─────────────
-  // 都作用在“目标那一幅”（posT 四舍五入），和原型一致
-
   private persist(): void {
     this.service.save(this.full);
     this.scheduleArtikitFeed();
   }
 
-  // ───────────── 接入 Artikit（2026-12-02） ─────────────
-
-  /** 作品库或情绪板变了：几秒后给 Artikit 的小组件写一份摘要（只在桌面版；性能探针冻结保存时不写） */
   private scheduleArtikitFeed(): void {
     if (!this.service.desktop) return;
     window.clearTimeout(this.artikitTimer);
@@ -1753,7 +1552,6 @@ export class App {
     }, 4000);
   }
 
-  /** 从 Artikit 的小组件点过来：跳到那一幅、打开那个情绪板，或者把那一幅弹成置顶参考 */
   private followArtikitLink(l: ArtikitLink): void {
     if (this.loading) {
       this.artikitLink = l;
@@ -1782,12 +1580,8 @@ export class App {
     }, 800);
   }
 
-  // ───────────── 自动更新 ─────────────
-
-  /** 启动 5 秒后查一次，之后每 12 小时；偏好设置里关掉就不查，重新打开时马上查一次 */
   private scheduleUpdateChecks(): void {
     if (!this.service.desktop) return;
-    // 发版前自测：设了 PEEKIT_UPDATE_PROBE 就不走自动检查，改跑一遍自测
     void updateProbeMode().then((mode) => {
       if (mode) void this.runUpdateProbe(mode);
       else window.setTimeout(auto, AUTO_CHECK_DELAY);
@@ -1803,10 +1597,6 @@ export class App {
     });
   }
 
-  /**
-   * 更新自测（环境变量 PEEKIT_UPDATE_PROBE）：check 只检查；download 再下载、验签（不安装）；install 下载后直接安装。
-   * 每一步打到终端，前缀“[更新自测]”。用法见 ARCHITECTURE.md 的“测试和调试”。
-   */
   private async runUpdateProbe(mode: string): Promise<void> {
     const log = (m: string) => logInfo(`[更新自测] ${m}`);
     log(`模式 ${mode}`);
@@ -1828,13 +1618,11 @@ export class App {
     off();
   }
 
-  /** 更新状态变了：菜单蓝点 / 更新那一行、“关于”里的状态；下载进度和失败放在底部提示条 */
   private onUpdate = (s: UpdateState): void => {
     this.menu.setUpdate(s);
     this.about.setUpdate(s);
     const install = () => void this.updater.install();
     if (shouldAnnounce(s, announcedVersion()) && s.kind === 'available') {
-      // 每个版本只弹一次；之后 ≡ 按钮上的蓝点和菜单顶上那一行一直在
       markAnnounced(s.version);
       this.toast.show(t('update.toast', { version: s.version }), { action: { label: t('update.now'), run: install } });
     } else if (s.kind === 'downloading') {
@@ -1847,7 +1635,6 @@ export class App {
     }
   };
 
-  /** 换预览集之前：把还没写盘的修改存进当前预览集 */
   private flushSave(): void {
     if (!this.saveTimer) return;
     window.clearTimeout(this.saveTimer);
@@ -1861,23 +1648,17 @@ export class App {
 
   private startEdit = (): void => {
     if (!this.target()) return;
-    // 记下打开前的状态：点外面 / Esc 放弃时恢复（标题、系列名、归属、新建的系列）
     if (!this.ui.editing) {
       this.editSnapshot = snapshotEdit(this.lib);
       this.editDirty = false;
     }
     this.ui.editing = true;
     this.ui.touched = true;
-    this.render(); // 先同步渲染出编辑态，输入框才能拿到焦点
+    this.render();
     this.info.focusInput();
     this.controller.kick();
   };
 
-  /**
-   * 编辑卡里每改一下：重新判断有没有改动（“取消”按钮可不可点），稍后保存。
-   * 保存走 800ms 防抖：作品库很大时整份保存要几百毫秒，不能每打一个字就存一次；
-   * 点“完成” / 取消时会立刻保存。
-   */
   private edited(): void {
     if (this.editSnapshot) this.editDirty = editChanged(this.editSnapshot, this.lib);
     this.persistSoon();
@@ -1918,17 +1699,15 @@ export class App {
     this.ui.editing = false;
     this.editSnapshot = null;
     this.editDirty = false;
-    window.clearTimeout(this.saveTimer); // 下面立刻保存，防抖的那次不用了
+    window.clearTimeout(this.saveTimer);
     this.saveTimer = 0;
-    this.labelsVersion++; // 标题可能改了，时间轴刻度的读屏标签跟着刷新
+    this.labelsVersion++;
     this.persist();
     this.render();
-    // 焦点回到展示态的铅笔按钮，键盘用户不会丢失位置
     if (hadFocus) this.info.editButton.focus({ preventScroll: true });
     this.controller.kick();
   };
 
-  /** “取消”按钮、点编辑卡外面、Esc：放弃这次的修改，恢复到打开编辑卡之前，然后关闭 */
   private cancelEdit = (): void => {
     if (!this.ui.editing) return;
     if (this.editSnapshot) {
@@ -1938,13 +1717,6 @@ export class App {
     this.finishEdit();
   };
 
-  // ───────────── 星级和按星筛选（2026-11-20） ─────────────
-
-  /**
-   * 给“目标那一幅”打星。点星星（fromKey = false）：点到已经是的那颗就清除；
-   * 数字键（fromKey = true）：1–5 直接设成几星，0 清除。
-   * 放大 / 全屏时信息卡看不见，底部提示条报一下
-   */
   private rate(n: number, fromKey: boolean): void {
     const w = this.target();
     if (!w) return;
@@ -1960,7 +1732,6 @@ export class App {
     this.controller.kick();
   }
 
-  /** 只看 min 星以上（0 = 不按星筛）。一幅够格的都没有就不切换，提示一下 */
   setRatingFilter(min: number): void {
     const m = clampRating(min);
     if (m === this.ratingMin) return;
@@ -1972,10 +1743,6 @@ export class App {
     this.toast.show(m ? t('rating.filtered', { n: m, count: this.lib.works.length }) : t('rating.showAll'));
   }
 
-  /**
-   * 按颜色筛选（2026-11-20）：一个色系或任意颜色，null = 不按颜色筛。
-   * 还有作品没分析过主色时先补算（底部提示条显示进度），算完再筛；一幅够格的都没有就不切换
-   */
   async setColorFilter(f: ColorFilter | null): Promise<void> {
     if (sameColorFilter(f, this.colorFilter)) return;
     const token = ++this.colorToken;
@@ -2001,10 +1768,6 @@ export class App {
     this.toast.show(t('color.filtered', { name, count: this.lib.works.length }));
   }
 
-  /**
-   * 菜单里的“任意颜色”（2026-11-21 起不用系统取色框）：弹和系列调色器同一个样子的取色器，全范围模式
-   * （HSV 的浓淡、明暗都能拉到两头，没有色值输入）。点“完成”才按这个颜色筛；at 是弹出的位置，没给就放在菜单旁边
-   */
   private pickFilterColor(at?: { x: number; y: number }): void {
     const cur = this.colorFilter?.kind === 'hex' ? this.colorFilter.hex : '#3E7BD6';
     this.colorPicker.open({ name: '', color: cur }, at?.x ?? 300, at?.y ?? 52, {
@@ -2014,14 +1777,12 @@ export class App {
     }, { range: 'full', title: 'color.filterMenu' });
   }
 
-  /** 色系的名字，或者色值；中日文句子里色值两边加空格（“带 #3E7BD6 的作品”） */
   private colorName(f: ColorFilter, inSentence = true): string {
     if (f.kind === 'family') return t(`colorf.${f.family}`);
     const hex = f.hex.toUpperCase();
     return inSentence && ['zh', 'zh-TW', 'ja'].includes(lang()) ? ` ${hex} ` : hex;
   }
 
-  /** 换了筛选条件：停在原来那一幅（它被筛掉了就停在后面最近的一幅），镜头档位不变 */
   private refilter(change: () => void): void {
     if (this.ui.editing) this.finishEdit();
     const keep = this.target();
@@ -2062,7 +1823,6 @@ export class App {
     }
   }
 
-  /** 算一幅的主色组成（补算用）：示例数据按色块算；桌面版没有缩略图的先生成 */
   private async analyzeColors(w: Work): Promise<Swatch[] | null> {
     if (!w.path) return w.shapes ? swatchesFromShapes(w.shapes, w.bg) : null;
     if (w.broken) return null;
@@ -2072,9 +1832,6 @@ export class App {
     return swatchesOf(px);
   }
 
-  // ───────────── AI 搜图（2026-11-29，附加模块） ─────────────
-
-  /** 把当前预览集的作品交给 AI 模块（建索引、搜索的范围）。示例数据、读不了的不交 */
   private syncAiScope(): void {
     if (!this.ai.status.supported) return;
     const items: AiScopeItem[] = [];
@@ -2086,7 +1843,6 @@ export class App {
     void this.ai.setScope(items).catch((e) => logError(`AI 搜图范围同步失败：${String(e)}`));
   }
 
-  /** 命令面板里按画面搜的那一组（模块没装好就没有） */
   private aiExtra(): { heading: string; run: (q: string) => Promise<PaletteGroup | null> } | undefined {
     if (!this.ai.ready) return undefined;
     this.ai.warm();
@@ -2103,10 +1859,6 @@ export class App {
     };
   }
 
-  /**
-   * 结果 → 命令面板里的一组：先截出“相关”的（engine/ai-pick.ts），第一行是对全部结果的操作（只看这些 / 全部加入情绪板），
-   * 后面最多列 AI_LIST 幅（带小缩略图；AI 建索引时已经生成过，取的是缓存）
-   */
   private async aiGroup(
     hits: { id: string; score: number }[], kind: AiQueryKind, heading: string,
     act: { label: (n: number) => string; all: (ids: string[]) => void; one: (w: Work) => () => void; tag?: string },
@@ -2140,7 +1892,6 @@ export class App {
     return { heading, note, items };
   }
 
-  /** 右键作品“找相似的作品”：命令面板里先列相似的；输入文字照常搜 */
   private findSimilar(w: Work): void {
     if (!w.path) return;
     const { mtime, size } = this.service.fileInfo(w.id);
@@ -2165,7 +1916,6 @@ export class App {
     });
   }
 
-  /** 情绪板里右键照片“找相似的作品”：从当前预览集里找，点一幅加进情绪板 */
   private findSimilarForBoard(it: BoardItem): void {
     if (!it.path) return;
     const heading = t('ai.similarHeading', { title: it.title });
@@ -2182,7 +1932,6 @@ export class App {
         load: async () => {
           const hits = await this.ai.similar({ path: it.path!, mtime: it.mtime ?? 0, size: it.size ?? 0 }, AI_MAX);
           if (!hits) return null;
-          // 已经在情绪板上的不列
           const byId = this.worksById();
           const on = new Set(this.boardView.board?.items.map((x) => x.path) ?? []);
           return this.aiGroup(hits.filter((h) => !on.has(byId.get(h.id)?.path)), 'image', heading, {
@@ -2196,7 +1945,6 @@ export class App {
     });
   }
 
-  /** 时间轴上只看这些（AI 搜索或找相似的结果） */
   private setAiFilter(label: string, ids: string[]): void {
     this.paletteGo(() => {
       this.refilter(() => (this.aiFilter = { label, ids: new Set(ids) }));
@@ -2210,10 +1958,6 @@ export class App {
     this.toast.show(t('ai.showAllDone'));
   }
 
-  /**
-   * AI 搜图自测（环境变量 PEEKIT_AI_PROBE=1）：没装就下载（PEEKIT_AI_BASE 可以换成本地地址），等当前预览集的索引建完，
-   * 搜几个词、找一次相似，每一步打到终端，前缀“[AI 自测]”
-   */
   private async runAiProbe(): Promise<void> {
     const log = (m: string) => logInfo(`[AI 自测] ${m}`);
     const until = (ok: () => boolean, ms: number) => new Promise<boolean>((resolve) => {
@@ -2262,7 +2006,6 @@ export class App {
     log('结束');
   }
 
-  /** 偏好设置里“删除 AI 搜图模块”（确认之后） */
   private removeAi(): void {
     if (this.aiFilter) this.refilter(() => (this.aiFilter = null));
     void this.ai.remove().then(
@@ -2271,9 +2014,6 @@ export class App {
     );
   }
 
-  // ───────────── 原图地址（对比、置顶小窗、导出共用） ─────────────
-
-  /** 一幅作品的原图（TIFF / RAW 是显示用大图）；示例数据、读不了返回 null */
   private async originalUrl(w: Work): Promise<string | null> {
     if (!w.path || w.broken) return null;
     if (imageKind(w.path) === 'convert') {
@@ -2283,9 +2023,6 @@ export class App {
     return assetUrl(w.path);
   }
 
-  // ───────────── 置顶参考小窗（2026-11-20） ─────────────
-
-  /** 一幅画弹成置顶小窗：长边 560，按画的比例 */
   async openWorkReference(w: Work): Promise<void> {
     const src = (await this.originalUrl(w)) ?? '';
     if (!src && !this.service.desktop) {
@@ -2301,16 +2038,13 @@ export class App {
     );
   }
 
-  /** 全部情绪板（自检用） */
   boardList(): readonly Board[] {
     return this.boards.boards;
   }
 
-  /** 一个情绪板弹成置顶小窗（只读，主窗口改了跟着刷新） */
   async openBoardReference(id: string): Promise<void> {
     const b = this.boards.byId(id);
     if (!b) return;
-    // 小窗是从存档读的：先把没写盘的改动写进去（性能探针冻结保存时不写）
     await this.boards.flush();
     const q = new URLSearchParams({ ref: 'board', id, title: b.name });
     await openReferenceWindow(q.toString(), 720, 520, b.name).catch((err) =>
@@ -2318,9 +2052,6 @@ export class App {
     );
   }
 
-  // ───────────── 新旧对比（2026-11-20） ─────────────
-
-  /** id → 作品（全部作品），作品列表换了才重建；每帧判断信息卡要不要显示“对比”按钮也用它 */
   private worksById(): Map<string, Work> {
     if (this.idMapFor !== this.full.works) {
       this.idMap = new Map(this.full.works.map((w) => [w.id, w]));
@@ -2332,7 +2063,6 @@ export class App {
   private idMap = new Map<string, Work>();
   private idMapFor: readonly Work[] | null = null;
 
-  /** 这一幅的搭档 */
   private partner(w: Work): Work | null {
     return w.pair ? partnerOf(this.worksById(), w) : null;
   }
@@ -2341,7 +2071,6 @@ export class App {
     return !!this.partner(w);
   }
 
-  /** 有搭档就打开对比，没有就先挑一幅 */
   openCompareFor(w: Work): void {
     const p = this.partner(w);
     if (p) this.showCompare(w, p);
@@ -2364,10 +2093,6 @@ export class App {
     this.controller.kick();
   }
 
-  /**
-   * 挑一幅来和 w 对比：用命令面板，没输入时先列同系列的（离 w 的日期最远的在前，多半是重画的那一版），
-   * 输入后搜全部作品。挑好就配成一对、存下来、打开对比
-   */
   private pickPartner(w: Work): void {
     const item = (o: Work): SearchItem => ({
       kind: 'work',
@@ -2402,8 +2127,6 @@ export class App {
     this.toast.show(t('compare.unpaired'));
   }
 
-  // ───────────── 创作年历（2026-11-20） ─────────────
-
   openCalendar(): void {
     if (this.calendar.isOpen) return;
     if (this.exporter.isOpen) this.closeExport();
@@ -2424,9 +2147,6 @@ export class App {
     this.controller.kick();
   }
 
-  // ───────────── 导出（2026-11-21） ─────────────
-
-  /** 打开导出页。board：直接导出这个情绪板；没给但情绪板开着，就导出开着的那个 */
   openExport(board?: string): void {
     if (this.exporter.isOpen) return;
     if (!board && this.boardView.isOpen) board = this.boardView.board?.id;
@@ -2448,12 +2168,10 @@ export class App {
     this.controller.kick();
   }
 
-  /** 自检用：按当前导出设置（改掉 patch 里的几项）把这些作品画成文件，不保存 */
   exportBytes(works: readonly Work[], patch: Partial<ExportSaved>): Promise<Uint8Array> {
     return this.exporter.render(works, { ...this.exporter.settings, ...patch });
   }
 
-  /** 一幅的缩略图地址，没有就生成（顺手记上主色，舞台上不用再生成一次） */
   private async ensureThumb(w: Work): Promise<string> {
     if (w.thumb) return w.thumb;
     const { mtime, size } = this.service.fileInfo(w.id);
@@ -2464,7 +2182,6 @@ export class App {
     return url;
   }
 
-  /** 年度回顾导出成一张图 */
   private async exportYear(stats: YearStats, works: readonly Work[]): Promise<void> {
     try {
       this.toast.show(t('export.rendering'), true);
@@ -2477,8 +2194,6 @@ export class App {
       this.toast.show(t('toast.actionFailed', { msg: String(err) }));
     }
   }
-
-  // ───────────── 命令面板（2026-11-20，Ctrl+K） ─────────────
 
   openPalette(): void {
     if (this.picker.active) return;
@@ -2495,13 +2210,11 @@ export class App {
     }));
     this.cmdPalette.open({
       initial: [...actions.filter((a) => a.featured).map((a) => a.item), ...sets, ...boards],
-      // 作品第一次输入时才建（几万幅时也只建一次）
       all: () => [...actions.map((a) => a.item), ...this.paletteSeries(), ...sets, ...boards, ...this.paletteWorks()],
       extra: this.aiExtra(),
     });
   }
 
-  /** 从命令面板跳到预览里的某处：情绪板开着先关掉，焦点交还舞台 */
   private paletteGo(fn: () => void): void {
     if (this.boardView.isOpen) this.closeBoard();
     fn();
@@ -2509,7 +2222,6 @@ export class App {
     if (!a || a === document.body) this.stage.section.focus({ preventScroll: true });
   }
 
-  /** 跳到某一幅（被星级 / 颜色筛选藏起来了就先显示全部） */
   private goToWork(w: Work, seriesView = false): void {
     this.paletteGo(() => {
       if (this.ui.editing) this.finishEdit();
@@ -2545,7 +2257,6 @@ export class App {
     }));
   }
 
-  /** 系列：跳到这个系列最新的一幅，拉远到系列视图 */
   private paletteSeries(): SearchItem[] {
     const latest = new Map<string, Work>();
     const count = new Map<string, number>();
@@ -2563,7 +2274,6 @@ export class App {
       }));
   }
 
-  /** 常用操作；featured 的在没输入时就列出来 */
   private paletteActions(): { item: SearchItem; featured?: boolean }[] {
     const act = (label: string, run: () => void, o: { keywords?: string; shortcut?: string; sub?: string } = {}) =>
       ({ kind: 'action' as const, label, run, ...o });
@@ -2580,7 +2290,6 @@ export class App {
       if (n === this.ratingMin) continue;
       add(act(t('rating.filterAtLeast', { n }), () => this.setRatingFilter(n), { keywords: `rating star filter ${'★'.repeat(n)}` }), n === 3 && this.ratingMin === 0);
     }
-    // 按颜色筛选（2026-11-20）：11 个色系、任意颜色、清除
     if (this.colorFilter) add(act(t('color.showAll'), () => void this.setColorFilter(null), { keywords: 'color colour filter' }), true);
     if (this.aiFilter) add(act(t('ai.showAll'), () => this.clearAiFilter(), { keywords: 'ai scene filter' }), true);
     for (const f of COLOR_FAMILIES) {
@@ -2615,7 +2324,6 @@ export class App {
       const id = this.boardView.board.id;
       add(act(t('export.boardMenu'), () => this.openExport(id), { keywords: 'export save mood board image' }), true);
     }
-    // 新旧对比（2026-11-20）：当前这一幅
     const cur = this.target();
     if (cur) {
       const p = this.partner(cur);
@@ -2631,8 +2339,6 @@ export class App {
     return out;
   }
 
-  // ───────────── 画师自检（2026-11-20）：翻转 / 灰度 / 模糊 ─────────────
-
   toggleCheck(k: CheckKind): void {
     this.checks = toggleCheck(this.checks, k);
     this.applyChecks();
@@ -2647,10 +2353,6 @@ export class App {
     this.toast.show(t('check.allOff'));
   }
 
-  /**
-   * 效果都写在 CSS 里（styles.css 的“画师自检”一节），这里只在 .app 上挂类：
-   * check-flip / check-gray / check-blur，有一项开着时再挂 has-checks（全屏时工具条常驻）
-   */
   private applyChecks(): void {
     for (const k of CHECK_KINDS) this.root.classList.toggle(`check-${k}`, this.checks[k]);
     this.root.classList.toggle('has-checks', anyCheck(this.checks));
@@ -2669,10 +2371,6 @@ export class App {
     this.checkChip.title = label;
   }
 
-  /**
-   * 单键快捷键（数字打星、H / G / B 自检）能不能响应：没按修饰键、不在输入框里、
-   * 情绪板 / 拖起阵列 / 菜单 / 对话框 / 命令面板都没开着
-   */
   private shortcutAllowed(e: KeyboardEvent): boolean {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return false;
     const target = e.target as Element | null;
@@ -2681,8 +2379,6 @@ export class App {
     if (this.blockKeys() || this.menu.isOpen || this.ui.editing) return false;
     return !this.loading && this.lib.works.length > 0;
   }
-
-  // ───────────── 右键菜单：作品 / 系列（2026-11-17 改，原来在编辑卡里）；源文件都不动 ─────────────
 
   private openWorkMenu(index: number, x: number, y: number): void {
     const w = this.lib.works[index];
@@ -2703,13 +2399,10 @@ export class App {
         },
         { label: t('ctx.saveAs'), icon: ICON_DOWNLOAD, run: saveAs(file) },
       );
-      // RAW + JPG 合并成一幅（2026-11-18）：另存为时也可以选同名的 RAW 原片
       if (w.raw) items.push({ label: t('ctx.saveRawAs'), icon: ICON_DOWNLOAD, run: saveAs(w.raw) });
       items.push({ label: t('ctx.reveal'), icon: ICON_FOLDER, run: () => void revealInFolder(file).catch(fail) }, 'divider');
     }
-    // 置顶参考小窗、新旧对比（2026-11-20）
     items.push({ label: t('ref.open'), icon: ICON_PIN, run: () => void this.openWorkReference(w) });
-    // AI 搜图（2026-11-29）：找相似的作品
     if (this.ai.ready && w.path && !w.broken) items.push({ label: t('ai.similar'), icon: ICON_SPARKLE, run: () => this.findSimilar(w) });
     const p = this.partner(w);
     if (p) items.push({ label: t('compare.openWith', { title: displayTitle(p) }), icon: ICON_COMPARE, run: () => this.showCompare(w, p) });
@@ -2731,7 +2424,6 @@ export class App {
         'divider',
       );
     }
-    // “未归类”不能只删系列（作品本来就在这里），只能连同照片一起删
     if (seriesId !== UNSORTED_ID) {
       items.push({ label: t('ctx.deleteSeriesKeep'), icon: ICON_REMOVE, run: () => this.deleteSeriesById(seriesId, false) });
     }
@@ -2739,10 +2431,6 @@ export class App {
     this.ctxMenu.show(items, x, y, t('ctx.label', { name }));
   }
 
-  /**
-   * 右键系列 → 修改名称 / 修改颜色（2026-11-17 新增）。
-   * 编辑卡开着时，改动同时写进编辑卡的快照：之后在编辑卡里点“取消”不会把这次改的名字 / 颜色也恢复掉。
-   */
   private patchEditSnapshot(id: string, patch: Partial<Series>): void {
     const s = this.editSnapshot?.series.find((x) => x.id === id);
     if (s) Object.assign(s, patch);
@@ -2752,7 +2440,7 @@ export class App {
     this.renamePop.open({ name: displayName(s), color: s.color }, x, y, (name) => {
       renameSeries(this.lib, s.id, name);
       this.patchEditSnapshot(s.id, { name: s.name });
-      this.info.refreshEditor(); // 编辑卡里的“系列标签”框换成新名字
+      this.info.refreshEditor();
       this.labelsVersion++;
       this.persist();
       this.controller.kick();
@@ -2762,7 +2450,6 @@ export class App {
   private recolorSeriesAt(s: Series, x: number, y: number): void {
     const original = s.color;
     this.colorPicker.open({ name: displayName(s), color: s.color }, x, y, {
-      // 拖动中界面里这个系列的圆点就跟着变（只改内存，不写盘）
       preview: (hex) => {
         s.color = hex;
         this.controller.kick();
@@ -2780,7 +2467,6 @@ export class App {
     });
   }
 
-  /** 删除前的快照（撤销用）；先把编辑卡里的修改保存掉，免得放弃编辑时把删掉的东西恢复回来 */
   private snapshotForUndo(): UndoSnapshot {
     if (this.ui.editing) this.finishEdit();
     finalizeNames(this.lib);
@@ -2794,7 +2480,6 @@ export class App {
     };
   }
 
-  /** 删除之后停在哪：原来那幅还在就停在它，否则停在原位置往后第一幅没被删的（没有就往前找）。old、返回值都是屏幕上那一份的下标 */
   private focusAfter(old: readonly Work[], focusId: string | undefined, gone: ReadonlySet<string>): number {
     const works = this.lib.works;
     if (!works.length) return 0;
@@ -2803,7 +2488,6 @@ export class App {
     return keep ? Math.max(0, works.findIndex((w) => w.id === keep.id)) : 0;
   }
 
-  /** 换掉作品列表后（删除、撤销）：镜头不变，焦点交还舞台 */
   private afterRemoval(focus: number): void {
     const hadFocus = this.root.contains(document.activeElement) && document.activeElement !== this.stage.section;
     this.showView(focus, true);
@@ -2826,7 +2510,6 @@ export class App {
   private deleteSeriesById(seriesId: string, withWorks: boolean): void {
     const s = this.seriesById.get(seriesId);
     const name = s ? displayName(s) : t('series.unassigned');
-    // 按星筛选时也是整个系列（包括被筛掉的那些）
     const n = this.full.works.filter((w) => w.series === seriesId).length;
     const snap = this.snapshotForUndo();
     const removed = deleteSeries(this.full, seriesId, withWorks);
@@ -2850,7 +2533,6 @@ export class App {
     this.toast.show(message, { action: { label: t('toast.undo'), run: () => this.runUndo(snap) } });
   }
 
-  /** 撤销最近一次右键删除：作品列表、归属、系列列表恢复原样，“已移除”的标记去掉 */
   private runUndo(snap: UndoSnapshot): void {
     if (this.undo !== snap) return;
     this.undo = null;
@@ -2858,7 +2540,6 @@ export class App {
     this.full.works = snap.works;
     for (const w of this.full.works) w.series = snap.seriesOf.get(w.id) ?? w.series;
     this.full.series = snap.series.map((s) => ({ ...s }));
-    // 按星筛选时重新筛一遍（期间可能换过筛选线）
     this.lib = this.viewOf(this.full);
     this.indexSeries();
     this.service.restoreWorks(snap.removed, this.full);
@@ -2867,15 +2548,12 @@ export class App {
     this.toast.show(t('toast.undone'));
   }
 
-  // ───────────── 每帧渲染 ─────────────
-
   render(): void {
     const works = this.lib.works;
     const n = works.length;
     const m = this.m;
     const vw = window.innerWidth, vh = window.innerHeight;
 
-    // 情绪板和拖起阵列；情绪板完全盖住舞台时，舞台和信息卡这些都不用画
     this.picker.render();
     this.boardView.render();
     const cover = this.boardView.covering;
@@ -2896,7 +2574,6 @@ export class App {
         this.magClass = false;
         this.root.classList.remove('is-mag');
       }
-      // HANDOFF §8 空状态：舞台只显示玻璃网格
       this.stage.render({
         works, pos: 0, posV: 0, zoom: 0, zoomV: 0, press: m.press, ox: m.ox, oy: m.oy, mot: 0, cur: -1,
         members: [], fade: 1, hoverThumb: null, grabbing: false, reduced: this.controller.reduced, hiRes: null, mag: 0, fs: 0,
@@ -2908,18 +2585,15 @@ export class App {
     const { cur, frac } = currentOf(m.pos, n);
     const wc = works[cur];
     const sc = this.seriesOf(wc);
-    // 全屏时换了作品（左右切换、时间轴）：缩放回到适应屏幕
     if (cur !== this.fsCur) {
       this.fsCur = cur;
       if (m.fzT !== 1 || m.fpxT !== 0 || m.fpyT !== 0) this.controller.resetFsView();
     }
-    // 同系列的所有作品（含当前，查表）；系列视图的缩略图按窗口能放下的数量分页
     const series = this.membersOf(wc.series);
     if (cur !== this.pageCur) {
       this.pageCur = cur;
-      this.pageSel = null; // 换了作品：回到“当前那幅所在的页”
+      this.pageSel = null;
     }
-    // 分页结果在系列、当前作品、每页容量、手动翻页都没变时沿用（不每帧重算，数组身份也不变）
     const caps = this.thumbCapsFor(vw, vh);
     const pk = this.pageKey;
     if (!pk || pk.series !== series || pk.cur !== cur || pk.caps !== caps || pk.sel !== this.pageSel) {
@@ -2932,22 +2606,15 @@ export class App {
     const mag = clamp(m.mag, 0, 1);
 
     this.requestHiRes(wc);
-    // 左上角计数圆环外圈的主题色：左右翻动中直接用每幅的主色（零开销，颜色跟着快速流动），
-    // 停下后再抓完整的主题色（有缓存）
     const flipping = this.ui.axis === 'x' || Math.abs(m.pos - m.posT) > 0.002 || Math.abs(m.posV) > 0.05;
     this.palette.request(wc, flipping);
-    // 缩略图队列：当前位置附近优先；系列视图里这一页的缩略图排最前（同系列的作品可能离得很远）
     if (this.thumbs && (cur !== this.loaderCur || works !== this.loaderWorks || page.items !== this.loaderPage)) {
       this.loaderCur = cur;
       this.loaderWorks = works;
       this.loaderPage = page.items;
       this.thumbs.update(works, cur, zc > 0.01 ? page.items : []);
     }
-    // 这一帧哪些 GIF 用动图（中间、两侧、系列视图这一页，有数量上限）
     const anim = this.pickAnimated(works, cur, page.items, zc, mag);
-    // 画面在动（拖动、甩动、推拉镜头、放大缩小、缩略图翻页入场）时，中间那幅以外的 GIF 先暂停：
-    // 两侧的画作在磨砂玻璃后面，动图每换一帧都要重算滤镜和玻璃的背景模糊，和画面移动叠在一起就掉帧。
-    // 循环停下前的最后一帧各个值都已吸附到位，这时恢复播放
     const moving =
       this.ui.axis !== null ||
       Math.abs(m.pos - m.posT) > 0.002 || Math.abs(m.posV) > 0.05 ||
@@ -2968,7 +2635,6 @@ export class App {
       lifted: this.carry?.hide ? { id: this.carry.hide, alpha: this.picker.cardAlpha.v } : null,
     });
 
-    // 放大层：从舞台中间那张卡片的位置长出来
     const art = artSize(aspectOf(wc));
     const p = paintingAt(cur - m.pos, { press: clamp(m.press, -0.2, 1.2), pxN: 0, pyN: 0, vel: 0 }, art);
     const card = p
@@ -2983,21 +2649,17 @@ export class App {
       frac,
       vw,
       vh,
-      // 全屏时的滚轮缩放 / 平移（只在全屏里有，其余时候是适应屏幕）
       view: { z: m.fz, px: m.fpx, py: m.fpy },
       animating:
         Math.abs(m.mag - m.magT) > 1e-3 || Math.abs(m.magV) > 1e-3 || Math.abs(m.fs - m.fsT) > 1e-3 || Math.abs(m.fsV) > 1e-3 ||
         Math.abs(m.fz - m.fzT) > 1e-3 || Math.abs(m.fzV) > 1e-3,
     });
-    // 缩放倍率：100% = 原图一个像素对一个屏幕物理像素（和 Windows 照片查看器一样）
     if (this.zoomBadge.classList.contains('is-visible')) {
       const b = magnifyTargets(aspectOf(wc), vw, vh).full;
       this.zoomBadgeText.text(`${zoomPercent(m.fz, b.w, wc.width, window.devicePixelRatio || 1)}%`);
     }
 
-    // 放大时信息卡、时间轴、提示、系列胶囊淡出，不挡画
     const uiOpacity = 1 - mag;
-    // 放大着（含全屏）：画师自检的工具条浮出来（CSS 按这个类）
     const magOn = mag > 0.5;
     if (magOn !== this.magClass) {
       this.magClass = magOn;
@@ -3032,11 +2694,9 @@ export class App {
         chips: this.seriesInUse().map((s) => ({
           id: s.id, name: displayName(s), color: s.color, selected: s.id === ew.series,
         })),
-        // 和打开时比有没有改动：没有改动时“取消”按钮不可点
         dirty: this.editDirty,
       };
     }
-    // 当前作品在系列里的序号（系列成员按时间先后排好的下标，二分查找）
     const index = Math.max(0, sortedIndexOf(series, cur)) + 1;
     this.info.render({
       work: wc, series: sc, count: series.length, index, frac, zoom: zc, edit, interactive: mag <= 0.5,
@@ -3044,12 +2704,10 @@ export class App {
     });
     this.timeline.render({
       works, cur, pos: m.pos, vel: m.posV, labelsVersion: this.labelsVersion, members: series,
-      // 同系列刻度用系列的主题色高亮；未归类保持原来的灰色（2026-11-18）
       seriesColor: wc.series === UNSORTED_ID ? null : sc.color,
     });
 
     if (cur !== this.announced) {
-      // 首次渲染不播报，之后每次切换作品播报“标题，日期，系列名”
       if (this.announced >= 0) {
         this.hud.announce(
           t('announce', { title: displayTitle(wc), date: wc.date || t('date.unknown'), series: displayName(sc) }),

@@ -1,4 +1,5 @@
-// 意大利语（2026-11-18 新增）。键和中文（i18n.ts 的 zh）一致，占位符 {n} {name} 等原样保留。
+// Italian strings
+
 import type { MessageKey } from '../i18n';
 
 export const it: Record<MessageKey, string> = {
@@ -174,7 +175,6 @@ export const it: Record<MessageKey, string> = {
   'prefs.update': 'Aggiornamenti',
   'prefs.autoUpdate': 'Controlla automaticamente gli aggiornamenti',
   'prefs.autoUpdateHint': 'All’avvio controlla se c’è una nuova versione',
-  // 情绪板（2026-11-18）
   'hint.lift': 'Tieni premuta un’opera · trascinala in una moodboard',
   'board.menu': 'Moodboard',
   'board.new': 'Nuova moodboard',

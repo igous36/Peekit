@@ -1,3 +1,5 @@
+// Tests for the thumbnail queue
+
 import { describe, it, expect } from 'vitest';
 import { ThumbLoader } from './thumb-loader';
 import type { Work } from './types';

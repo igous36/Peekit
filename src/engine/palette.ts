@@ -1,11 +1,7 @@
-// 当前作品的“主题色”（2026-11-18 新增，左上角计数圆环的外圈用）。纯函数。
-//
-// 做法：把缩略图缩到 24×24，按每个通道 4 位量化分桶计数；分数 = 像素数 × (0.35 + 饱和度)，
-// 鲜明一点的颜色优先、但大面积的底色也有机会；按分数从高到低挑，和已经挑中的颜色要有足够区别。
-// 挑不够（画面颜色很单一）就用主色转一转色相补齐。
+// Picks theme colors from a thumbnail
+
 import { hexToHsl, hslToHex, normalizeHex } from './color';
 
-/** 两种颜色至少差这么多（RGB 欧氏距离，0–441）才算“不同” */
 export const MIN_COLOR_DIST = 56;
 
 const hex2 = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0');
@@ -18,7 +14,6 @@ function rgbOf(hex: string): [number, number, number] {
 
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** 从 RGBA 像素里挑 k 个主题色（#RRGGBB）；透明像素不算 */
 export function pickPalette(px: Uint8ClampedArray | readonly number[], k = 3): string[] {
   const bins = new Map<number, { n: number; r: number; g: number; b: number }>();
   for (let i = 0; i + 3 < px.length; i += 4) {
@@ -51,7 +46,6 @@ export function pickPalette(px: Uint8ClampedArray | readonly number[], k = 3): s
   return out.length >= k ? out : [...out, ...derivePalette(out[0], k).slice(1, 1 + k - out.length)];
 }
 
-/** 只有一个主色时：色相往两边各转一点、明暗错开，凑成 k 个（灰色就只变明暗） */
 export function derivePalette(hex: string, k = 3): string[] {
   const base = hexToHsl(normalizeHex(hex) ?? '#808080');
   const out = [hslToHex(base)];
@@ -69,7 +63,6 @@ export function derivePalette(hex: string, k = 3): string[] {
 
 export { rgbOf as paletteRgb };
 
-/** 相对亮度（0–1，sRGB 线性化后按人眼权重） */
 export function luminance(hex: string): number {
   const lin = (v: number) => {
     const c = v / 255;
@@ -79,14 +72,9 @@ export function luminance(hex: string): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/**
- * 泛光强度的范围（2026-11-18，左上角计数圆环）：颜色越亮泛光越强。
- * 停着时只有些许变化（平均约 0.4）；翻动时范围拉大，经过明暗不同的作品时泛光一闪一闪
- */
 export const GLOW_REST: readonly [number, number] = [0.3, 0.5];
 export const GLOW_MOVING: readonly [number, number] = [0.16, 0.82];
 
-/** 按主题色的亮度算泛光强度（不透明度）；用亮度的平方根，让中等亮度的颜色也拉得开 */
 export function glowFor(colors: readonly string[], moving: boolean): number {
   const [lo, hi] = moving ? GLOW_MOVING : GLOW_REST;
   if (!colors.length) return (lo + hi) / 2;

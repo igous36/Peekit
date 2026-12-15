@@ -1,4 +1,5 @@
-// 2026-11-20：命令面板的搜索
+// Tests for command palette search
+
 import { describe, it, expect } from 'vitest';
 import { isSubsequence, normalize, prepare, score, search, type SearchItem } from './search';
 
@@ -23,7 +24,6 @@ describe('命令面板搜索', () => {
     expect(score('img_0042', p)).toBe(25);
     expect(score('smw', p)).toBe(10);
     expect(score('xyz', p)).toBe(0);
-    // 名字完全一样再加分
     expect(score('summer window', p)).toBe(100 + 70 + 60);
   });
 

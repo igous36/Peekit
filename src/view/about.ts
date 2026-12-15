@@ -1,13 +1,5 @@
-// “关于 Peekit”对话框（2026-11-17 新增，参考传统桌面软件的关于窗口）：
-//
-//   关于 Peekit                                ✕
-//   [图标]  Peekit 0.1.0 x64
-//           by igous36
-//           基于 GPL-3.0 开源
-//           已是最新版本 · 检查更新        ← 2026-11-18 自动更新：状态 + 一个文字按钮（检查 / 更新 / 重试）
-//                       [访问 GitHub 仓库]  [关闭]
-//
-// 模态：半透明遮罩盖住应用，Tab 只在对话框里转，Esc / 点遮罩 / 关闭按钮关掉，焦点回到打开前的位置。
+// About Peekit dialog
+
 import iconUrl from '../../src-tauri/icons/128x128.png';
 import { t } from '../i18n';
 import type { UpdateState } from '../updater';
@@ -18,7 +10,6 @@ export const REPO_URL = 'https://github.com/igous36/Peekit';
 export const AUTHOR = 'igous36';
 
 
-/** WebView2 的 UA 里带着系统架构 */
 export function archLabel(ua: string = navigator.userAgent): string {
   if (/arm64|aarch64/i.test(ua)) return 'ARM64';
   if (/Win64|x64|WOW64|x86_64|amd64/i.test(ua)) return 'x64';
@@ -28,9 +19,7 @@ export function archLabel(ua: string = navigator.userAgent): string {
 export interface AboutHandlers {
   version: () => Promise<string>;
   openRepo: () => void;
-  /** 手动检查更新 */
   checkUpdate: () => void;
-  /** 下载并安装新版本 */
   installUpdate: () => void;
 }
 
@@ -83,20 +72,17 @@ export class AboutDialog {
       el('div', { class: 'about-actions' }, [github, ok]),
     ]);
     this.root = el('div', { class: 'about-scrim', hidden: true }, [this.dialog]);
-    // 点遮罩（对话框外面）关掉
     this.root.addEventListener('pointerdown', (e) => {
       if (e.target === this.root) this.close();
     });
     this.root.addEventListener('keydown', (e) => this.onKey(e));
   }
 
-  /** 自动更新的状态变了（app 订阅 Updater 后传进来）；语言切换后打开时也会重画 */
   setUpdate(s: UpdateState): void {
     this.update = s;
     const line = aboutUpdateLine(s);
     this.updateStatus.textContent = line.status;
     this.updateStatus.title = s.kind === 'failed' ? s.msg : '';
-    // 按钮消失前如果有焦点，挪到“关闭”上，免得焦点掉到 body
     if (!line.action && document.activeElement === this.updateBtn) { const f = this.focusables(); f[f.length - 1]?.focus({ preventScroll: true }); }
     this.updateBtn.hidden = !line.action;
     this.updateBtn.textContent = line.label;
@@ -122,7 +108,6 @@ export class AboutDialog {
   close(): void {
     if (!this.isOpen) return;
     this.root.classList.remove('is-open');
-    // 等淡出结束再隐藏
     this.closeTimer = window.setTimeout(() => (this.root.hidden = true), 160);
     const back = this.returnFocus;
     this.returnFocus = null;
@@ -139,7 +124,6 @@ export class AboutDialog {
       e.stopPropagation();
       this.close();
     } else if (e.key === 'Tab') {
-      // 焦点只在对话框里转
       const f = this.focusables();
       const i = f.indexOf(document.activeElement as HTMLElement);
       e.preventDefault();

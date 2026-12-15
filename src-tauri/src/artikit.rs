@@ -1,15 +1,4 @@
-//! 接入 Artikit（画师工具箱，github.com/igous36/artikit），2026-12-02。
-//!
-//! Peekit 自己单独用，Artikit 没装也完全不受影响。装了 Artikit 时：
-//! - 启动时登记自己：公共目录 `apps/peekit.json`（exe 路径、磁贴尺寸），Artikit 主页上就能放 Peekit 的小组件
-//! - 作品库变了时写一份作品摘要 `shared/peekit/feed.json`，缩略图复制到 `shared/peekit/thumbs/`
-//!   （摘要由前端 data/artikit-feed.ts 算，这里只写盘）
-//! - Artikit 点小组件时带参数启动 Peekit：`--open-work <id>`、`--open-board <id>`、`--pin-work <id>`。
-//!   Peekit 是单实例的（tauri-plugin-single-instance）：已经开着就把参数转给开着的那个，前端跳过去
-//!
-//! 公共目录和 Artikit 仓库 crates/artikit-link 一致：Windows `%APPDATA%\Artikit`，macOS `~/Library/Application Support/Artikit`，
-//! Linux `~/.local/share/Artikit`；环境变量 `ARTIKIT_HOME` 可以改。格式很小，这里直接写 JSON，不依赖那个仓库。
-//! 所有写入都是“先写临时文件再改名”，Artikit 不会读到写了一半的文件。
+// Artikit integration: app registration and widget feed
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -17,9 +6,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
 const ID: &str = "peekit";
-/// 摘要的大小上限（和 Artikit 读的一方一致）
 const MAX_FEED: usize = 512 * 1024;
-/// 从 Artikit 跳过来的动作（和 artikit-link 的 LINK_VERBS 一致）
 const VERBS: [&str; 3] = ["open-work", "open-board", "pin-work"];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -28,7 +15,6 @@ pub struct Link {
     pub target: String,
 }
 
-/// 启动时带的跳转（第一次启动时前端还没准备好，先存着等它来取）
 #[derive(Default)]
 pub struct PendingLink(pub Mutex<Option<Link>>);
 
@@ -53,7 +39,6 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     })
 }
 
-/// 启动时登记（内容没变不写盘）。失败了不影响 Peekit 本身
 pub fn register(app: &AppHandle) {
     let Some(root) = root(app) else { return };
     let Ok(exe) = std::env::current_exe() else { return };
@@ -77,7 +62,6 @@ pub fn register(app: &AppHandle) {
     }
 }
 
-/// 从启动参数里找跳转：`--open-work <id>` 这样的一对；目标是字母或数字开头的简单 id
 pub fn parse_link<I: IntoIterator<Item = String>>(args: I) -> Option<Link> {
     let args: Vec<String> = args.into_iter().collect();
     args.windows(2).find_map(|p| {
@@ -91,7 +75,6 @@ pub fn parse_link<I: IntoIterator<Item = String>>(args: I) -> Option<Link> {
     })
 }
 
-/// 已经开着时又被启动（tauri-plugin-single-instance 转过来的参数）：把窗口叫到前面，有跳转就交给前端
 pub fn on_second_instance(app: &AppHandle, argv: Vec<String>) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -103,7 +86,6 @@ pub fn on_second_instance(app: &AppHandle, argv: Vec<String>) {
     }
 }
 
-/// 前端准备好以后来取启动时带的跳转（只给一次）
 #[tauri::command]
 pub fn take_artikit_link(state: tauri::State<'_, PendingLink>) -> Option<Link> {
     state.0.lock().ok().and_then(|mut l| l.take())
@@ -117,13 +99,11 @@ pub struct ThumbSource {
     size: u64,
 }
 
-/// 缩略图文件名：十六进制哈希 + -384.webp（和 thumbs::mini_cache_name 一样）
 fn valid_thumb_name(n: &str) -> bool {
     n.len() <= 40
         && n.strip_suffix("-384.webp").is_some_and(|h| !h.is_empty() && h.bytes().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// 写作品摘要和缩略图。缩略图优先复制 Peekit 自己缓存里的小缩略图，没有就现做一张；摘要里不再用的缩略图删掉
 #[tauri::command]
 pub async fn artikit_publish(app: AppHandle, feed: serde_json::Value, thumbs: Vec<ThumbSource>) -> Result<(), String> {
     let root = root(&app).ok_or("找不到用户数据目录")?;
@@ -161,7 +141,6 @@ fn publish(dir: &Path, cache: &Path, feed: &serde_json::Value, thumbs: &[ThumbSo
             eprintln!("[peekit] 给 Artikit 做缩略图失败 {}: {e}", t.path);
         }
     }
-    // 不再用的缩略图删掉（只删我们自己命名的文件）
     if let Ok(rd) = std::fs::read_dir(&out) {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -197,7 +176,6 @@ mod tests {
 
     #[test]
     fn thumb_name_matches_frontend() {
-        // 和 src/data/artikit-feed.test.ts 同一个例子：前端算的文件名要和这里缓存的文件名对得上
         assert_eq!(crate::thumbs::mini_cache_name("C:\\画\\a.png", 1_700_000_000_123.9, 42), "b8c3677981eaa46c-384.webp");
     }
 

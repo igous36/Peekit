@@ -1,11 +1,5 @@
-// “修改名称”浮层（2026-11-17 新增，右键系列 → 修改名称）：
-//
-//   修改系列名称  ● 夏日
-//   [ 夏日                    ]
-//               [取消] [完成]
-//
-// 打开时全选旧名字；回车 / 完成保存，Esc / 取消 / 点外面放弃。名字为空时“完成”不可点。
-// 中文输入法组字时的回车是选字，不算完成。
+// Series rename popover
+
 import { t } from '../i18n';
 import { SERIES_NAME_MAX } from '../data/series-ops';
 import { el } from './dom';
@@ -56,10 +50,6 @@ export class RenamePopover {
     this.root = this.pop.root;
   }
 
-  /**
-   * opts.title：换掉“修改系列名称”（情绪板用，2026-11-18）；series.color 为空时不显示圆点；
-   * opts.cancel：取消（点外面、Esc、取消按钮）时调用
-   */
   open(
     series: { name: string; color: string }, x: number, y: number, commit: (name: string) => void,
     opts: { title?: string; cancel?: () => void } = {},

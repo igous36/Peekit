@@ -1,4 +1,5 @@
-// 情绪板的保存（2026-11-18 新增）：持有全部情绪板，改动后 600ms 写一次盘（和预览集同一个 library.json）。
+// Mood board persistence
+
 import type { LibraryStore } from './persist';
 import type { Board, SavedBoards } from './boards';
 
@@ -18,7 +19,6 @@ export class BoardStore {
     return id ? this.data.boards.find((b) => b.id === id) : undefined;
   }
 
-  /** 性能探针运行时不保存 */
   freeze(): void {
     this.frozen = true;
     window.clearTimeout(this.timer);
@@ -36,7 +36,6 @@ export class BoardStore {
     if (!this.frozen) this.store?.saveBoards(this.data);
   }
 
-  /** 马上写盘（自动更新安装前） */
   async flush(): Promise<void> {
     if (this.timer) this.saveNow();
     await this.store?.flush();

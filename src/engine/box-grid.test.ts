@@ -1,3 +1,5 @@
+// Tests for the grid spatial index
+
 import { describe, expect, it } from 'vitest';
 import { BoxGrid, cellFor } from './box-grid';
 import type { Box } from './board-layout';

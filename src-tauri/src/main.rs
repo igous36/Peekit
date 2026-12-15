@@ -1,4 +1,5 @@
-// 发布版在 Windows 上不弹出额外的控制台窗口，不要删
+// Peekit desktop entry point
+
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {

@@ -1,3 +1,5 @@
+// Tests for the library format and merge
+
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
   emptySaved, mergeScan, parseSaved, addSources, knownMeta, updateSaved, applyToSample, formatLocalDate,
@@ -49,7 +51,6 @@ describe('合并扫描结果', () => {
     const byPath = Object.fromEntries(lib.works.map((w) => [w.id, w.series]));
     expect(byPath['D:\\art\\夏日\\a.png']).toBe(byPath['D:\\art\\夏日\\b.png']);
     expect(byPath['D:\\misc\\d.jpg']).toBe(UNSORTED_ID);
-    // 系列色按 §3 顺序取
     expect(lib.series[0].color).toBe('#C27F4B');
     expect(lib.series[1].color).toBe('#5FA3C9');
   });
@@ -82,7 +83,6 @@ describe('合并扫描结果', () => {
     const saved = emptySaved();
     const first = mergeScan(saved, [item('D:\\p\\a.png', { folder: 'D:\\p', folderName: 'p' })], ids);
     const sid = first.lib.works[0].series;
-    // 用户改名、改标题、主色到位
     first.lib.series[0].name = '改过的名字';
     setCustomTitle(first.lib, 0, '我的标题');
     first.lib.works[0].bg = '#123456';

@@ -1,20 +1,16 @@
-//! SVG 的尺寸（2026-11-17 新增）：只读 <svg> 根标签的 width / height / viewBox，不解析整个文件。
-//! SVG 不生成缩略图：界面直接显示矢量原图（多大都清晰，<img> 里也不会执行脚本）。
+// Reads SVG dimensions
 
 use std::io::Read;
 use std::path::Path;
 
-/// 根标签一般在文件开头；只读前 256KB（有的文件前面有很长的注释或内嵌样式）
 const HEAD_BYTES: u64 = 256 * 1024;
 
-/// 从文件读出 SVG 的尺寸（px）。读不到时返回 None，前端按默认比例摆卡片
 pub fn svg_size(path: &Path) -> Option<(u32, u32)> {
     let mut head = Vec::new();
     std::fs::File::open(path).ok()?.take(HEAD_BYTES).read_to_end(&mut head).ok()?;
     size_from_text(&String::from_utf8_lossy(&head))
 }
 
-/// 从 SVG 文本里找根标签的尺寸：width / height 都是绝对长度就用它们，否则用 viewBox 的宽高
 pub fn size_from_text(text: &str) -> Option<(u32, u32)> {
     let start = find_root(text)?;
     let end = text[start..].find('>')? + start;
@@ -24,7 +20,6 @@ pub fn size_from_text(text: &str) -> Option<(u32, u32)> {
     let vb = attr(tag, "viewBox").and_then(view_box);
     let (w, h) = match (w, h, vb) {
         (Some(w), Some(h), _) => (w, h),
-        // 只写了一边：按 viewBox 的比例补另一边
         (Some(w), None, Some((vw, vh))) => (w, w * vh / vw),
         (None, Some(h), Some((vw, vh))) => (h * vw / vh, h),
         (_, _, Some(v)) => v,
@@ -36,7 +31,6 @@ pub fn size_from_text(text: &str) -> Option<(u32, u32)> {
     Some((w.round().max(1.0) as u32, h.round().max(1.0) as u32))
 }
 
-/// `<svg` 标签的开头（跳过 `<svg:...` 之类不相干的）
 fn find_root(text: &str) -> Option<usize> {
     let mut from = 0;
     while let Some(i) = text[from..].find("<svg") {
@@ -49,7 +43,6 @@ fn find_root(text: &str) -> Option<usize> {
     None
 }
 
-/// 标签里某个属性的值；属性名前面必须是空白（避免把 stroke-width 当成 width）
 fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let mut from = 0;
     while let Some(i) = tag[from..].find(name) {
@@ -71,7 +64,6 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
-/// 长度 → px：没有单位或 px 原样，pt / pc / mm / cm / in 按 96dpi 换算；百分比、em 等相对单位不算
 fn length_px(v: &str) -> Option<f64> {
     let v = v.trim();
     let split = v.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E'));
@@ -92,7 +84,6 @@ fn length_px(v: &str) -> Option<f64> {
     Some(n * k)
 }
 
-/// viewBox="minX minY width height"（空格或逗号分隔）→ (width, height)
 fn view_box(v: &str) -> Option<(f64, f64)> {
     let nums: Vec<f64> = v
         .split(|c: char| c.is_whitespace() || c == ',')
@@ -120,13 +111,11 @@ mod tests {
     fn falls_back_to_view_box() {
         assert_eq!(size_from_text(r#"<?xml version="1.0"?><svg viewBox="0 0 1200 900">"#), Some((1200, 900)));
         assert_eq!(size_from_text(r#"<svg width="100%" height="100%" viewBox="0,0,300,400">"#), Some((300, 400)));
-        // 只写了宽度：按 viewBox 的比例算高度
         assert_eq!(size_from_text(r#"<svg width="600" viewBox="0 0 300 400">"#), Some((600, 800)));
     }
 
     #[test]
     fn ignores_look_alikes() {
-        // stroke-width 不是 width；<svgx> 不是根标签
         let t = r#"<!-- <svgx width="1"> --><svg stroke-width="3" viewBox="0 0 10 20" width="40" height="80">"#;
         assert_eq!(size_from_text(t), Some((40, 80)));
         assert_eq!(size_from_text("<html></html>"), None);

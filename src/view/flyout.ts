@@ -1,12 +1,7 @@
-// 级联子菜单（2026-11-18 新增）：左上角菜单的“查看 ›”、查看里的“界面语言 ›”。
-// 像传统软件的菜单：悬停一小会儿（或点击、→ / 回车）在右边弹出；指针移开、移到别的项上一会儿后收起；
-// 子菜单里 ↑ ↓ Home End 移动，← / Esc 收起回到上一级。右边放不下就弹到左边，下面放不下就往上挪。
-//
-// 子菜单挂在菜单根节点（.app-menu）里、和主面板并列（主面板会滚动和裁切，不能放在里面），
-// 所以点子菜单不算“点外面”，菜单整体收起时子菜单也跟着收起（CSS 跟着 .app-menu.is-open）。
+// Cascading submenus
+
 import { el } from './dom';
 
-/** 悬停多久弹出 / 移开多久收起（ms） */
 const OPEN_DELAY = 120;
 const CLOSE_DELAY = 260;
 const GAP = 4;
@@ -17,17 +12,13 @@ export class Flyout {
   private anchor: HTMLElement | null = null;
   private openTimer = 0;
   private closeTimer = 0;
-  /** 打开时依次调用，用来关掉同级的其他子菜单 */
   onOpen: () => void = () => {};
-  /** 下一级子菜单（悬停在下一级上时，这一级不收起） */
   child: Flyout | null = null;
 
   constructor(
     private host: HTMLElement,
-    /** 每次打开 / 刷新时重建内容 */
     private build: () => Node[],
     private label: () => string,
-    /** 额外的类名（比如语言列表要按内容变宽） */
     extraClass = '',
   ) {
     this.el = el('div', { class: `menu-panel menu-flyout ${extraClass}`.trim(), role: 'menu' });
@@ -41,12 +32,10 @@ export class Flyout {
     return this.el.classList.contains('is-shown');
   }
 
-  /** 是否有指针悬停在这一级或更下一级上 */
   private hovered(): boolean {
     return this.el.matches(':hover') || !!this.anchor?.matches(':hover') || !!this.child?.hovered();
   }
 
-  /** 绑定到菜单里的某一项（主面板每次重建后重新绑定）；已经打开着就跟到新位置、刷新内容 */
   attach(anchor: HTMLElement): void {
     this.anchor = anchor;
     anchor.setAttribute('aria-haspopup', 'menu');
@@ -94,7 +83,6 @@ export class Flyout {
     window.clearTimeout(this.closeTimer);
     this.child?.close();
     if (!this.isOpen) return;
-    // 焦点在子菜单里：交回给打开它的那一项
     const hadFocus = this.el.contains(document.activeElement);
     this.el.classList.remove('is-shown');
     this.anchor?.setAttribute('aria-expanded', 'false');
@@ -102,10 +90,6 @@ export class Flyout {
     if (hadFocus) this.anchor?.focus({ preventScroll: true });
   }
 
-  /**
-   * 打开着就重建内容（换语言之后），保持打开，焦点留在原来那一项；下一级子菜单也跟着刷新。
-   * 上一级重建后要先 attach 到新的那一项、放进页面，再调这个
-   */
   refresh(): void {
     if (!this.isOpen) return;
     const focused = document.activeElement instanceof HTMLElement && this.el.contains(document.activeElement)
@@ -119,14 +103,12 @@ export class Flyout {
   }
 
   items(): HTMLElement[] {
-    // 颜色模式开关、星级筛选那一排各算一项（当前那一档 / 那颗星），左右键在它们自己里面换
     return [...this.el.querySelectorAll<HTMLElement>('[role^="menuitem"], .ts-stop[aria-checked="true"], .stars .star[tabindex="0"]')];
   }
 
   private scheduleClose(): void {
     window.clearTimeout(this.closeTimer);
     this.closeTimer = window.setTimeout(() => {
-      // 正在切换深浅色（整个界面交叉淡化，theme.ts）：悬停状态不准，等过渡完再看（2026-11-18，换模式时菜单不要自己关）
       if (document.documentElement.classList.contains('is-theme-fading')) {
         this.scheduleClose();
         return;
@@ -135,7 +117,6 @@ export class Flyout {
     }, CLOSE_DELAY);
   }
 
-  /** 摆在那一项的右边，和它顶部对齐；放不下就翻到左边 / 往上挪 */
   private place(): void {
     const a = this.anchor;
     if (!a) return;
@@ -154,7 +135,6 @@ export class Flyout {
   }
 
   private onKey = (e: KeyboardEvent): void => {
-    // 下一级子菜单里的按键自己处理
     if (this.child?.el.contains(e.target as Node)) return;
     const items = this.items();
     const i = items.indexOf(document.activeElement as HTMLElement);

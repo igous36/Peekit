@@ -1,14 +1,4 @@
-//! AI 搜图（2026-11-29，附加模块）：按文字描述搜作品、找相似的作品。
-//!
-//! 模型是 SigLIP 2 base（多语言）。模块文件（onnxruntime + 模型 + 分词，约 430MB）不随安装包，
-//! 在偏好设置里点下载才下（pack.rs）。装好后：
-//!
-//! - 前端把当前预览集的作品交过来（ai_scope），后台线程从 384 的小缩略图逐批算图片向量，存进索引文件（store.rs）
-//! - 搜文字（ai_search）：文字向量和范围里每幅的图片向量点乘，取最高的几个
-//! - 找相似（ai_similar）：拿那一幅的图片向量去比；不在索引里的（情绪板上的照片）现算
-//!
-//! 文字模型第一次搜时加载，闲置 10 分钟卸掉；图片模型只在建索引、现算时加载，用完就卸。
-//! 状态有变化时发 ai-status 事件（下载、建索引的进度最多每 150ms 一次）。
+// AI image search: text and similar-image search over works
 
 mod model;
 mod pack;
@@ -40,19 +30,13 @@ enum Phase {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// 这台电脑能不能用（目前只有 Windows x64）
     supported: bool,
-    /// missing / downloading / ready
     phase: &'static str,
-    /// 下载进度（字节）
     got: u64,
     total: u64,
-    /// 下载或建索引出的错（下载取消不算错）
     error: Option<String>,
-    /// 当前范围里已经有向量的幅数、能算的幅数（读不了的不算）
     indexed: usize,
     scope: usize,
-    /// 正在后台建索引
     indexing: bool,
 }
 
@@ -71,7 +55,6 @@ impl Item {
 
 #[derive(Serialize)]
 pub struct Hit {
-    /// 在范围（ai_scope 交来的列表）里的序号
     i: usize,
     score: f32,
 }
@@ -83,7 +66,6 @@ struct Inner {
     gen: u64,
     items: Vec<Item>,
     keys: Vec<u64>,
-    /// 读不了的（SVG、坏图），这次运行里不再试
     failed: HashSet<u64>,
     indexing: bool,
     last_emit: Instant,
@@ -104,7 +86,6 @@ pub struct Ai {
 
 type AiState<'a> = State<'a, Arc<Ai>>;
 
-/// 启动时：清理旧文件，看模块装没装
 pub fn setup(app: &AppHandle) {
     let local = match app.path().app_local_data_dir() {
         Ok(p) => p,
@@ -168,7 +149,6 @@ impl Ai {
         }
     }
 
-    /// 发状态事件；throttle 时 150ms 内最多一次（进度用）
     fn emit(&self, app: &AppHandle, throttle: bool) {
         {
             let mut inner = self.inner.lock().unwrap();
@@ -184,7 +164,6 @@ impl Ai {
         self.dir.join(name)
     }
 
-    /// 先载入 VC++ 运行库（onnxruntime.dll 依赖它们），只做一次
     fn preload(&self) {
         static ONCE: std::sync::Once = std::sync::Once::new();
         ONCE.call_once(|| {
@@ -222,7 +201,6 @@ impl Ai {
         t.as_mut().unwrap().embed(text)
     }
 
-    /// 文字模型闲置久了卸掉（约 300MB 内存）
     fn start_janitor(self: &Arc<Self>) {
         if self.janitor.swap(true, Ordering::SeqCst) {
             return;
@@ -238,7 +216,6 @@ impl Ai {
         });
     }
 
-    /// 一幅作品的小缩略图（没有就生成），解码成图片
     fn load_mini(&self, app: &AppHandle, it: &Item) -> Result<image::DynamicImage, String> {
         let dir = crate::thumbs::thumbs_dir(app)?;
         let mini = dir.join(crate::thumbs::mini_cache_name(&it.path, it.mtime, it.size));
@@ -250,7 +227,6 @@ impl Ai {
         image::open(&mini).map_err(|e| e.to_string())
     }
 
-    /// 后台建索引：没在跑就起一个线程，把范围里还没有向量的逐批算完
     fn kick(self: &Arc<Self>, app: &AppHandle) {
         {
             let mut inner = self.inner.lock().unwrap();
@@ -312,7 +288,6 @@ impl Ai {
                 }
             }
             let vecs = self.vision.lock().unwrap().as_mut().ok_or("图片模型没加载")?.embed(&imgs)?;
-            // 算的时候模块被删了：不再写索引（不然会把删掉的索引文件又建出来）
             if self.inner.lock().unwrap().phase != Phase::Ready {
                 return Ok(());
             }
@@ -333,7 +308,6 @@ pub fn ai_status(ai: AiState<'_>) -> Status {
     ai.status()
 }
 
-/// 开始下载模块（已经在下或装好了就什么也不做）
 #[tauri::command]
 pub fn ai_install(app: AppHandle, ai: AiState<'_>) {
     if !pack::SUPPORTED {
@@ -374,13 +348,11 @@ pub fn ai_install(app: AppHandle, ai: AiState<'_>) {
     });
 }
 
-/// 取消下载（已经下的部分留着，下次接着下）
 #[tauri::command]
 pub fn ai_cancel(ai: AiState<'_>) {
     ai.cancel.store(true, Ordering::SeqCst);
 }
 
-/// 删除模块和索引
 #[tauri::command]
 pub async fn ai_remove(app: AppHandle, ai: AiState<'_>) -> Result<(), String> {
     ai.cancel.store(true, Ordering::SeqCst);
@@ -400,7 +372,6 @@ pub async fn ai_remove(app: AppHandle, ai: AiState<'_>) -> Result<(), String> {
     res
 }
 
-/// 搜索和建索引的范围（当前预览集的作品），返回这一版范围的编号；搜索时带上，范围换了就不算
 #[tauri::command]
 pub fn ai_scope(app: AppHandle, ai: AiState<'_>, items: Vec<Item>) -> u64 {
     let gen = {
@@ -423,7 +394,6 @@ fn check_gen(ai: &Ai, gen: u64) -> Result<(Vec<u64>, Phase), String> {
     Ok((inner.keys.clone(), inner.phase))
 }
 
-/// 按文字描述搜：范围里最像的 k 幅
 #[tauri::command]
 pub async fn ai_search(ai: AiState<'_>, gen: u64, text: String, k: usize) -> Result<Vec<Hit>, String> {
     let (keys, phase) = check_gen(&ai, gen)?;
@@ -439,7 +409,6 @@ pub async fn ai_search(ai: AiState<'_>, gen: u64, text: String, k: usize) -> Res
     .map_err(|e| e.to_string())?
 }
 
-/// 找和 item 相似的：范围里最像的 k 幅（不含它自己）。item 没算过向量就现算（情绪板上的照片可能不在范围里）
 #[tauri::command]
 pub async fn ai_similar(app: AppHandle, ai: AiState<'_>, gen: u64, item: Item, k: usize) -> Result<Vec<Hit>, String> {
     let (keys, phase) = check_gen(&ai, gen)?;
@@ -456,7 +425,6 @@ pub async fn ai_similar(app: AppHandle, ai: AiState<'_>, gen: u64, item: Item, k
                 ai.ensure_vision()?;
                 let v = ai.vision.lock().unwrap().as_mut().ok_or("图片模型没加载")?.embed(&[img])?.pop().ok_or("模型没有输出")?;
                 ai.with_store(|s| s.insert(key, &v).map(|_| s.flush()))?;
-                // 后台没在建索引时，现算用的图片模型不留着
                 if !ai.inner.lock().unwrap().indexing {
                     *ai.vision.lock().unwrap() = None;
                 }
@@ -469,13 +437,11 @@ pub async fn ai_similar(app: AppHandle, ai: AiState<'_>, gen: u64, item: Item, k
     .map_err(|e| e.to_string())?
 }
 
-/// 自测（环境变量 PEEKIT_AI_PROBE=1）：前端装模块、等索引、搜几个词，结果打到终端（app.ts 的 runAiProbe）
 #[tauri::command]
 pub fn ai_probe() -> String {
     std::env::var("PEEKIT_AI_PROBE").unwrap_or_default()
 }
 
-/// 提前加载文字模型（打开命令面板时），第一次搜就不用等
 #[tauri::command]
 pub async fn ai_warm(ai: AiState<'_>) -> Result<(), String> {
     if ai.inner.lock().unwrap().phase != Phase::Ready || ai.text.lock().unwrap().is_some() {

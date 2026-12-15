@@ -1,4 +1,5 @@
-// 法语（2026-11-18 新增）。键和中文（i18n.ts 的 zh）一致，占位符 {n} {name} 等原样保留。
+// French strings
+
 import type { MessageKey } from '../i18n';
 
 export const fr: Record<MessageKey, string> = {
@@ -174,7 +175,6 @@ export const fr: Record<MessageKey, string> = {
   'prefs.update': 'Mises à jour',
   'prefs.autoUpdate': 'Rechercher automatiquement les mises à jour',
   'prefs.autoUpdateHint': 'Vérifie au démarrage si une nouvelle version existe',
-  // 情绪板（2026-11-18）
   'hint.lift': 'Maintenez une œuvre · glissez-la vers un moodboard',
   'board.menu': 'Moodboards',
   'board.new': 'Nouveau moodboard',

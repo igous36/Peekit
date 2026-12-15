@@ -1,8 +1,5 @@
-// 情绪板导出（2026-11-21）：按画布上的样子画到 canvas 上——网点底、照片、标注，下面可选说明和 Peekit 标识。
-//
-// 照片和画布上一样：圆角 6、一圈 1.5u 的集合色描边、同色泛光和被染一点的阴影（这些都在画布坐标里，跟着缩放；
-// 描边在导出图上粗细固定）。标注（便签、色卡、直线和箭头、手绘）照 board-marks.ts 的样式重画一遍。
-// 注意 canvas 的阴影不受变换影响，模糊和偏移要自己乘上缩放。
+// Mood board export
+
 import { groupColor, type Board } from '../data/boards';
 import { MARK_COLORS, arrowHead, inkPath, isPaint, markInk, type BoardMark, type PaintMark } from '../engine/marks';
 import type { BoardPlan } from '../engine/export-layout';
@@ -15,7 +12,6 @@ import {
 const RADIUS = 6;
 const LOADS = 3;
 
-/** 网点颜色：浅底用深色点，墨黑底用浅色点（和画布上的点阵一样） */
 function dotColors(bg: ExportBg): [string, string] {
   return bg === 'ink' ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.22)'] : ['rgba(22,22,22,0.17)', 'rgba(22,22,22,0.28)'];
 }
@@ -26,7 +22,6 @@ function rgba(hex: string, a: number): string {
   return `rgba(${v(0)},${v(2)},${v(4)},${a})`;
 }
 
-/** 网点：细点和粗点两层，网格原点和画布原点对齐（粗点的位置不再画细点） */
 function drawDots(g: CanvasRenderingContext2D, plan: BoardPlan, bg: ExportBg, u: number): void {
   const [fine, major] = dotColors(bg);
   const { w, h } = plan.page;
@@ -51,7 +46,6 @@ function drawDots(g: CanvasRenderingContext2D, plan: BoardPlan, bg: ExportBg, u:
   layer(plan.dotMajor, 1.4 * u, major, 0);
 }
 
-/** 便签里的字按宽度折行（中日文逐字，英文尽量在空格处断） */
 function wrapLines(g: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const out: string[] = [];
   for (const para of text.split('\n')) {
@@ -74,11 +68,6 @@ function wrapLines(g: CanvasRenderingContext2D, text: string, maxW: number): str
   return out;
 }
 
-/**
- * 画笔层（2026-11-28 真画笔）：直线、箭头、手绘按先后画在单独一张透明图层上，橡皮那一笔用 destination-out 擦掉
- * 它划过的地方（只擦之前画的，之后画的盖在上面），最后整层叠到图上。和画布上的 SVG 遮罩效果一样。
- * dark：导出底色是深色（墨色换成浅墨，和应用的深浅色无关）
- */
 function drawPaint(g: CanvasRenderingContext2D, marks: readonly BoardMark[], plan: BoardPlan, dark: boolean): void {
   const strokes = marks.filter(isPaint);
   if (!strokes.length) return;
@@ -115,7 +104,6 @@ function drawStroke(p: CanvasRenderingContext2D, m: PaintMark, dark: boolean): v
   } else p.stroke(new Path2D(inkPath(m.pts)));
 }
 
-/** 便签、色卡：坐标是画布坐标（调用前已经变换好），k 只用来换算阴影 */
 function drawMark(g: CanvasRenderingContext2D, m: BoardMark, k: number): void {
   const family = exportFamily();
   const cardShadow = () => {
@@ -177,7 +165,6 @@ function drawMark(g: CanvasRenderingContext2D, m: BoardMark, k: number): void {
   }
 }
 
-/** 画一个情绪板，返回 JPG / PNG 的字节 */
 export async function renderBoard(
   board: Board, plan: BoardPlan, bg: ExportBg, theme: ExportTheme, texts: ExportTexts, images: ExportImages,
   format: 'jpg' | 'png', ctl: RenderControl = {},
@@ -195,7 +182,6 @@ export async function renderBoard(
   g.fillRect(0, 0, page.w, page.h);
   drawDots(g, plan, bg, u);
 
-  // 照片按画的先后顺序（后面的盖在前面的上面）：先往后多读几张，读好一张画一张
   const items = board.items;
   const loads: (Promise<DrawnImage | null> | undefined)[] = [];
   const start = (i: number) => {
@@ -214,7 +200,6 @@ export async function renderBoard(
       const it = items[i];
       const x = plan.ox + it.x * k, y = plan.oy + it.y * k, w = it.w * k, h = it.h * k, r = RADIUS * k;
       const gc = groupColor(board, it.group);
-      // 泛光 + 阴影（画在照片底下，照片再盖上去）
       g.save();
       g.fillStyle = it.color ?? images.bg(i);
       g.shadowColor = rgba(gc, 0.3);
@@ -229,7 +214,6 @@ export async function renderBoard(
       g.roundRect(x + 10 * k, y + 10 * k, Math.max(0, w - 20 * k), Math.max(0, h - 20 * k), r);
       g.fill();
       g.restore();
-      // 照片（圆角裁切）
       g.save();
       g.beginPath();
       g.roundRect(x, y, w, h, r);
@@ -246,7 +230,6 @@ export async function renderBoard(
       }
       g.restore();
       img?.close();
-      // 集合色描边：在照片外面一圈，导出图上 1.5u
       const lw = 1.5 * u;
       g.strokeStyle = rgba(gc, 0.88);
       g.lineWidth = lw;
@@ -259,7 +242,6 @@ export async function renderBoard(
     for (const p of loads) void p?.then((d) => d?.close());
   }
 
-  // 标注盖在照片上面：先画笔层，再便签、色卡（和画布上一样，便签、色卡在笔触上面）
   if (board.marks?.length) {
     drawPaint(g, board.marks, plan, bg === 'ink');
     g.save();

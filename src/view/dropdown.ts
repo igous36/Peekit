@@ -1,11 +1,7 @@
-// 下拉面板的公共行为：开 / 关、点外面收起、Esc、↑ ↓ Home End 在菜单项之间移动。
-// 左上角菜单和预览集切换器共用；同一时间只开一个。
+// Shared dropdown behavior
+
 const all = new Set<Dropdown>();
 
-/**
- * 在右键菜单或删除确认框里（这两个单独挂在界面最外层，不在下拉面板里）：
- * 里面的点击、焦点不算“点外面”，菜单不收起（2026-11-20 加确认框：删完菜单列表原地更新）
- */
 const inCtxMenu = (t: EventTarget | null): boolean => t instanceof Element && !!t.closest('.ctx-menu, .confirm-scrim');
 
 export class Dropdown {
@@ -15,7 +11,6 @@ export class Dropdown {
     readonly root: HTMLElement,
     readonly button: HTMLButtonElement,
     readonly panel: HTMLElement,
-    /** 打开前调用：重建面板内容 */
     private beforeOpen: () => void = () => {},
   ) {
     all.add(this);
@@ -29,11 +24,9 @@ export class Dropdown {
       }
     });
     panel.addEventListener('keydown', (e) => this.onKey(e));
-    // 点面板外面收起（捕获阶段，赶在舞台的拖动之前）
     document.addEventListener(
       'pointerdown',
       (e) => {
-        // 右键菜单（比如右键预览集）里的点击不算点外面（2026-11-18）
         if (this.isOpen && !this.root.contains(e.target as Node) && !inCtxMenu(e.target)) this.close(false);
       },
       true,
@@ -46,7 +39,6 @@ export class Dropdown {
   }
 
   items(): HTMLElement[] {
-    // 过渡中的旧内容（.menu-ghost，inert）、禁用的项（比如变灰的偏好设置）不算
     return [...this.panel.querySelectorAll<HTMLElement>('[role^="menuitem"], .menu-input')].filter(
       (x) => !x.closest('[hidden], [inert]') && !(x as HTMLButtonElement).disabled && x.getAttribute('aria-disabled') !== 'true',
     );
@@ -69,14 +61,12 @@ export class Dropdown {
     if (restoreFocus || this.root.contains(document.activeElement)) this.button.focus({ preventScroll: true });
   }
 
-  /** 内容重建后把焦点放回某一项（或第一项） */
   focusItem(match?: (el: HTMLElement) => boolean): void {
     const items = this.items();
     (items.find((x) => (match ? match(x) : false)) ?? items[0])?.focus();
   }
 
   private onKey(e: KeyboardEvent): void {
-    // 输入框里的按键（改名）自己处理
     if (e.target instanceof HTMLInputElement) return;
     const items = this.items();
     const i = items.indexOf(document.activeElement as HTMLElement);

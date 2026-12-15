@@ -1,4 +1,4 @@
-//! 界面相关的小命令（2026-11-17 新增）：深色模式的窗口底色、右键菜单里的“将图像另存为”。
+// Small UI commands: window background, save image as
 
 use std::path::{Path, PathBuf};
 
@@ -6,7 +6,6 @@ use tauri::window::Color;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-/// 和前端 tokens.ts 的 color-bg 一致
 const BG_LIGHT: Color = Color(0xD5, 0xD5, 0xD3, 0xFF);
 const BG_DARK: Color = Color(0x1C, 0x1C, 0x1D, 0xFF);
 
@@ -14,8 +13,6 @@ fn theme_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("theme"))
 }
 
-/// 启动时：上次是深色就先把窗口底色换成深色（tauri.conf.json 里写死的是浅色），避免先闪一下浅灰。
-/// 第一次启动还没有记录时（2026-11-18 起新安装默认跟随系统）按系统当前的深浅来
 pub fn apply_saved_theme(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
     let saved = theme_file(app).and_then(|f| std::fs::read_to_string(f).ok());
@@ -28,7 +25,6 @@ pub fn apply_saved_theme(app: &AppHandle) {
     }
 }
 
-/// 前端切换深浅时调用：换窗口底色（缩放窗口时露出的底色），并记下来给下次启动用
 #[tauri::command]
 pub fn set_theme_background(app: AppHandle, window: WebviewWindow, dark: bool) -> Result<(), String> {
     window.set_background_color(Some(if dark { BG_DARK } else { BG_LIGHT })).map_err(|e| e.to_string())?;
@@ -41,8 +37,6 @@ pub fn set_theme_background(app: AppHandle, window: WebviewWindow, dark: bool) -
     Ok(())
 }
 
-/// 右键“将图像另存为…”：弹系统保存对话框（默认文件名 = 原文件名，默认位置 = 原文件所在文件夹），
-/// 再把原图复制过去。返回保存到的路径；用户取消时返回 None。
 #[tauri::command]
 pub async fn save_image_as(app: AppHandle, path: String) -> Result<Option<String>, String> {
     let src = PathBuf::from(&path);
@@ -71,9 +65,6 @@ pub async fn save_image_as(app: AppHandle, path: String) -> Result<Option<String
     .map_err(|e| e.to_string())?
 }
 
-/// 导出（2026-11-20，年度回顾、长图、PDF 作品集）：前端生成好的文件内容走原始字节（不经过 JSON），
-/// 默认文件名放在请求头 x-file-name（URL 编码）。弹系统保存对话框（默认在“图片”文件夹），写到用户选的位置。
-/// 返回保存到的路径；用户取消返回 None
 #[tauri::command]
 pub async fn save_export(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
@@ -98,7 +89,6 @@ pub async fn save_export(app: AppHandle, request: tauri::ipc::Request<'_>) -> Re
         }
         let Some(dest) = dialog.blocking_save_file() else { return Ok(None) };
         let dest = dest.into_path().map_err(|e| e.to_string())?;
-        // 先写临时文件再改名，写到一半失败不会留下坏文件
         let tmp = dest.with_extension("peekit-tmp");
         std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &dest).map_err(|e| e.to_string())?;
@@ -108,9 +98,6 @@ pub async fn save_export(app: AppHandle, request: tauri::ipc::Request<'_>) -> Re
     .map_err(|e| e.to_string())?
 }
 
-/// 置顶参考小窗（2026-11-20）：开一个无边框、钉在所有窗口最上面的小窗，加载同一个前端（index.html?ref=…），
-/// 前端看到 ref 参数就只显示一幅画或一个只读的情绪板（src/ref/reference.ts）。query 由前端拼好（已经 URL 编码）。
-/// 窗口透明：前端可以调整内容的不透明度，透出后面的绘画软件。可以同时开好几个（label 是 ref-1、ref-2…）
 #[tauri::command]
 pub async fn open_reference(app: AppHandle, query: String, width: f64, height: f64, title: String) -> Result<(), String> {
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -127,8 +114,6 @@ pub async fn open_reference(app: AppHandle, query: String, width: f64, height: f
         .decorations(false)
         .always_on_top(true)
         .transparent(true)
-        // 网页层背景完全透明（Windows 上只有不透明度为 0 才算透明，否则按不透明处理）。
-        // 前端也不能再给这个窗口设底色（main.ts），不然调不透明度只会变暗
         .background_color(Color(0, 0, 0, 0))
         .shadow(true)
         .resizable(true)
@@ -138,7 +123,6 @@ pub async fn open_reference(app: AppHandle, query: String, width: f64, height: f
     Ok(())
 }
 
-/// %XX 解码（文件名里的中文等，前端用 encodeURIComponent 编码）；不合法的 % 原样保留
 fn percent_decode(s: &str) -> String {
     let hex = |c: u8| (c as char).to_digit(16).map(|v| v as u8);
     let b = s.as_bytes();
@@ -171,7 +155,6 @@ mod tests {
     }
 }
 
-/// 存到原文件自己身上：什么都不用做（copy 到自身会把文件截断成 0 字节）
 fn same_file(a: &Path, b: &Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(x), Ok(y)) => x == y,

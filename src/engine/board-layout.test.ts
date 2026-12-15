@@ -1,3 +1,5 @@
+// Tests for mood board geometry
+
 import { describe, expect, it } from 'vitest';
 import {
   BOARD_GAP, PHOTO_AREA, PHOTO_MAX_SIDE, adjacent, bounds, components, fitCam, fitSize, focusCam, gather, justify, linearPartition,
@@ -90,7 +92,6 @@ describe('linearPartition / justify', () => {
     expect(boxes).toHaveLength(aspects.length);
     boxes.forEach((b, i) => close(b.w / b.h, aspects[i], 1e-6 + (i === boxes.length - 1 ? 1e-3 : 0) + 0.02));
     const bb = bounds(boxes);
-    // 每一行的最后一张右边都在 W 上
     const rows = new Map<number, Box[]>();
     for (const b of boxes) {
       const k = Math.round(b.y);
@@ -107,7 +108,6 @@ describe('linearPartition / justify', () => {
     }
     const mean = boxes.reduce((s, b) => s + b.w * b.h, 0) / boxes.length;
     close(mean, PHOTO_AREA, PHOTO_AREA * 1e-6);
-    // 排好的照片全部连成一个集合
     expect(components(boxes)).toHaveLength(1);
   });
 

@@ -1,4 +1,5 @@
-// 2026-11-17：时间轴刻度分段、系列分页的二分查找（几万幅作品的压力测试后加）
+// Tests for timeline ticks
+
 import { describe, it, expect } from 'vitest';
 import { bucketOf, bucketStart, tickCount, tickPosition, TICK_FALLBACK } from './ticks';
 import { sortedIndexOf, thumbPage } from './mapping';
@@ -75,14 +76,13 @@ describe('刻度随滑块起伏（2026-11-18）', () => {
     expect(waveLift(0, 40, 1, 1)).toBeCloseTo(WAVE_MAX_PX);
     expect(waveLift(40, 40, 1, 1)).toBeLessThan(waveLift(10, 40, 1, 1));
     expect(waveLift(200, 40, 1, 1)).toBeLessThan(0.01);
-    // 往后翻（dir = +1）：身后是左边（dx < 0），比前面同样距离的高
     expect(waveLift(-60, 40, 1, 1)).toBeGreaterThan(waveLift(60, 40, 1, 1));
     expect(waveLift(0, 40, 0, 1)).toBe(0);
   });
 
   it('只有几幅时，滑块在两根刻度正中间，两边都明显起来', async () => {
     const { waveLift, waveSigma, waveStrength, WAVE_MAX_PX } = await import('./ticks');
-    const spacing = 300; // 3 幅、600px 的轨道
+    const spacing = 300;
     const lift = waveLift(spacing / 2, waveSigma(spacing), waveStrength(8), 0);
     expect(lift).toBeGreaterThan(WAVE_MAX_PX * 0.5);
   });
@@ -100,13 +100,11 @@ describe('潮头：推进方向窄、陡，身后宽、缓（2026-11-18）', () 
   it('同样距离，推进方向那一侧比对称时低（窄），身后比对称时高（宽）；翻得越快越明显', async () => {
     const { waveLift } = await import('./ticks');
     const sym = waveLift(30, 40, 1, 0);
-    expect(waveLift(30, 40, 1, 1)).toBeLessThan(sym * 0.7); // 往后翻（+1），右边是前方
+    expect(waveLift(30, 40, 1, 1)).toBeLessThan(sym * 0.7);
     expect(waveLift(-30, 40, 1, 1)).toBeGreaterThan(sym);
-    expect(waveLift(-30, 40, 1, -1)).toBeLessThan(sym * 0.7); // 往前翻，左边是前方
-    // 慢的时候不对称没那么明显（前方 / 对称 的比值更接近 1）
+    expect(waveLift(-30, 40, 1, -1)).toBeLessThan(sym * 0.7);
     const ratio = (s: number) => waveLift(30, 40, s, 1) / waveLift(30, 40, s, 0);
     expect(ratio(0.3)).toBeGreaterThan(ratio(1));
-    // 正下方不受影响
     expect(waveLift(0, 40, 1, 1)).toBeCloseTo(waveLift(0, 40, 1, 0));
   });
 });

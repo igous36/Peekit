@@ -1,16 +1,4 @@
-//! 相机 RAW（2026-11-18 新增）：不解码 RAW 本身（去马赛克、白平衡这些又慢又要大库），
-//! 只取相机写在 RAW 文件里的 JPEG 预览图——相机回放、Windows 照片、各种“快速看片”软件显示的都是它。
-//! 不加依赖：自己读文件结构找到预览的位置，再用 image 现有的 JPEG 解码。
-//!
-//! - TIFF 系（DNG、CR2、NEF、ARW、PEF、ORF、RW2、SRW…）：走 IFD 链和子 IFD，
-//!   找 JPEGInterchangeFormat、压缩方式是 JPEG 的单条带，以及松下 RW2 的 JpgFromRaw（0x2E）
-//! - CR3（ISO BMFF）：第一条轨道的第一帧是全尺寸 JPEG；顶层 uuid 里的 PRVW 是 1620px 的中图；CMT1 / CMT2 是 EXIF
-//! - RAF：文件头第 84 / 88 字节记着内嵌 JPEG 的位置和长度
-//! - 兜底（奥林巴斯 ORF 等把预览藏在厂商私有标签里）：在文件里找 JPEG 开头标记、逐个校验。
-//!   只在生成缩略图 / 大图时做（一张图只做一次，有缓存）；扫描导入时只读结构，不通读文件
-//!
-//! 每个候选都要校验：真的是 JPEG、是基线 / 渐进式（无损 JPEG 是 RAW 数据本身，排除），并读出宽高。
-//! 缩略图挑“长边不小于 1600 的最小那张”，看大图挑最大的。
+// Camera RAW support via embedded JPEG previews
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -22,14 +10,10 @@ use image::{DynamicImage, ImageDecoder};
 
 use crate::dates::{self, FoundDate};
 
-/// 支持的 RAW 扩展名（小写），和前端 data/formats.ts 的 RAW_EXTS 一致
 pub const RAW_EXTS: [&str; 12] = ["dng", "cr2", "cr3", "nef", "nrw", "arw", "sr2", "raf", "orf", "rw2", "pef", "srw"];
 
-/// 兜底扫描最多看文件开头这么多字节
 const SCAN_LIMIT: u64 = 64 * 1024 * 1024;
-/// 兜底扫描时，小于这个尺寸的 JPEG（160px 的缩略图之类）不要
 const SCAN_MIN_EDGE: u32 = 320;
-/// 单张预览最大字节数（防止读坏文件时一次读进几百 MB）
 const PREVIEW_MAX: u64 = 64 * 1024 * 1024;
 
 pub fn is_raw(p: &Path) -> bool {
@@ -38,7 +22,6 @@ pub fn is_raw(p: &Path) -> bool {
         .is_some_and(|e| RAW_EXTS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// 一张内嵌的 JPEG 预览：在文件里的位置、长度、宽高（没转方向）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Preview {
     pub offset: u64,
@@ -56,15 +39,12 @@ impl Preview {
 #[derive(Debug, Default)]
 pub struct RawInfo {
     pub previews: Vec<Preview>,
-    /// RAW 里写的方向 1–8；0 = 没写（用预览 JPEG 自己 EXIF 里的方向）
     pub orientation: u32,
     pub date: Option<FoundDate>,
-    /// 传感器 / 主图像的尺寸（找不到预览时，扫描阶段用它定卡片比例）
     pub sensor: Option<(u32, u32)>,
 }
 
 impl RawInfo {
-    /// 显示用的尺寸（已按方向换算）：最大的预览；没有就用传感器尺寸
     pub fn display_size(&self) -> (u32, u32) {
         let (w, h) = self
             .previews
@@ -80,8 +60,6 @@ impl RawInfo {
         }
     }
 }
-
-// ───────────── 读文件的小工具 ─────────────
 
 fn read_at<R: Read + Seek>(r: &mut R, off: u64, buf: &mut [u8]) -> Option<()> {
     r.seek(SeekFrom::Start(off)).ok()?;
@@ -113,10 +91,6 @@ fn u32_of(b: &[u8], le: bool) -> u32 {
     }
 }
 
-// ───────────── JPEG 校验 ─────────────
-
-/// off 处是不是一张能看的 JPEG：读标记段直到 SOF，返回宽高。
-/// 无损 JPEG（SOF3，CR2 / DNG 的 RAW 数据本身就是这种）、分层 / 算术编码、不是 JPEG，都返回 None
 pub fn jpeg_size<R: Read + Seek>(r: &mut R, off: u64, limit: u64) -> Option<(u32, u32)> {
     let mut soi = [0u8; 2];
     read_at(r, off, &mut soi)?;
@@ -136,7 +110,7 @@ pub fn jpeg_size<R: Read + Seek>(r: &mut R, off: u64, limit: u64) -> Option<(u32
         }
         let m = h[1];
         if m == 0xFF {
-            pos += 1; // 填充字节
+            pos += 1;
             continue;
         }
         if m == 0x01 || (0xD0..=0xD7).contains(&m) {
@@ -164,7 +138,6 @@ pub fn jpeg_size<R: Read + Seek>(r: &mut R, off: u64, limit: u64) -> Option<(u32
     None
 }
 
-/// 按需往后读的缓冲：兜底扫描时找 JPEG 的结尾用
 struct Window<'a, R> {
     r: &'a mut R,
     off: u64,
@@ -204,7 +177,6 @@ impl<R: Read + Seek> Window<'_, R> {
     }
 }
 
-/// 从 off 开始的 JPEG 有多长（读到 EOI）；渐进式 JPEG 有多段扫描也能跟过去
 pub fn jpeg_extent<R: Read + Seek>(r: &mut R, off: u64, max: u64) -> Option<u64> {
     let mut w = Window { r, off, buf: Vec::new(), max, done: false };
     if w.get(0)? != 0xFF || w.get(1)? != 0xD8 {
@@ -221,7 +193,6 @@ pub fn jpeg_extent<R: Read + Seek>(r: &mut R, off: u64, max: u64) -> Option<u64>
             0xD9 => return Some(i as u64 + 2),
             0x01 | 0xD0..=0xD7 => i += 2,
             0xDA => {
-                // 扫描段头，然后是压缩数据：直到遇到真正的标记（FF 后面不是 00 / RSTn / FF）
                 i += 2 + w.u16be(i + 2)?;
                 loop {
                     if w.get(i)? != 0xFF {
@@ -249,12 +220,8 @@ pub fn jpeg_extent<R: Read + Seek>(r: &mut R, off: u64, max: u64) -> Option<u64>
     }
 }
 
-// ───────────── TIFF 系 ─────────────
-
-/// TIFF 里找到的东西
 #[derive(Default)]
 struct TiffFound {
-    /// 候选预览（文件里的绝对位置、长度）
     cands: Vec<(u64, u64)>,
     orientation: u32,
     date_original: Option<FoundDate>,
@@ -262,8 +229,6 @@ struct TiffFound {
     sensor: Option<(u32, u32)>,
 }
 
-/// 解析 base 处的 TIFF（含 ORF 的 “RO” / “RS”、RW2 的 “U” 变体）。
-/// take_orientation：第一个 IFD 的方向算不算数（CR3 的 CMT2 里没有方向）
 fn parse_tiff<R: Read + Seek>(r: &mut R, base: u64, file_len: u64, take_orientation: bool, out: &mut TiffFound) -> Option<()> {
     let mut head = [0u8; 8];
     read_at(r, base, &mut head)?;
@@ -303,7 +268,6 @@ fn parse_tiff<R: Read + Seek>(r: &mut R, base: u64, file_len: u64, take_orientat
             let typ = u16_of(&e[2..4], le);
             let n = u32_of(&e[4..8], le);
             let raw = &e[8..12];
-            // 只有一个值时直接在这 4 个字节里
             let one = || match typ {
                 3 | 8 => u16_of(raw, le) as u32,
                 _ => u32_of(raw, le),
@@ -323,7 +287,6 @@ fn parse_tiff<R: Read + Seek>(r: &mut R, base: u64, file_len: u64, take_orientat
                         out.orientation = o;
                     }
                 }
-                // 松下 RW2：JpgFromRaw，整张 JPEG 就是这个标签的值
                 0x002E if typ == 7 && n > 1024 => out.cands.push((base + offv, n as u64)),
                 0x014A => {
                     if n == 1 {
@@ -361,7 +324,6 @@ fn parse_tiff<R: Read + Seek>(r: &mut R, base: u64, file_len: u64, take_orientat
                 out.cands.push((base + o, l));
             }
         }
-        // 最大的那个图像（一般是 RAW 主图）的尺寸：找不到预览时定卡片比例
         if width > 0 && height > 0 && out.sensor.map_or(true, |(w, h)| (w as u64 * h as u64) < width as u64 * height as u64) {
             out.sensor = Some((width, height));
         }
@@ -376,12 +338,9 @@ fn parse_tiff<R: Read + Seek>(r: &mut R, base: u64, file_len: u64, take_orientat
     Some(())
 }
 
-// ───────────── CR3（ISO BMFF） ─────────────
-
 const CANON_UUID: [u8; 16] = [0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48];
 const PREVIEW_UUID: [u8; 16] = [0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16];
 
-/// [start, end) 里的盒子：(类型, 内容开始, 结束)
 fn boxes<R: Read + Seek>(r: &mut R, start: u64, end: u64) -> Vec<([u8; 4], u64, u64)> {
     let mut out = Vec::new();
     let mut pos = start;
@@ -427,7 +386,6 @@ fn parse_cr3<R: Read + Seek>(r: &mut R, file_len: u64, info: &mut RawInfo, cands
                         if read_at(r, s2, &mut id).is_none() || id != CANON_UUID {
                             continue;
                         }
-                        // CMT1 = IFD0（方向、日期），CMT2 = EXIF（拍摄日期）：都是完整的小 TIFF
                         for (t3, s3, e3) in boxes(r, s2 + 16, e2) {
                             if (&t3 == b"CMT1" || &t3 == b"CMT2") && e3 - s3 < 1024 * 1024 {
                                 if let Some(buf) = read_vec(r, s3, e3 - s3) {
@@ -438,7 +396,6 @@ fn parse_cr3<R: Read + Seek>(r: &mut R, file_len: u64, info: &mut RawInfo, cands
                             }
                         }
                     } else if &t2 == b"trak" {
-                        // 每条轨道的第一帧：第一条是全尺寸 JPEG，其余是 CRX（校验时会被排除）
                         let Some((ms, me)) = child(r, s2, e2, b"mdia") else { continue };
                         let Some((ns, ne)) = child(r, ms, me, b"minf") else { continue };
                         let Some((bs, be)) = child(r, ns, ne, b"stbl") else { continue };
@@ -472,7 +429,6 @@ fn parse_cr3<R: Read + Seek>(r: &mut R, file_len: u64, info: &mut RawInfo, cands
                 if read_at(r, s, &mut id).is_none() || id != PREVIEW_UUID {
                     continue;
                 }
-                // PRVW 盒子：开头几个字段之后就是 JPEG，找 FF D8 FF
                 for (t2, s2, e2) in boxes(r, s + 16 + 8, e) {
                     if &t2 == b"PRVW" {
                         let mut head = [0u8; 64];
@@ -491,8 +447,6 @@ fn parse_cr3<R: Read + Seek>(r: &mut R, file_len: u64, info: &mut RawInfo, cands
     info.date = found.date_original.or(found.date_any);
 }
 
-// ───────────── RAF ─────────────
-
 fn parse_raf<R: Read + Seek>(r: &mut R, info: &mut RawInfo, cands: &mut Vec<(u64, u64)>) {
     let mut h = [0u8; 92];
     if read_at(r, 0, &mut h).is_none() {
@@ -504,7 +458,6 @@ fn parse_raf<R: Read + Seek>(r: &mut R, info: &mut RawInfo, cands: &mut Vec<(u64
         return;
     }
     cands.push((off, len));
-    // 方向、日期在内嵌 JPEG 自己的 EXIF 里（APP1 在 JPEG 开头）
     if let Some(head) = read_vec(r, off, len.min(256 * 1024)) {
         if let Ok(ex) = exif::Reader::new().read_from_container(&mut Cursor::new(head)) {
             if let Some(o) = ex.get_field(exif::Tag::Orientation, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0)) {
@@ -523,8 +476,6 @@ fn parse_raf<R: Read + Seek>(r: &mut R, info: &mut RawInfo, cands: &mut Vec<(u64
         }
     }
 }
-
-// ───────────── 兜底：在文件里找 JPEG ─────────────
 
 fn scan_jpegs<R: Read + Seek>(r: &mut R, file_len: u64) -> Vec<Preview> {
     let mut out = Vec::new();
@@ -545,7 +496,6 @@ fn scan_jpegs<R: Read + Seek>(r: &mut R, file_len: u64) -> Vec<Preview> {
                     if w.max(h) >= SCAN_MIN_EDGE {
                         if let Some(l) = jpeg_extent(r, at, (file_len - at).min(PREVIEW_MAX)) {
                             out.push(Preview { offset: at, len: l, width: w, height: h });
-                            // 跳过这张 JPEG 内部（它 EXIF 里的小缩略图不要）
                             skip_to = at + l;
                         }
                     }
@@ -562,10 +512,6 @@ fn scan_jpegs<R: Read + Seek>(r: &mut R, file_len: u64) -> Vec<Preview> {
     out
 }
 
-// ───────────── 对外 ─────────────
-
-/// 读 RAW 的结构：预览（已校验）、方向、日期、传感器尺寸。
-/// deep：结构里找不到够大的预览时，在文件里逐个找 JPEG（读得多，只在生成缩略图 / 大图时用）
 pub fn probe(path: &Path, deep: bool) -> Result<RawInfo, String> {
     let mut f = File::open(path).map_err(|e| e.to_string())?;
     let file_len = f.metadata().map_err(|e| e.to_string())?.len();
@@ -605,12 +551,10 @@ pub fn probe(path: &Path, deep: bool) -> Result<RawInfo, String> {
     Ok(info)
 }
 
-/// 挑一张预览：min_edge 给了就挑“长边不小于它的最小那张”（缩略图用，解码快），没有这么大的就挑最大的
 pub fn pick(previews: &[Preview], min_edge: Option<u32>) -> Vec<Preview> {
     let mut v = previews.to_vec();
     v.sort_by_key(|p| std::cmp::Reverse(p.width as u64 * p.height as u64));
     if let Some(m) = min_edge {
-        // 够大的从小到大排在前面，不够大的按从大到小跟在后面
         let (mut big, small): (Vec<_>, Vec<_>) = v.into_iter().partition(|p| p.edge() >= m);
         big.reverse();
         big.extend(small);
@@ -619,14 +563,11 @@ pub fn pick(previews: &[Preview], min_edge: Option<u32>) -> Vec<Preview> {
     v
 }
 
-/// 测试用：只要图，不要配置文件
 #[cfg(test)]
 pub fn decode(path: &Path, min_edge: Option<u32>) -> Result<DynamicImage, String> {
     decode_with_icc(path, min_edge).map(|(img, _)| img)
 }
 
-/// 解码 RAW 的内嵌预览并转正，连同预览 JPEG 里嵌的 ICC 配置文件（2026-11-20，色彩管理用，见 color.rs）。
-/// min_edge 见 pick；挑中的那张坏了就换下一张
 pub fn decode_with_icc(path: &Path, min_edge: Option<u32>) -> Result<(DynamicImage, Option<Vec<u8>>), String> {
     let info = probe(path, true)?;
     let order = pick(&info.previews, min_edge);
@@ -642,7 +583,6 @@ pub fn decode_with_icc(path: &Path, min_edge: Option<u32>) -> Result<(DynamicIma
             let own = dec.orientation().unwrap_or(Orientation::NoTransforms);
             let icc = dec.icc_profile().ok().flatten();
             let mut img = DynamicImage::from_decoder(dec).map_err(|e| e.to_string())?;
-            // RAW 里写了方向就按它（预览像素本身没转过）；没写就按预览 JPEG 自己的 EXIF
             let o = Orientation::from_exif(info.orientation as u8).unwrap_or(own);
             img.apply_orientation(o);
             Ok((img, icc))
@@ -660,7 +600,6 @@ mod tests {
     use super::*;
     use image::GenericImageView;
 
-    /// 一张 w×h 的纯色 JPEG（基线）
     fn jpeg(w: u32, h: u32) -> Vec<u8> {
         let img = image::RgbImage::from_pixel(w, h, image::Rgb([180, 90, 40]));
         let mut out = Vec::new();
@@ -668,8 +607,6 @@ mod tests {
         out
     }
 
-    /// 拼一个最小的 TIFF 式 RAW（小端）：IFD0 有方向 + JPEGInterchangeFormat 指向一张大 JPEG，
-    /// 子 IFD 里是一张 JPEG 条带（压缩方式 6），EXIF IFD 里有拍摄日期
     fn fake_tiff_raw(big: &[u8], small: &[u8], orientation: u16) -> Vec<u8> {
         let mut f = vec![0u8; 8];
         f[0..2].copy_from_slice(b"II");
@@ -683,7 +620,6 @@ mod tests {
             e.extend(v.to_le_bytes());
             e
         };
-        // 位置规划：IFD0 在 8；子 IFD 在 200；EXIF IFD 在 300；日期字符串在 400；大 JPEG 在 512；小 JPEG 跟在后面
         let big_at = 512u32;
         let small_at = big_at + big.len() as u32;
         let mut ifd0 = Vec::new();
@@ -739,19 +675,16 @@ mod tests {
         let mut c = Cursor::new(j.clone());
         assert_eq!(jpeg_size(&mut c, 0, j.len() as u64), Some((300, 200)));
         assert_eq!(jpeg_extent(&mut c, 0, u64::MAX), Some(j.len() as u64));
-        // 后面跟着垃圾也能找到结尾
         let mut more = j.clone();
         more.extend([1u8, 2, 3, 0xFF, 0xD8]);
         let mut c = Cursor::new(more);
         assert_eq!(jpeg_extent(&mut c, 0, u64::MAX), Some(j.len() as u64));
-        // 不是 JPEG
         let mut c = Cursor::new(vec![0u8; 64]);
         assert_eq!(jpeg_size(&mut c, 0, 64), None);
     }
 
     #[test]
     fn rejects_lossless_jpeg() {
-        // SOF3（无损）= RAW 数据本身，不能当预览
         let mut j = vec![0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x0B, 8, 0x01, 0x00, 0x02, 0x00, 1, 1, 0x11, 0];
         j.extend([0u8; 32]);
         let mut c = Cursor::new(j);
@@ -767,9 +700,7 @@ mod tests {
         assert_eq!(info.previews.len(), 2);
         assert_eq!(info.orientation, 6);
         assert_eq!(info.date.as_ref().unwrap().display, "2024.05.06");
-        // 方向 6（转 90°）：显示尺寸宽高对调
         assert_eq!(info.display_size(), (1600, 2400));
-        // 缩略图挑够 1600 的最小那张，看大图挑最大的
         assert_eq!(pick(&info.previews, Some(1600))[0].width, 1600);
         assert_eq!(pick(&info.previews, None)[0].width, 2400);
         let img = decode(&p, Some(1600)).unwrap();
@@ -795,11 +726,10 @@ mod tests {
 
     #[test]
     fn deep_scan_finds_hidden_preview() {
-        // 结构里没有预览（像 ORF 把预览藏在厂商私有标签里）：IFD 只有尺寸，JPEG 埋在后面
         let j = jpeg(1200, 900);
         let mut f = vec![0u8; 8];
         f[0..2].copy_from_slice(b"II");
-        f[2..4].copy_from_slice(&0x4F52u16.to_le_bytes()); // ORF 的 “RO”
+        f[2..4].copy_from_slice(&0x4F52u16.to_le_bytes());
         f[4..8].copy_from_slice(&8u32.to_le_bytes());
         f.extend(2u16.to_le_bytes());
         for (tag, v) in [(0x0100u16, 4000u32), (0x0101, 3000)] {
@@ -816,12 +746,11 @@ mod tests {
         let p = temp("fake.orf", &f);
         let shallow = probe(&p, false).unwrap();
         assert!(shallow.previews.is_empty());
-        assert_eq!(shallow.display_size(), (4000, 3000)); // 扫描阶段先用传感器尺寸定比例
+        assert_eq!(shallow.display_size(), (4000, 3000));
         let deep = probe(&p, true).unwrap();
         assert_eq!(deep.previews, vec![Preview { offset: at, len: j.len() as u64, width: 1200, height: 900 }]);
     }
 
-    /// 用真实样张检查（需要设 PEEKIT_RAW_SAMPLES 指向放样张的文件夹）：cargo test raw_samples -- --ignored --nocapture
     #[test]
     #[ignore]
     fn raw_samples() {

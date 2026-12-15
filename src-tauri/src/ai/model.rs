@@ -1,8 +1,4 @@
-//! 跑模型：onnxruntime.dll 在第一次用到时从模块目录加载（ort 的 load-dynamic），一个进程只加载一次。
-//!
-//! - 图片：384 的小缩略图 → 224 × 224（双线性，和 SiglipImageProcessor 的 resample=2 一样）→ 每个通道 x / 127.5 − 1
-//! - 文字：分词成 64 个词元（tokenizer.rs）
-//! - 输出都取 pooler_output（768 维），归一化后存，相似度直接点乘
+// Runs the SigLIP 2 model through onnxruntime
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -19,7 +15,6 @@ const SIDE: u32 = 224;
 
 static ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
 
-/// 加载 onnxruntime.dll（只第一次真的加载；之后换路径也没用，要重启应用）
 fn env(dll: &Path) -> Result<&'static Environment, String> {
     ENV.get_or_init(|| {
         ort::init_from(dll)
@@ -32,7 +27,6 @@ fn env(dll: &Path) -> Result<&'static Environment, String> {
     .map_err(Clone::clone)
 }
 
-/// 线程数：后台建索引不抢满 CPU，留一半给界面
 pub fn threads() -> usize {
     let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     (n / 2).clamp(1, 4)
@@ -53,7 +47,6 @@ fn normalize(v: &mut [f32]) {
     v.iter_mut().for_each(|x| *x /= n);
 }
 
-/// 取 pooler_output，按行归一化
 fn rows(outputs: &ort::session::SessionOutputs<'_>) -> Result<Vec<Vec<f32>>, String> {
     let (_, data) = outputs["pooler_output"].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
     Ok(data
@@ -75,7 +68,6 @@ impl Vision {
         Ok(Vision { session: session(dll, model, threads())? })
     }
 
-    /// 一批图片 → 每张一个向量
     pub fn embed(&mut self, images: &[DynamicImage]) -> Result<Vec<Vec<f32>>, String> {
         if images.is_empty() {
             return Ok(Vec::new());
@@ -91,7 +83,6 @@ impl Vision {
     }
 }
 
-/// 一张图 → 3 × 224 × 224 的 CHW，数值在 −1..1
 pub fn pixels(img: &DynamicImage, out: &mut [f32]) {
     let rgb = resize_bilinear(&img.to_rgb8(), SIDE, SIDE);
     let plane = (SIDE * SIDE) as usize;
@@ -102,9 +93,6 @@ pub fn pixels(img: &DynamicImage, out: &mut [f32]) {
     }
 }
 
-/// 和 Pillow 的 Image.resize(size, BILINEAR) 逐像素一致的缩放（HF 的 SiglipImageProcessor 就是这么缩的，
-/// 照 Pillow 的 Resample.c）：缩小时滤波范围跟着放大（抗锯齿）；权重换成 22 位定点数；
-/// 先横向后纵向，每一遍都四舍五入回 8 位
 fn resize_bilinear(src: &RgbImage, w: u32, h: u32) -> RgbImage {
     let (sw, sh) = src.dimensions();
     let tmp = if sw == w { src.clone() } else { pass(src, w, true) };
@@ -113,11 +101,10 @@ fn resize_bilinear(src: &RgbImage, w: u32, h: u32) -> RgbImage {
 
 const PRECISION_BITS: u32 = 32 - 8 - 2;
 
-/// 每个输出位置：从第几个输入开始、用哪些定点权重
 fn coeffs(in_size: u32, out_size: u32) -> Vec<(usize, Vec<i32>)> {
     let scale = in_size as f64 / out_size as f64;
     let filterscale = scale.max(1.0);
-    let support = filterscale; // 双线性的支撑是 1
+    let support = filterscale;
     let ss = 1.0 / filterscale;
     (0..out_size)
         .map(|xx| {
@@ -201,8 +188,6 @@ mod tests {
         assert!((out[2 * plane] - (128.0 / 127.5 - 1.0)).abs() < 1e-6);
     }
 
-    /// 和 transformers.js 算的向量对照（要本地有模块文件和参考数据，见 proto/ai-search/make-reference.mjs）：
-    /// PEEKIT_AI_DIR=<模块文件目录> cargo test -- --ignored ai::
     #[test]
     #[ignore]
     fn matches_transformers_js_vectors() {
@@ -224,16 +209,12 @@ mod tests {
         let mut vision = Vision::load(&dll, &dir.join(pack::VISION)).unwrap();
         let mut worst = 1f32;
         for (f, want) in &refs.image {
-            // 扩展名不一定对（.png 里装的是 JPEG），按内容认格式
             let img = image::ImageReader::open(f).unwrap().with_guessed_format().unwrap().decode().unwrap();
             println!("图片 {f}：{}×{} {:?}", img.width(), img.height(), img.color());
             let got = vision.embed(&[img]).unwrap().pop().unwrap();
-            // transformers.js 在 Node 里缩图不抗锯齿，和这里（以及 Python 版的 Pillow）本来就有差别，只看个大概
             println!("  和 transformers.js cos = {:.5}", dot(&got, want));
-            // 正式的对照：Python 版 HF 的做法（Pillow 双线性缩到 224），见 make-pil-reference.py
             let pil = std::path::PathBuf::from(f).with_extension("pil224.rgb");
             let raw = std::fs::read(&pil).expect("先跑 make-pil-reference.py");
-            // 缩出来的像素和 Pillow 一样
             let src = image::ImageReader::open(f).unwrap().with_guessed_format().unwrap().decode().unwrap().to_rgb8();
             let mine = resize_bilinear(&src, SIDE, SIDE).into_raw();
             let diff = mine.iter().zip(&raw).map(|(a, b)| (*a as i32 - *b as i32).abs()).max().unwrap();

@@ -1,14 +1,5 @@
-// 创作年历（2026-11-20）：整页盖在舞台上（和情绪板一样），统计在 engine/calendar.ts。
-//
-//   ‹ 预览 │ 创作年历   ‹ 2025 ›                                  [导出图片]
-//
-//   2025                                     ← 大号年份
-//   [128 幅作品] [96 天在画画] [12 天 最长连续] [6月 最多产的月份]
-//   ┌ 热力图：一列一周、一行一个星期几，颜色越黄这天画得越多；悬停看幅数，点格子跳到那天的作品 ┐
-//   ┌ 每个月 ┐ ┌ 这一年的颜色 ┐
-//   ┌ 最常画的系列 ┐
-//
-// 内容在打开、换年份、窗口变宽变窄时重建（用户操作时，不在每帧）。
+// Creation calendar page
+
 import type { Work } from '../data/types';
 import { lang, t } from '../i18n';
 import { monthLabel } from '../engine/months';
@@ -19,19 +10,14 @@ import { langTag } from '../i18n';
 import { el, svgIcon, ICON_DOWNLOAD, ICON_NEXT, ICON_PREV } from './dom';
 
 export interface CalendarHost {
-  /** 当前预览集的全部作品（不受星级 / 颜色筛选影响） */
   works: () => readonly Work[];
   setName: () => string;
   series: (id: string) => { name: string; color: string };
-  /** 一幅的主色组成（没有就用主色），算这一年的颜色 */
   colorsOf: (w: Work) => { hex: string; share: number }[] | null;
-  /** 还没分析过颜色的作品有几幅；analyze 把它们补齐（完成后会重画） */
   missingColors: (works: readonly Work[]) => number;
   analyzeColors: (works: readonly Work[]) => Promise<void>;
-  /** 跳到某一幅（关掉年历） */
   go: (w: Work) => void;
   close: () => void;
-  /** 把这一年导出成一张图 */
   exportYear: (stats: YearStats, works: readonly Work[]) => void;
 }
 
@@ -78,7 +64,6 @@ export class CalendarView {
       exportBtn,
       this.tip,
     ]);
-    // 捕获阶段：年历开着时 Esc 回到预览，←/→ 换年份（不让舞台收到）
     document.addEventListener('keydown', (e) => {
       if (!this.open || e.defaultPrevented) return;
       const tg = e.target as HTMLElement | null;
@@ -105,7 +90,6 @@ export class CalendarView {
     return this.open;
   }
 
-  /** 打开：默认看最近有作品的一年 */
   show(): void {
     this.returnFocus = document.activeElement as HTMLElement | null;
     this.works = this.host.works();
@@ -131,7 +115,6 @@ export class CalendarView {
     if (back && document.contains(back)) back.focus({ preventScroll: true });
   }
 
-  /** 作品库或颜色变了（补算完颜色、换了预览集）：开着就重建 */
   refresh(): void {
     if (!this.open) return;
     this.works = this.host.works();
@@ -141,7 +124,6 @@ export class CalendarView {
   }
 
   private stepYear(dir: -1 | 1): void {
-    // years 从新到旧：往左是更早的一年
     const i = this.years.indexOf(this.year);
     const j = i - dir;
     if (i < 0 || j < 0 || j >= this.years.length) return;
@@ -201,13 +183,10 @@ export class CalendarView {
     );
   }
 
-  // ───────────── 热力图 ─────────────
-
   private heatCard(stats: YearStats): HTMLElement {
     const L = lang();
     const first = firstDayOfWeek(langTag(L));
     const grid = yearGrid(this.year, first);
-    // 格子大小按页面宽度：53 列铺满卡片
     const avail = Math.min(1040, window.innerWidth - 96) - 48 - 36;
     const gap = 3;
     const cell = Math.max(9, Math.min(17, Math.floor(avail / grid.cols) - gap));
@@ -225,7 +204,6 @@ export class CalendarView {
       d.style.width = d.style.height = `${cell}px`;
       cells.append(d);
     }
-    // 月份标签：每个月第一天所在的列；挤的时候（和前一个不到 3 列）不标
     const months = el('div', { class: 'cal-heat-months', 'aria-hidden': 'true' });
     months.style.width = cells.style.width;
     let lastCol = -9;
@@ -236,11 +214,9 @@ export class CalendarView {
       s.style.left = `${col * step}px`;
       months.append(s);
     });
-    // 星期几：只标第 1、3、5 行，免得太密
     const wd = new Intl.DateTimeFormat(langTag(L), { weekday: 'short', timeZone: 'UTC' });
     const weekdays = el('div', { class: 'cal-heat-weekdays', 'aria-hidden': 'true' });
     for (const row of [0, 2, 4]) {
-      // 2024-01-01 是周一（ISO 1）
       const iso = ((first - 1 + row) % 7) + 1;
       const s = el('span', {}, [wd.format(new Date(Date.UTC(2024, 0, iso)))]);
       s.style.top = `${row * step}px`;
@@ -286,12 +262,9 @@ export class CalendarView {
     target.style.cursor = list.length ? 'pointer' : 'default';
   }
 
-  // ───────────── 每个月 ─────────────
-
   private monthsCard(stats: YearStats): HTMLElement {
     const L = lang();
     const max = Math.max(1, ...stats.months);
-    // 高度用 element.style 写（发行版的 CSP 会拦掉 style 属性字符串）
     const bars = stats.months.map((n, m) => {
       const bar = el('span', { class: 'cal-month-bar' });
       bar.style.height = `${Math.round((n / max) * 100)}%`;
@@ -306,8 +279,6 @@ export class CalendarView {
       el('div', { class: 'cal-months' }, bars),
     ]);
   }
-
-  // ───────────── 这一年的颜色 ─────────────
 
   private colorsCard(stats: YearStats): HTMLElement {
     const yearWorks = [...stats.days.values()].flat().map((i) => this.works[i]);
@@ -340,8 +311,6 @@ export class CalendarView {
     return el('section', { class: 'cal-card cal-card--colors' }, children);
   }
 
-  // ───────────── 最常画的系列 ─────────────
-
   private seriesCard(stats: YearStats): HTMLElement {
     const top = stats.series.slice(0, 5);
     const max = top[0]?.count ?? 1;
@@ -362,7 +331,6 @@ export class CalendarView {
   }
 }
 
-/** 某一天（YYYY-MM-DD）画的作品：给“导出”和别处用 */
 export function worksOn(works: readonly Work[], key: string): Work[] {
   return works.filter((w) => {
     const d = workDay(w);

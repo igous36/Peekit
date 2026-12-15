@@ -1,4 +1,5 @@
-// 2026-11-18：计数圆环外圈的主题色——翻动中用主色快速跟，停下再抓完整的
+// Tests for the counter ring palette loader
+
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PaletteLoader, fallbackPalette } from './palette-loader';
 import { orbitStep, ORBIT_DEG, ORBIT_MAX_STEP } from '../view/counter';
@@ -16,7 +17,7 @@ describe('主题色加载', () => {
     const p = new PaletteLoader((c, fast) => calls.push([c, fast]));
     const a = work('a', '#C27F4B', 'data:,'), b = work('b', '#4B7FC2', 'data:,');
     p.request(a, true);
-    p.request(a, true); // 同一幅、还在动：不重复
+    p.request(a, true);
     p.request(b, true);
     expect(calls.length).toBe(2);
     expect(calls[0]).toEqual([fallbackPalette(a), true]);
@@ -29,13 +30,13 @@ describe('主题色加载', () => {
     const p = new PaletteLoader((c, fast) => calls.push([c, fast]));
     const a = work('a', '#C27F4B', 'data:,'), b = work('b', '#4B7FC2', 'data:,');
     p.request(a, true);
-    p.request(a, false); // 停在 a
+    p.request(a, false);
     expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(200);
     await vi.waitFor(() => expect(calls.length).toBe(2));
-    expect(calls[1][1]).toBe(false); // 慢过渡
+    expect(calls[1][1]).toBe(false);
     p.request(b, true);
-    p.request(a, true); // 翻回 a：缓存
+    p.request(a, true);
     expect(calls[calls.length - 1][0]).toEqual(calls[1][0]);
     p.request(a, false);
     expect(vi.getTimerCount()).toBe(0);

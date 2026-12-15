@@ -1,4 +1,5 @@
-// 2026-11-28：撤销 / 重做
+// Tests for undo and redo
+
 import { describe, it, expect } from 'vitest';
 import { SnapshotHistory } from './history';
 

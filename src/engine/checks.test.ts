@@ -1,4 +1,5 @@
-// 2026-11-20：画师自检（翻转 / 灰度 / 模糊）
+// Tests for artist checks
+
 import { describe, it, expect } from 'vitest';
 import { NO_CHECKS, anyCheck, checkFromKey, toggleCheck } from './checks';
 

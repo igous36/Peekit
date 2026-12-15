@@ -1,41 +1,25 @@
-// 左上角的手写字标：预览里是「Peekit」，情绪板里换成两行的「Mood / boards」。
-// 都是圆头单线连笔，路径由设计稿的落笔点经 Catmull-Rom 转成三次贝塞尔得到（设计稿：claude.ai Design 画布「Peekit Logo」）。
-// 两个字标的框一样大（440 × 190 viewBox 单位），在标题栏里互换时位置、大小不跳。
-// 描边 / 填充都用 currentColor，浅色、深色、全屏跟着所在行的文字色走。
-//
-// 进出情绪板时新字标按笔顺写出来（writeMark）：路径设 pathLength = 1，用 Web Animations 把 stroke-dashoffset 从 1 推到 0。
-// 时间在 tokens.ts 的 wordmarkWrite。
+// Handwritten wordmark
 
 import { wordmarkWrite } from '../tokens';
 
-/** 标题栏里字标的高度（px）：和原来 15px 文字字标的视觉分量相当 */
 export const WORDMARK_HEIGHT = 26;
 
 export interface MarkStroke {
   d: string;
-  /** 书写：[开始, 时长]（ms，从 delay 之后算） */
   write: readonly [number, number];
-  /** 缓动，默认 wordmarkWrite.ease */
   ease?: string;
 }
 
 export interface Mark {
   viewBox: { x: number; y: number; w: number; h: number };
-  /** 笔画粗细（viewBox 单位，标题栏用的值） */
   stroke: number;
   strokes: readonly MarkStroke[];
-  /** 圆点（i 的点）：圆心，半径 = 笔画 × k；书写时最后弹出来 */
   dot?: { cx: number; cy: number; k: number; write: readonly [number, number] };
-  /** 读屏名字的 i18n 键 */
   aria: string;
 }
 
 const W = wordmarkWrite;
 
-/**
- * 「Peekit」：一笔从 P 的圈起笔，绕回竖画、连写 e e k i t；i 的点和 t 的横另起。
- * 笔画：设计稿常规 14，标题栏里只有 26px 高，加粗到 16 才不发虚。
- */
 export const PEEKIT: Mark = {
   viewBox: { x: 44, y: 22, w: 440, h: 190 },
   stroke: 16,
@@ -50,10 +34,6 @@ export const PEEKIT: Mark = {
   aria: 'app.name',
 };
 
-/**
- * 情绪板里的「Mood / boards」：两行错开，boards 往右缩进，b 的上圈卡在上一行 o 和 d 之间；Mood、boards 各一笔。
- * 笔画按「笔画 ÷ 小写字高」对齐 Peekit（约 0.2）：设计稿 9，标题栏里同样加粗 2，用 11。
- */
 export const MOOD_BOARDS: Mark = {
   viewBox: { x: 0, y: 0, w: 440, h: 190 },
   stroke: 11,
@@ -64,14 +44,12 @@ export const MOOD_BOARDS: Mark = {
   aria: 'board.menu',
 };
 
-/** 给定高度（px）时字标的宽度，保持 viewBox 比例 */
 export function markWidth(mark: Mark, height: number): number {
   return Math.round(((height * mark.viewBox.w) / mark.viewBox.h) * 10) / 10;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
 
-/** 建字标的 SVG 节点（只建一次）；读屏读 aria-label（由 data-i18n-aria 填） */
 export function markSvg(mark: Mark, height: number, className = ''): SVGSVGElement {
   const v = mark.viewBox;
   const svg = document.createElementNS(NS, 'svg');
@@ -89,7 +67,6 @@ export function markSvg(mark: Mark, height: number, className = ''): SVGSVGEleme
   mark.strokes.forEach((s, i) => {
     const p = document.createElementNS(NS, 'path');
     p.setAttribute('d', s.d);
-    // 书写动画按路径长度的比例画虚线：整条路径记成 1
     p.setAttribute('pathLength', '1');
     p.dataset.stroke = String(i);
     svg.append(p);
@@ -111,10 +88,6 @@ export function markSvg(mark: Mark, height: number, className = ''): SVGSVGEleme
 
 const reducedMotion = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-/**
- * 把字标按笔顺写出来：每一笔在 delay + 开始时刻起笔，写之前看不见（fill: backwards）。
- * 再次调用会从头重写；系统开了“减少动态效果”时直接显示整个字标。
- */
 export function writeMark(svg: SVGSVGElement, mark: Mark, delay: number = wordmarkWrite.delay): void {
   for (const a of svg.getAnimations({ subtree: true })) a.cancel();
   if (reducedMotion?.matches) return;

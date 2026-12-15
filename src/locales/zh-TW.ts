@@ -1,5 +1,5 @@
-// 繁体中文（2026-11-18 新增，台湾用语：匯入、檔案、資料夾、縮圖、重新整理、復原…）。
-// 键和简体中文（i18n.ts 的 zh）一致，占位符 {n} {name} 等原样保留。
+// Traditional Chinese strings
+
 import type { MessageKey } from '../i18n';
 
 export const zhTW: Record<MessageKey, string> = {
@@ -175,7 +175,6 @@ export const zhTW: Record<MessageKey, string> = {
   'prefs.update': '更新',
   'prefs.autoUpdate': '自動檢查更新',
   'prefs.autoUpdateHint': '啟動時查詢有沒有新版本',
-  // 情绪板（2026-11-18）
   'hint.lift': '長按畫作 · 拖進情緒板',
   'board.menu': '情緒板',
   'board.new': '新增情緒板',

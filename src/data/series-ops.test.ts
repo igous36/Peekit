@@ -1,3 +1,5 @@
+// Tests for series editing
+
 import { describe, it, expect, beforeAll } from 'vitest';
 import { sampleLibrary } from './sample';
 import {
@@ -102,7 +104,7 @@ describe('编辑卡快照：取消时恢复、判断有没有改动（2026-11-17
 
     setCustomTitle(lib, 0, '新标题');
     expect(editChanged(snap, lib)).toBe(true);
-    setCustomTitle(lib, 0, ''); // 改回去：没有改动
+    setCustomTitle(lib, 0, '');
     expect(editChanged(snap, lib)).toBe(false);
 
     const old = lib.series[0].name;

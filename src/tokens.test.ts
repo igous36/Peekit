@@ -1,8 +1,8 @@
-// 2026-11-18：超椭圆圆角的半径补偿
+// Tests for design tokens
+
 import { describe, it, expect } from 'vitest';
 import { CORNER_K, cornerScale, tokenCss } from './tokens';
 
-/** superellipse(K) 的角，在对角线方向上角尖到曲线的距离（半径 r） */
 const depth = (k: number, r: number) => {
   const n = 2 ** k;
   return Math.SQRT2 * r * (1 - 2 ** (-1 / n));
@@ -43,7 +43,6 @@ describe('按界面语言换中日韩字体（2026-11-18）', () => {
     expect(css).toContain(':root:lang(zh-TW){--font-family-sans:');
     expect(sansByLang.ja).toContain('Yu Gothic UI');
     expect(sansByLang['zh-TW']).toContain('Microsoft JhengHei');
-    // 不打包字体：都是系统自带字体，最后退回 sans-serif
     for (const f of Object.values(sansByLang)) expect(f.endsWith('sans-serif')).toBe(true);
   });
 });

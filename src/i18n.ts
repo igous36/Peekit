@@ -1,9 +1,4 @@
-// 界面语言。默认跟随系统，切换后记在 localStorage。
-// 静态文案用 data-i18n* 属性标记，切换语言时 applyI18n() 统一刷新；每帧渲染的动态文案直接调用 t()。
-//
-// 2026-11-18：从中文 / English 扩到 12 种——联合国工作语言（中、英、法、俄、西、阿）加德、意、韩、葡，再加日语、繁体中文。
-// 中文、英文在这个文件里（中文是基准，键以它为准）；其余在 locales/ 下，每种一个文件。
-// 阿拉伯语只翻译文字，界面布局不做从右到左的镜像（时间轴、卡片的左右有方向含义）。
+// UI language and translations
 
 import { ar } from './locales/ar';
 import { de } from './locales/de';
@@ -16,7 +11,6 @@ import { ru } from './locales/ru';
 import { ja } from './locales/ja';
 import { zhTW } from './locales/zh-TW';
 
-/** zh = 简体中文，zh-TW = 繁体中文 */
 export type Lang = 'zh' | 'zh-TW' | 'en' | 'ar' | 'de' | 'es' | 'fr' | 'it' | 'ja' | 'ko' | 'pt' | 'ru';
 
 const zh = {
@@ -75,7 +69,6 @@ const zh = {
   'import.failed': '导入失败：{msg}',
   'import.desktopOnly': '导入只能在桌面版里使用',
   'dialog.images': '图片',
-  // 2026-11-17：放大查看、全屏、时间轴月份、预览集
   'hint.magnify': '向上拖动或滚轮上滑 · 放大',
   'fullscreen.hint': '双击或按 Esc 退出全屏',
   'window.exitFullscreen': '退出全屏',
@@ -151,7 +144,6 @@ const zh = {
   'editor.seriesCaption': '所属系列',
   'editor.showAllSeries': '展开全部 {n} 个系列',
   'editor.collapseSeries': '收起系列',
-  // 2026-11-18：查看菜单、刷新、右键预览集
   'menu.view': '查看',
   'view.colorScheme': '颜色模式',
   'view.language': '界面语言',
@@ -165,7 +157,6 @@ const zh = {
   'ctx.deleteSet': '删除预览集',
   'sets.copyName': '{name} 副本',
   'sets.duplicated': '已创建副本「{name}」',
-  // 2026-11-18：左上角计数（圆环 / 文字）
   'counter.label': '第 {i} 幅，共 {n} 幅',
   'counter.toText': '点击显示为数字',
   'counter.toRing': '点击显示为圆环',
@@ -195,7 +186,6 @@ const zh = {
   'prefs.update': '更新',
   'prefs.autoUpdate': '自动检查更新',
   'prefs.autoUpdateHint': '启动时查询有没有新版本',
-  // 情绪板（2026-11-18）
   'hint.lift': '长按画作 · 拖进情绪板',
   'board.menu': '情绪板',
   'board.new': '新建情绪板',
@@ -241,7 +231,6 @@ const zh = {
   'board.pickHint': '点一个格子，把这张加进情绪板',
   'board.dragSeries': '按住拖动即可把整个系列加进情绪板',
   'board.mergeSel': '合成一个新集合（{n} 张）',
-  // 2026-11-20：星级、画师自检、命令面板、降低透明度
   'rating.set': '评为 {n} 星（按 {n}）',
   'rating.toast': '已评为 {stars}',
   'rating.cleared': '已清除星级',
@@ -666,7 +655,6 @@ const en: Record<MessageKey, string> = {
   'prefs.update': 'Updates',
   'prefs.autoUpdate': 'Check for updates automatically',
   'prefs.autoUpdateHint': 'Checks for a new version on startup',
-  // 情绪板（2026-11-18）
   'hint.lift': 'Hold a painting · drag it to a mood board',
   'board.menu': 'Mood boards',
   'board.new': 'New mood board',
@@ -965,10 +953,8 @@ export const MESSAGES: Record<Lang, Record<MessageKey, string>> = {
   zh, 'zh-TW': zhTW, en, ar, de, es, fr, it, ja, ko, pt, ru,
 };
 
-/** 菜单里的顺序：简体中文、繁体中文、English，其余按英文名排序 */
 export const LANGS: readonly Lang[] = ['zh', 'zh-TW', 'en', 'ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'ru'];
 
-/** 每种语言自己的名字（语言菜单里的主标签） */
 export const LANG_NATIVE: Record<Lang, string> = {
   zh: '简体中文',
   'zh-TW': '繁體中文',
@@ -984,22 +970,18 @@ export const LANG_NATIVE: Record<Lang, string> = {
   ru: 'Русский',
 };
 
-/** <html lang> 用的语言标签 */
 export const langTag = (l: Lang): string => (l === 'zh' ? 'zh-CN' : l);
 
-/** 语言名字查询用的代码（简体 / 繁体要分开问） */
 const displayCode = (l: Lang): string => (l === 'zh' ? 'zh-Hans' : l === 'zh-TW' ? 'zh-Hant' : l);
 
 let localNames: { lang: Lang; names: Intl.DisplayNames | null } | null = null;
 
-/** 语言 l 在当前界面语言里叫什么（语言菜单里灰色的副标签）；系统不支持时返回空串 */
 export function langLocalName(l: Lang): string {
   if (localNames?.lang !== current) {
     let names: Intl.DisplayNames | null = null;
     try {
       names = new Intl.DisplayNames([langTag(current)], { type: 'language' });
     } catch {
-      /* 不支持 Intl.DisplayNames */
     }
     localNames = { lang: current, names };
   }
@@ -1016,10 +998,6 @@ const LANG_KEY = 'peekit:lang';
 let current: Lang = detect();
 const listeners = new Set<(l: Lang) => void>();
 
-/**
- * 系统语言（如 zh-CN、pt-BR、de）对应的界面语言；不支持的用英文。
- * 中文分简繁：明确写了繁体（zh-Hant）或台湾 / 香港 / 澳门（zh-TW / HK / MO）用繁体，其余用简体
- */
 export function langFromLocale(locale: string): Lang {
   const lc = locale.toLowerCase().replace(/_/g, '-');
   if (lc === 'zh' || lc.startsWith('zh-')) return /^zh-(hant|tw|hk|mo)(-|$)/.test(lc) ? 'zh-TW' : 'zh';
@@ -1032,14 +1010,12 @@ function detect(): Lang {
     const saved = localStorage.getItem(LANG_KEY);
     if (isLang(saved)) return saved;
   } catch {
-    /* 读不到就跟随系统 */
   }
   return langFromLocale(typeof navigator !== 'undefined' ? navigator.language || '' : '');
 }
 
 export const lang = (): Lang => current;
 
-/** 取文案；{name} 占位符用 params 替换 */
 export function t(key: MessageKey, params?: Record<string, string | number>, l: Lang = current): string {
   let s = MESSAGES[l][key];
   if (params) for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v));
@@ -1052,7 +1028,6 @@ export function setLang(l: Lang): void {
   try {
     localStorage.setItem(LANG_KEY, l);
   } catch {
-    /* 存不了就只在本次生效 */
   }
   if (typeof document !== 'undefined') {
     document.documentElement.lang = langTag(l);
@@ -1065,7 +1040,6 @@ export function onLangChange(fn: (l: Lang) => void): void {
   listeners.add(fn);
 }
 
-/** 刷新 root 里所有带 data-i18n* 属性的静态文案 */
 export function applyI18n(root: ParentNode): void {
   for (const el of root.querySelectorAll<HTMLElement>('[data-i18n]')) {
     el.textContent = t(el.dataset.i18n as MessageKey);
@@ -1081,7 +1055,6 @@ export function applyI18n(root: ParentNode): void {
   }
 }
 
-/** 启动时调用一次：设置 <html lang> */
 export function initI18n(): void {
   document.documentElement.lang = langTag(current);
 }

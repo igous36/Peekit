@@ -1,9 +1,4 @@
-//! 模块文件：放在 GitHub Release（tag ai-siglip2-1）上，下载到 %LOCALAPPDATA%\app.peekit\ai\siglip2-1\。
-//! 每个文件的大小和 SHA-256 写死在这里，下载完逐个校验，对不上就删掉重下；全部对上才写 installed 标记。
-//! 下载到一半断了，下次从 .part 接着下（Range）。
-//!
-//! 换模型或换文件时：新的 PACK 名字（新目录、新 tag），旧目录在 prepare 时删掉。
-//! 本地测试：环境变量 PEEKIT_AI_BASE 换下载地址（比如 proto/ai-search 里起的本地服务）。
+// Downloads and verifies the AI module files
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -15,7 +10,6 @@ use sha2::{Digest, Sha256};
 pub const PACK: &str = "siglip2-1";
 const BASE_URL: &str = "https://github.com/igous36/Peekit/releases/download/ai-siglip2-1";
 const MARKER: &str = "installed";
-/// 删模块时 onnxruntime.dll 可能还在进程里删不掉：留这个标记，下次启动时整个目录删掉
 const REMOVED: &str = "removed";
 
 pub struct PackFile {
@@ -24,7 +18,6 @@ pub struct PackFile {
     pub sha256: &'static str,
 }
 
-/// VC++ 运行库（onnxruntime.dll 要用，没装 VC++ 的电脑上也能跑）+ onnxruntime 1.21（微软官方，CPU 用）+ SigLIP 2 base
 pub const FILES: &[PackFile] = &[
     PackFile { name: "vcruntime140.dll", size: 124544, sha256: "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066" },
     PackFile { name: "vcruntime140_1.dll", size: 49792, sha256: "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f" },
@@ -36,7 +29,6 @@ pub const FILES: &[PackFile] = &[
     PackFile { name: "siglip2-text-int8.onnx", size: 283438275, sha256: "3a0603d3a00c05a80a6ded4743c16aaac7b1e62cdcc7e362e7ce418659b96400" },
 ];
 
-/// 按顺序预加载的运行库（onnxruntime.dll 依赖它们；先按完整路径载入，系统找依赖时直接用已经载入的）
 pub const RUNTIME_DEPS: &[&str] = &["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll"];
 pub const RUNTIME: &str = "onnxruntime.dll";
 pub const TOKENIZER: &str = "siglip2-tokenizer.json";
@@ -47,7 +39,6 @@ pub fn total_size() -> u64 {
     FILES.iter().map(|f| f.size).sum()
 }
 
-/// 目前只有 Windows x64 的 onnxruntime
 pub const SUPPORTED: bool = cfg!(all(windows, target_arch = "x86_64"));
 
 pub fn root(app_local_data: &Path) -> PathBuf {
@@ -62,13 +53,11 @@ pub fn index_path(app_local_data: &Path) -> PathBuf {
     root(app_local_data).join(format!("{PACK}-index.bin"))
 }
 
-/// 已经装好：标记在、每个文件大小对（启动时不再算 SHA-256，下载时已经校验过）
 pub fn installed(dir: &Path) -> bool {
     dir.join(MARKER).exists()
         && FILES.iter().all(|f| std::fs::metadata(dir.join(f.name)).map(|m| m.len() == f.size).unwrap_or(false))
 }
 
-/// 启动时清理：删过的模块、旧版本（别的 PACK 名字）的目录和索引
 pub fn cleanup(app_local_data: &Path) {
     let root = root(app_local_data);
     let Ok(entries) = std::fs::read_dir(&root) else { return };
@@ -83,7 +72,6 @@ pub fn cleanup(app_local_data: &Path) {
     }
 }
 
-/// 删除模块：能删的都删；onnxruntime.dll 在用时删不掉，留标记下次启动再删
 pub fn remove(app_local_data: &Path) -> Result<(), String> {
     let dir = dir(app_local_data);
     let _ = std::fs::remove_file(index_path(app_local_data));
@@ -108,7 +96,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// 下载全部文件。progress(已下字节, 总字节) 最多每 150ms 调一次；cancel 置位后尽快停下（.part 留着下次接着下）
 pub async fn download(dir: &Path, cancel: &AtomicBool, mut progress: impl FnMut(u64, u64)) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(dir.join(REMOVED));
@@ -129,7 +116,6 @@ pub async fn download(dir: &Path, cancel: &AtomicBool, mut progress: impl FnMut(
             continue;
         }
         let part = dir.join(format!("{}.part", f.name));
-        // 接着上次下到一半的：先把已有的部分算进校验
         let mut hasher = Sha256::new();
         let mut have = 0u64;
         if let Ok(mut file) = std::fs::File::open(&part) {
@@ -155,7 +141,6 @@ pub async fn download(dir: &Path, cancel: &AtomicBool, mut progress: impl FnMut(
             }
             let mut resp = req.send().await.map_err(|e| format!("连接失败：{e}"))?;
             if have > 0 && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-                // 服务器不支持断点续传：从头来
                 hasher = Sha256::new();
                 have = 0;
                 let _ = std::fs::remove_file(&part);
@@ -201,7 +186,6 @@ mod tests {
         for name in RUNTIME_DEPS.iter().chain([RUNTIME, TOKENIZER, VISION, TEXT].iter()) {
             assert!(FILES.iter().any(|f| f.name == *name), "清单里缺 {name}");
         }
-        // 约 430MB
         assert!((400_000_000..460_000_000).contains(&total_size()));
     }
 
@@ -218,7 +202,6 @@ mod tests {
         cleanup(&base);
         assert!(!old.exists());
         assert!(!root(&base).join("clip-0-index.bin").exists());
-        // 当前版本下到一半的留着（下次接着下）
         assert!(cur.join("a.part").exists());
         std::fs::write(cur.join(REMOVED), b"").unwrap();
         cleanup(&base);

@@ -1,4 +1,5 @@
-// 韩语（2026-11-18 新增）。键和中文（i18n.ts 的 zh）一致，占位符 {n} {name} 等原样保留。
+// Korean strings
+
 import type { MessageKey } from '../i18n';
 
 export const ko: Record<MessageKey, string> = {
@@ -174,7 +175,6 @@ export const ko: Record<MessageKey, string> = {
   'prefs.update': '업데이트',
   'prefs.autoUpdate': '자동으로 업데이트 확인',
   'prefs.autoUpdateHint': '시작할 때 새 버전이 있는지 확인합니다',
-  // 情绪板（2026-11-18）
   'hint.lift': '작품을 길게 누르기 · 무드보드로 드래그',
   'board.menu': '무드보드',
   'board.new': '새 무드보드',

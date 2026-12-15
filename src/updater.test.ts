@@ -1,3 +1,5 @@
+// Tests for the updater
+
 import { describe, expect, it, vi } from 'vitest';
 import { Updater, errorText, percentOf, shouldAnnounce, type DownloadEvent, type UpdateHandle, type UpdateState } from './updater';
 
@@ -121,7 +123,6 @@ describe('Updater.install', () => {
     expect(log).toEqual(['download']);
     expect(order).toEqual([]);
     expect(up.state).toMatchObject({ kind: 'available', version: '0.1.4' });
-    // 2026-11-18 实测踩过：自测下载完又弹了提示，点“更新”就真的装上了
     expect(shouldAnnounce(up.state, null)).toBe(false);
   });
 
@@ -131,7 +132,6 @@ describe('Updater.install', () => {
     await up.check();
     states.length = 0;
     await up.install();
-    // 开始一次 + Started 一次（0%）+ 1%…100% 各一次 + 安装中
     expect(states.length).toBe(1 + 1 + 100 + 1);
   });
 

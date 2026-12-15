@@ -1,3 +1,5 @@
+// Tests for the Artikit widget feed
+
 import { describe, expect, it } from 'vitest';
 import { buildFeed, feedWorkId, findFeedBoard, findFeedWork, fnv1a64, miniThumbName } from './artikit-feed';
 import { sampleLibrary } from './sample';
@@ -7,7 +9,6 @@ describe('Artikit 作品摘要', () => {
   it('哈希和 Rust 端一致', () => {
     expect(fnv1a64('')).toBe('cbf29ce484222325');
     expect(fnv1a64('a')).toBe('af63dc4c8601ec8c');
-    // 和 src-tauri/src/artikit.rs 的 thumb_name_matches_frontend 同一个例子
     expect(miniThumbName('C:\\画\\a.png', 1700000000123.9, 42)).toBe(MINI);
   });
 

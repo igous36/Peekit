@@ -1,8 +1,6 @@
-/* 颜色、玻璃、圆角、阴影、字体变量由 tokens.ts 的 applyTokens() 写到 :root。
-   这里只放静态样式；每帧变化的值（transform / opacity / filter 等）由 JS 写行内样式。 */
+/* Peekit styles */
 
 :root {
-  /* 舞台单位：1440×900 下约 8.64px */
   --u: min(1vh, 0.6vw);
 }
 
@@ -12,7 +10,6 @@
   box-sizing: border-box;
 }
 
-/* 作者样式里的 display 会盖过 hidden 属性，这里统一兜底 */
 [hidden] {
   display: none !important;
 }
@@ -87,10 +84,6 @@ button:focus-visible {
   cursor: pointer;
 }
 
-/* ───────────── 舞台 ───────────── */
-
-/* ⚠️ 从玻璃格往上到舞台的祖先（.glass-grid / .camera / .stage）
-   不能有 opacity、filter、mask、clip-path，否则 backdrop-filter 失效。只用 transform。 */
 .stage {
   position: absolute;
   inset: 0;
@@ -129,13 +122,9 @@ button:focus-visible {
   backdrop-filter: var(--glass-blur);
   border: var(--glass-border);
   box-shadow: var(--glass-highlight);
-  /* 避让时每帧改 scale：固定栅格比例，只让 GPU 缩放 */
   will-change: transform;
 }
 
-/* 性能（第 6 阶段实测）：画作、缩略图、镜头每帧都在改 scale，
-   不加 will-change 时 Chromium 会按新比例重新栅格化整张图。
-   will-change: transform 不会形成 backdrop root，不影响玻璃的 backdrop-filter。 */
 .camera {
   will-change: transform;
 }
@@ -171,7 +160,6 @@ button:focus-visible {
   overflow: hidden;
 }
 
-/* 画作阴影：两层预渲染的固定阴影（中间 / 侧边两档），每帧只改透明度，不重绘 */
 .art-shadow {
   position: absolute;
   inset: 0;
@@ -200,7 +188,6 @@ button:focus-visible {
   object-fit: cover;
 }
 
-/* HANDOFF §8 图片读取失败：color-chip 底色 + 一行小字 */
 .art-canvas > .art-broken {
   position: absolute;
   inset: 0;
@@ -213,7 +200,6 @@ button:focus-visible {
   text-align: center;
 }
 
-/* 画作 / 缩略图边缘的一圈细白描边 */
 .art::after,
 .thumb::after {
   content: '';
@@ -231,8 +217,6 @@ button:focus-visible {
   box-shadow: inset 0 0 0 1px var(--color-thumb-edge);
 }
 
-/* ───────────── 窗口与字标 ───────────── */
-
 .drag-region {
   position: absolute;
   left: 0;
@@ -242,7 +226,6 @@ button:focus-visible {
   z-index: 4;
 }
 
-/* 字标跟在左上角菜单按钮后面，和窗口按钮同一行（中心 y = 32） */
 .wordmark {
   position: absolute;
   left: 64px;
@@ -259,9 +242,6 @@ button:focus-visible {
   display: flex;
   align-items: center;
 }
-
-/* ───────────── 预览集胶囊（字标旁边，2026-11-17 新增） ─────────────
-   灰底上的文字按钮：悬停出现白色圆底（和窗口按钮一致），点开是预览集列表 */
 
 .set-switch {
   position: relative;
@@ -322,8 +302,6 @@ button:focus-visible {
   max-width: 320px;
 }
 
-/* 手写字标（2026-11-18，view/wordmark.ts）：SVG 单线，颜色跟着 .wordmark 的文字色（currentColor）。
-   SVG 盒子里基线偏下（大写 P、k 的圈在上面），整行居中时手写字会比旁边的胶囊文字低，往上提一点对齐基线 */
 .wordmark-name {
   display: block;
   flex-shrink: 0;
@@ -334,8 +312,6 @@ button:focus-visible {
   font: var(--font-mono);
   color: var(--color-text-on-bg);
 }
-
-/* ───────────── 左上角菜单（三道杠） ───────────── */
 
 .app-menu {
   position: absolute;
@@ -431,16 +407,12 @@ button:focus-visible {
   background: var(--color-chip);
 }
 
-/* 外观三档：按字数分宽度、不换行（“跟随系统”比“浅色”长），面板放不下时自己变宽 */
 .menu-langs--3 .menu-lang {
   flex: 1 1 auto;
   padding: 0 10px;
   white-space: nowrap;
 }
 
-/* ───── 进出二级视图的过渡（2026-11-17 新增） ─────
-   面板高度从旧值过渡到新值；旧内容挪进 .menu-ghost 叠在上面滑出淡出，新内容从另一侧滑入。
-   时长和 menu.ts 的 VIEW_MS 一致。 */
 .menu-panel.is-sliding-fwd,
 .menu-panel.is-sliding-back {
   overflow: hidden;
@@ -501,7 +473,6 @@ button:focus-visible {
   }
 }
 
-/* 菜单项的前后附件：前面 16px 图标位（勾 / 加号 / 返回），后面作品数、“当前”、箭头 */
 .menu-lead {
   display: inline-flex;
   flex-shrink: 0;
@@ -559,7 +530,6 @@ button:focus-visible {
   overflow-y: auto;
 }
 
-/* 预览集一行：名字（点了切换）+ 改名 + 删除 */
 .menu-set {
   display: flex;
   align-items: center;
@@ -596,7 +566,6 @@ button:focus-visible {
   padding: 4px 6px;
 }
 
-/* 多选（2026-11-28）：Ctrl / Shift 点中的行整行淡淡地染上强调色，左边一条强调色细条 */
 .menu-set.is-picked {
   border-radius: var(--radius-tile);
   background: color-mix(in srgb, var(--color-accent) 16%, transparent);
@@ -607,7 +576,6 @@ button:focus-visible {
   background: transparent;
 }
 
-/* 列表折叠：“展开其余 N 个” / “收起”，灰字，箭头展开时朝上 */
 .menu-item--fold {
   color: var(--color-text-secondary);
 }
@@ -635,8 +603,6 @@ button:focus-visible {
   outline-color: var(--color-text);
 }
 
-/* 编辑态：系列多时卡片比较高，窗口矮（最小 600px）时在卡片里滚动，不压到底部时间轴
-   （206 = 卡片 top 68 + 上下内边距 38 + 时间轴区域 100） */
 .info-editor {
   max-height: calc(100vh - 206px);
   overflow-x: hidden;
@@ -644,9 +610,6 @@ button:focus-visible {
   scrollbar-width: thin;
 }
 
-/* ───── 所属系列：多于 3 个时收起（2026-11-17 新增） ─────
-   收起时前 3 个正常显示，第 4 个磨砂渐隐（模糊 + 往下渐隐，点它也能展开），其余隐藏；
-   下面一行左边“+ 新建系列”，右边 ⌄ 展开 / ⌃ 收起。展开收起时芯片区高度过渡，和 info.ts 的 EXPAND_MS 一致。 */
 .series-chips-wrap.is-animating {
   overflow: hidden;
   transition: height 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -712,8 +675,6 @@ button:focus-visible {
   transform: rotate(180deg);
 }
 
-/* ───────────── 放大查看 / 全屏（2026-11-17 新增） ───────────── */
-
 .magnifier {
   position: absolute;
   inset: 0;
@@ -721,17 +682,14 @@ button:focus-visible {
   pointer-events: none;
 }
 
-/* 按全屏框排版，每帧只改 transform / opacity；圆角、阴影和中间画作一致，全屏时去掉 */
 .mag-frame {
   position: absolute;
   overflow: hidden;
-  /* 实际圆角按帧设（magnifier.ts，交接时和卡片一样）；阴影在单独的 .mag-shadow 上 */
   border-radius: 16px;
   transform-origin: 50% 50%;
   visibility: hidden;
 }
 
-/* 放大层的阴影（2026-11-18）：按卡片大小排版，交接时和卡片的阴影完全一样，之后跟着放大 */
 .mag-shadow {
   position: absolute;
   border-radius: var(--radius-art);
@@ -746,14 +704,11 @@ button:focus-visible {
   box-shadow: none;
 }
 
-/* 放大时信息卡和时间轴整体淡出（每帧改 opacity，给它们自己的合成层） */
 .info,
 .timeline {
   will-change: opacity;
 }
 
-/* 全屏：顶栏默认隐藏，鼠标到顶部左半边浮出菜单和字标，右半边浮出窗口按钮；
-   菜单开着或键盘焦点在里面时也保持显示 */
 .app.is-fullscreen .drag-region {
   display: none;
 }
@@ -783,7 +738,6 @@ button:focus-visible {
   pointer-events: none;
 }
 
-/* 胶囊自己设了 pointer-events: auto，全屏隐藏时要单独关掉，否则看不见也点得到 */
 .app.is-fullscreen .set-switch {
   pointer-events: none;
 }
@@ -794,7 +748,6 @@ button:focus-visible {
   pointer-events: auto;
 }
 
-/* 全屏的深色底（放大层里，跟着 fs 淡入；不透明度由 JS 每帧写） */
 .mag-backdrop {
   position: absolute;
   inset: 0;
@@ -802,9 +755,6 @@ button:focus-visible {
   visibility: hidden;
 }
 
-/* 全屏是深色底：浮出来的顶栏图标和文字（含 Peekit 字标）换成和按钮一样的浅色，悬停时纯白、圆底半透明白；
-   关闭按钮悬停反过来用白底黑叉。这里用的都是不随深浅模式变的 on-dark 颜色
-   （深色模式下 color-surface 是深灰、color-text 是浅色，不能拿来用） */
 .app.is-fullscreen .wordmark,
 .app.is-fullscreen .counter,
 .app.is-fullscreen .set-chip,
@@ -836,10 +786,6 @@ button:focus-visible {
 .app.is-fullscreen .win-btn:focus-visible::before {
   box-shadow: 0 0 0 2px var(--color-on-dark-strong);
 }
-
-/* ───────────── 窗口按钮 ─────────────
-   贴近窗口顶边（中心 y = 32），图标直接放在灰底上。
-   点击区 44×44，可见的圆底 36px；关闭悬停用黑底白叉，不引入红色。 */
 
 .window-controls {
   position: absolute;
@@ -905,8 +851,6 @@ button:focus-visible {
   box-shadow: 0 0 0 2px var(--color-text);
 }
 
-/* ───────────── 镜头刻度 ───────────── */
-
 .zoom-meter {
   position: absolute;
   left: 28px;
@@ -934,7 +878,6 @@ button:focus-visible {
   background: var(--color-meter-track);
 }
 
-/* 三档刻度（2026-11-17）：中间一道短横线 = 单幅；竖条以中点为原点往上（放大）/ 往下（系列）长 */
 .meter-mid {
   position: absolute;
   left: 50%;
@@ -957,7 +900,6 @@ button:focus-visible {
   transform: scaleY(0);
 }
 
-/* 黄点：外层和轨道一样高，translateY(±50%) 正好到上下两端；颜色和时间轴的指示条一致 */
 .meter-knob-pos {
   position: absolute;
   inset: 0;
@@ -975,10 +917,6 @@ button:focus-visible {
   box-shadow: 0 0 0 2px var(--color-bg), 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
-/* ───────────── 系列标题胶囊 ───────────── */
-
-/* 性能：这几个界面元素每帧都在变 transform / opacity，给它们自己的合成层，
-   否则每帧都要重绘整个窗口的根层（连带信息卡、时间轴的大阴影） */
 .series-pill,
 .info-slide,
 .tl-indicator-pos,
@@ -990,7 +928,6 @@ button:focus-visible {
 .series-pill {
   position: absolute;
   left: 50%;
-  /* 底边对齐 50% − 38.5u，transform 里的 −100% 负责把底边拉到这条线上 */
   top: calc(50% - 38.5 * var(--u));
   z-index: 6;
   display: flex;
@@ -1008,7 +945,6 @@ button:focus-visible {
 }
 
 .pill-name {
-  /* 文件夹层级名可能很长（「插画-2024-夏」），超出用省略号 */
   max-width: min(40vw, 360px);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1021,7 +957,6 @@ button:focus-visible {
   color: var(--color-text-secondary);
 }
 
-/* 系列太长时缩略图分页：胶囊里的“‹ 2 / 5 ›”。按钮可见部分小，点击区仍是 44px 高 */
 .pill-pager {
   display: none;
   align-items: center;
@@ -1049,7 +984,6 @@ button:focus-visible {
   color: var(--color-text-secondary);
 }
 
-/* 系列只有 1 幅时的说明：在胶囊右侧，直接压在灰底上 */
 .pill-note {
   display: none;
   position: absolute;
@@ -1062,11 +996,8 @@ button:focus-visible {
   pointer-events: none;
 }
 
-/* ───────────── 信息卡 ───────────── */
-
 .info {
   position: absolute;
-  /* HANDOFF 原为 top 24；右上角让给窗口按钮后下移到 68（按钮底边 54，下面留 14） */
   top: 68px;
   right: 24px;
   width: min(300px, calc(100% - 48px));
@@ -1110,7 +1041,6 @@ button:focus-visible {
   margin: 14px 0 4px;
   font: var(--font-title);
   letter-spacing: -0.01em;
-  /* 超长标题最多 2 行 */
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1124,7 +1054,6 @@ button:focus-visible {
   color: var(--color-text-secondary);
 }
 
-/* 设了自定义标题时显示的源文件名 */
 .info-source {
   display: none;
   margin: 4px 0 0;
@@ -1148,8 +1077,6 @@ button:focus-visible {
   font: var(--font-caption);
   color: var(--color-text-secondary);
 }
-
-/* ───────────── 信息卡 · 编辑态（SeriesEditor） ───────────── */
 
 .editor-caption {
   display: block;
@@ -1236,9 +1163,6 @@ button:focus-visible {
   cursor: pointer;
 }
 
-/* ───────────── 空状态 / 拖放 / 轻提示 ───────────── */
-
-/* 没有作品时：信息卡、时间轴、提示、系列胶囊、序号都隐藏，舞台只剩玻璃网格 */
 .app.is-empty .info,
 .app.is-empty .timeline,
 .app.is-empty .hint,
@@ -1302,7 +1226,6 @@ button:focus-visible {
   color: var(--color-surface);
 }
 
-/* 交互反馈（2026-11-17 新增）：悬停微微浮起、底色加深一点；按下缩一下；键盘焦点有外圈 */
 .empty-btn {
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 160ms ease,
     transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1391,8 +1314,6 @@ button:focus-visible {
   transform: translate(-50%, 0);
 }
 
-/* ───────────── 操作提示 ───────────── */
-
 .hint {
   position: absolute;
   left: 50%;
@@ -1418,8 +1339,6 @@ button:focus-visible {
   flex: none;
   opacity: 0.8;
 }
-
-/* ───────────── 时间轴 ───────────── */
 
 .timeline {
   position: absolute;
@@ -1496,7 +1415,6 @@ button:focus-visible {
   background: var(--color-tick-other);
 }
 
-/* 年份 / 月份标签（2026-11-17 起加月份）：年份用主文字色，月份用次要色，挤的时候月份隐藏 */
 .tl-labels {
   position: absolute;
   inset: 0;
@@ -1520,7 +1438,6 @@ button:focus-visible {
   display: none;
 }
 
-/* 指示条的定位层和轨道一样宽，translateX(p%) 就是沿轨道走 p% */
 .tl-indicator-pos {
   position: absolute;
   left: 0;
@@ -1540,14 +1457,12 @@ button:focus-visible {
   background: var(--color-accent);
   box-shadow: var(--shadow-indicator);
   transform: translateX(-50%);
-  /* 2026-11-17 起可以直接拖动：外层定位层不接收指针，黄条自己接收 */
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
   outline: none;
 }
 
-/* 黄条只有 8px 高：用伪元素把可点区域扩到 44 × 44 以上 */
 .tl-indicator::before {
   content: '';
   position: absolute;
@@ -1565,9 +1480,6 @@ button:focus-visible {
   box-shadow: var(--shadow-indicator), 0 0 0 5px var(--color-text);
 }
 
-/* ───────────── 右键菜单（2026-11-17 新增） ─────────────
-   和左上角菜单同一套样式（.menu-panel / .menu-item），固定定位在指针处，从指针那一角长出来。
-   全屏时用深色变量（tokens.ts 的 DARK_SCOPES）。 */
 .ctx-menu {
   position: fixed;
   z-index: 30;
@@ -1593,7 +1505,6 @@ button:focus-visible {
   cursor: default;
 }
 
-/* ───────────── 提示条里的“撤销”（2026-11-17 新增） ───────────── */
 .toast.has-action {
   padding-right: 6px;
   pointer-events: auto;
@@ -1616,9 +1527,6 @@ button:focus-visible {
   background: var(--color-divider);
 }
 
-/* ───────────── 关于 Peekit（2026-11-17 新增） ─────────────
-   参考传统软件的关于窗口：标题 + ✕，左边图标，右边名字 / 版本 / 作者，右下角两个按钮。
-   样式沿用信息卡（白卡、24px 圆角、面板阴影）。 */
 .about-scrim {
   position: absolute;
   inset: 0;
@@ -1735,9 +1643,6 @@ button:focus-visible {
   background: color-mix(in srgb, var(--color-text) 84%, var(--color-surface));
 }
 
-/* ───────────── 时间轴色条（2026-11-20，view/barcode.ts） ─────────────
-   悬停时间轴一会儿，胶囊上方浮出一张小白卡，里面是每幅主色连成的色条，左右和刻度轨道对齐。
-   当前位置一根带白边的细线，悬停时一根白色细线 + 上方一个小标签（标题 · 日期）。 */
 .tl-strip {
   position: absolute;
   bottom: calc(100% + 10px);
@@ -1819,7 +1724,6 @@ button:focus-visible {
   transition: opacity 120ms ease;
 }
 
-/* 色条浮起来时，同一高度的操作提示（第一次用时才有）先藏起来，不从色条底下露出来 */
 .app:has(.tl-strip.is-shown) .hint {
   opacity: 0 !important;
 }
@@ -1831,10 +1735,6 @@ button:focus-visible {
   }
 }
 
-/* ───────────── 创作年历（2026-11-20，view/calendar.ts） ─────────────
-   整页盖在舞台上（和情绪板同一层），顶栏和情绪板一样（返回 · 标题 · 年份），右上角“导出图片”。
-   内容居中一栏（最宽 1040）：大号年份、四个数字卡片、热力图、每个月 + 这一年的颜色、最常画的系列。
-   热力图的颜色是强调色按 30 / 55 / 80 / 100% 混进芯片灰，和应用里唯一的强调色一致 */
 .calendar {
   position: absolute;
   inset: 0;
@@ -1865,7 +1765,6 @@ button:focus-visible {
   visibility: hidden;
 }
 
-/* 计数圆环自己的行内样式写着 visibility: visible（counter.ts），父元素藏不住它 */
 .app.is-calendar .counter,
 .app.is-export .counter {
   visibility: hidden !important;
@@ -2301,9 +2200,6 @@ button:focus-visible {
   }
 }
 
-/* ───────────── 新旧对比（2026-11-20，view/compare.ts） ─────────────
-   整页深色底（和全屏同一个颜色），顶部正中一个分段开关（并排 / 分割 / 叠加），右上角互换和关闭，
-   底部正中“相隔 1 年 3 个月”；叠加时下面多一根透明度滑条。界面元素都用全屏深色底上的那套颜色 */
 .compare {
   position: absolute;
   inset: 0;
@@ -2524,11 +2420,6 @@ button:focus-visible {
   accent-color: var(--color-accent);
 }
 
-/* ───────────── 导出（2026-11-21，view/export-view.ts） ─────────────
-   整页盖在舞台上（和创作年历同一层），顶栏一样（返回 · 导出）。
-   左边预览区：导出的图按比例缩小摆在中间，纸面带一圈很淡的投影；PDF 一页一页竖着排。
-   右边 320 宽的设置卡片（白卡、面板圆角和阴影），小标题灰色 12px，分段开关是芯片灰底上的白色选中块，
-   底部固定一栏：尺寸信息、提示和黑色的“导出…”按钮 */
 .export {
   position: absolute;
   inset: 0;
@@ -2542,7 +2433,6 @@ button:focus-visible {
   opacity: 1;
 }
 
-/* 从顶栏下面开始（滚动时纸面不会跑到“返回 · 导出”底下），顶上 16px 渐隐 */
 .export-preview {
   position: absolute;
   inset: 60px 360px 0 0;
@@ -2717,7 +2607,6 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* 顶部“作品 / 情绪板”：占满一行的分段开关 */
 .export-seg.is-mode {
   display: flex;
   width: 100%;
@@ -2730,7 +2619,6 @@ button:focus-visible {
   font-size: 13px;
 }
 
-/* 系列那一行右边的箭头：展开系列列表时转下来 */
 .export-scope-chev {
   flex: none;
   color: var(--color-text-secondary);
@@ -2741,7 +2629,6 @@ button:focus-visible {
   transform: rotate(90deg);
 }
 
-/* 系列列表：在系列那一行下面展开，左边一条细线，太多就滚动 */
 .export-pick-list {
   display: flex;
   flex-direction: column;
@@ -2784,7 +2671,6 @@ button:focus-visible {
   color: var(--color-text-secondary);
 }
 
-/* 情绪板预览：画布坐标的一层（照片、标注按画布上的位置摆，整体缩放） */
 .export-board-world {
   position: absolute;
   left: 0;
@@ -2813,7 +2699,6 @@ button:focus-visible {
   color: var(--color-text-secondary);
   font: 500 12px/1.2 var(--font-family-sans);
   text-align: center;
-  /* “PDF 作品集”在空格处换行，不拆成“PDF 作品 / 集” */
   word-break: keep-all;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -2980,11 +2865,6 @@ button:focus-visible {
   margin-top: 2px;
 }
 
-/* ───────────── 情绪板标注（2026-11-20，view/board/board-marks.ts） ─────────────
-   标注层在画布里、所有照片上面，坐标是画布坐标，跟着一起缩放。选中描边、线两端的把手、便签的改大小把手
-   在屏幕上大小不变（÷ --bz，--bz 是当前缩放）。
-   便签：浅色纸、圆角、柔和投影，字是深墨色；色卡：白卡上一排色块，下面写色值，尺寸都按卡片宽度（--sw）算。
-   底部正中的工具条：选择 / 便签 / 箭头 / 直线 / 画笔 │ 5 个颜色，白色胶囊，和右下角的缩放按钮同一套 */
 .board-marks {
   position: absolute;
   left: 0;
@@ -3127,8 +3007,6 @@ button:focus-visible {
   display: none;
 }
 
-/* 选中工具的深色圆底（2026-11-28）：一整块从上一个工具滑到这一个（--i 是第几个工具，按钮 36 + 间距 2），
-   不再是两个按钮各自淡出淡入（看起来像慢一拍） */
 .board-tools-thumb {
   position: absolute;
   left: 4px;
@@ -3143,7 +3021,6 @@ button:focus-visible {
 }
 
 .board-tool {
-  /* 盖在滑动的圆底上面 */
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -3164,13 +3041,11 @@ button:focus-visible {
   color: var(--color-text);
 }
 
-/* 底色由滑动的圆底画，按钮自己透明（悬停也不加灰底） */
 .board-tool[aria-pressed='true'] {
   background: transparent;
   color: var(--color-surface);
 }
 
-/* 撤销 / 重做没得用时（2026-11-28） */
 .board-tool:disabled {
   opacity: 0.3;
   cursor: default;
@@ -3181,9 +3056,6 @@ button:focus-visible {
   color: var(--color-text-secondary);
 }
 
-/* 粗细（2026-11-28）：四个圆点从小到大，用画笔、直线、箭头、橡皮时才显示。
-   收起时宽 0、透明；展开时宽度过渡到里面那层的宽（JS 量好写成 px），工具条跟着平滑变长。
-   左边 −2px 抵掉收起时工具条多出来的那一份间距 */
 .board-sizes {
   display: flex;
   align-items: center;
@@ -3240,7 +3112,6 @@ button:focus-visible {
   box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3.5px var(--color-text);
 }
 
-/* 橡皮的光标：和橡皮一样大的圈（白圈 + 一圈深色描边，深浅底上都看得清） */
 .board-brush-ring {
   position: absolute;
   left: 0;
@@ -3276,7 +3147,6 @@ button:focus-visible {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  /* 描一圈淡边：深色模式下灰色那颗不会融进工具条 */
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 22%, transparent);
   transition: transform 120ms ease;
 }
@@ -3289,9 +3159,6 @@ button:focus-visible {
   box-shadow: inset 0 0 0 2px var(--color-text);
 }
 
-/* ───────────── 置顶参考小窗（2026-11-20，src/ref/reference.ts） ─────────────
-   窗口本身是透明的（Rust 的 open_reference），内容是一块圆角 10 的面板：一幅画用全屏的深色底，情绪板用应用底色。
-   顶部浮出一条深色半透明的细工具栏（标题可以拖动窗口、不透明度、翻转、钉在最上面、关闭），停 1.6 秒收起 */
 html.is-ref,
 html.is-ref body {
   background: transparent;
@@ -3425,9 +3292,6 @@ html.is-ref body {
   backdrop-filter: none;
 }
 
-/* ───────────── 删除确认框（2026-11-20，confirm-dialog.ts） ─────────────
-   屏幕中央，和关于对话框同一套遮罩、白卡、按钮；只有一句“删除「xxx」？”和取消 / 删除。
-   删除按钮用墨色实心（不用红色，保持只有一个强调色） */
 .confirm-dialog {
   width: min(360px, 100%);
   padding: 24px 22px 20px;
@@ -3444,9 +3308,6 @@ html.is-ref body {
   justify-content: center;
 }
 
-/* ───────────── 浮层卡片：修改名称 / 修改颜色（2026-11-17 新增） ─────────────
-   和关于对话框同一套卡片（白卡、24px 圆角、面板阴影），出现在右键的位置，从那一角带一点回弹地弹出来。
-   全屏时用深色变量（tokens.ts 的 DARK_SCOPES）。 */
 .popover {
   position: fixed;
   z-index: 35;
@@ -3526,7 +3387,6 @@ html.is-ref body {
   width: 288px;
 }
 
-/* ── 调色器 ── */
 .color-picker {
   width: 292px;
 }
@@ -3539,7 +3399,6 @@ html.is-ref body {
   font-weight: 600;
 }
 
-/* 色相环：conic-gradient 用遮罩挖成 18px 粗的环（和 series-color.ts 的 RING 一致） */
 .cp-wheel {
   position: relative;
   width: 152px;
@@ -3561,7 +3420,6 @@ html.is-ref body {
   mask: radial-gradient(farthest-side, transparent calc(100% - 18px), #000 calc(100% - 17px));
 }
 
-/* 旋钮挂在一根和色相环一样大的“臂”上，转臂就是转旋钮；点预设色时带回弹地转过去 */
 .cp-arm {
   position: absolute;
   inset: 0;
@@ -3595,7 +3453,6 @@ html.is-ref body {
   outline-offset: 2px;
 }
 
-/* 中间的圆盘：实时预览；换预设色时新颜色从点的那个方向“倒进来”（.cp-ink 的圆形裁切动画） */
 .cp-disc {
   position: absolute;
   left: 50%;
@@ -3643,7 +3500,6 @@ html.is-ref body {
   animation: cp-shake 320ms ease;
 }
 
-/* 浓淡 / 明暗：原生滑条，轨道是当前色相的渐变（JS 写），圆形白色滑块 */
 .cp-slider {
   display: grid;
   grid-template-columns: 36px 1fr;
@@ -3692,7 +3548,6 @@ html.is-ref body {
   color: var(--color-text-secondary);
 }
 
-/* 预设色：6 × 2，打开时依次弹出；悬停放大一点；选中圈（.cp-sel）带回弹地滑到选中的那个 */
 .cp-swatches {
   position: relative;
   display: grid;
@@ -3746,7 +3601,6 @@ html.is-ref body {
   transition: opacity 160ms ease;
 }
 
-/* 打开时：色相环转着展开 */
 .color-picker.is-open .cp-wheel {
   animation: cp-wheel-in 640ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
 }
@@ -3791,13 +3645,10 @@ html.is-ref body {
   }
 }
 
-/* 系列圆点：改颜色时平滑过渡 */
 .dot {
   transition: background-color 200ms ease;
 }
 
-/* ───────────── 编辑卡底部：取消 + 完成（2026-11-17 新增） ─────────────
-   两个按钮各占一半；“取消”是描边按钮，没有改动时变淡、不可点 */
 .editor-actions {
   display: flex;
   gap: 10px;
@@ -3836,9 +3687,6 @@ html.is-ref body {
   cursor: default;
 }
 
-/* ───────────── GIF 动图层（2026-11-17） ─────────────
-   叠在静态缩略图（.art-canvas）上面，只在该动的时候显示：看不见的动图浏览器不画，
-   就不会每换一帧都重画卡片、重算卡片滤镜和上面玻璃的背景模糊（见 stage.ts 的 setAnim） */
 .art-anim {
   position: absolute;
   inset: 0;
@@ -3851,8 +3699,6 @@ html.is-ref body {
   pointer-events: none;
 }
 
-/* ───────────── 全屏缩放的倍率（2026-11-18） ─────────────
-   屏幕底部居中的小胶囊，缩放时出现，停 1.2 秒后淡出（app.ts 的 zoomActivity） */
 .zoom-badge {
   position: absolute;
   left: 50%;
@@ -3879,14 +3725,6 @@ html.is-ref body {
   transition-duration: 120ms;
 }
 
-/*
- * 超椭圆圆角（2026-11-18）：块面（画作卡片、缩略图、信息卡、菜单、弹出框、对话框、输入框、方形按钮）
- * 用 corner-shape: superellipse(1.5)，直边到圆角曲率连续过渡；半径乘 --corner-scale（约 1.35），
- * 让角看起来和原来一样大（规则见 tokens.ts 的 CORNER_K / cornerScale）。
- * 玻璃格不用（几十个带 backdrop-filter 的格子，非圆角矩形的裁切开销大）；胶囊、圆形不用（看不出差别）。
- * 不支持 corner-shape 的环境（如 macOS 的 WebKit）保持原来的普通圆角。
- * border-radius: inherit 的子元素（画布、阴影、动图层）也要写 corner-shape，它不会继承。
- */
 @supports (corner-shape: superellipse(1.5)) {
   .art,
   .art-canvas,
@@ -3955,9 +3793,6 @@ html.is-ref body {
   }
 }
 
-/* ───────── 查看菜单（2026-11-18）：级联子菜单、颜色模式拨动开关 ───────── */
-
-/* 子菜单和主面板并列挂在 .app-menu 里，位置由 flyout.ts 按那一项算好（inline left / top） */
 .app-menu .menu-flyout {
   min-width: 220px;
   max-height: calc(100vh - 16px);
@@ -3979,12 +3814,10 @@ html.is-ref body {
   transition-delay: 0s;
 }
 
-/* 子菜单开着时，打开它的那一项保持高亮 */
 .menu-item.is-active {
   background: var(--color-chip);
 }
 
-/* 快捷键提示（刷新 F5） */
 .menu-kbd {
   margin-left: 16px;
   font: var(--font-mono);
@@ -4002,12 +3835,6 @@ html.is-ref body {
   font: 400 14px/1 var(--font-family-sans);
 }
 
-/*
- * 颜色模式拨动开关：三档 浅色 ☀ ｜ 跟随系统 ◐ ｜ 深色 ☾（theme-switch.ts）。
- * 轨道底色是白天色，上面一层夜晚色从右往左“扫进来”（clip-path）：跟随系统盖右半边，深色盖满；
- * 旋钮：太阳（暖色圆 + 一圈淡光晕）→ 半明半暗的圆 → 月牙（内阴影做月牙，参考的开关同一个做法）。
- * 旋钮带回弹地滑到位；拖动时跟手、不带过渡。
- */
 .theme-switch {
   position: relative;
   flex-shrink: 0;
@@ -4033,7 +3860,6 @@ html.is-ref body {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1), inset 0 0 0 1px rgba(0, 0, 0, 0.05);
 }
 
-/* 夜晚层：从右往左扫进来，分界是一条清楚的直线（跟随系统盖右半边，深色盖满） */
 .ts-track::before {
   content: '';
   position: absolute;
@@ -4051,7 +3877,6 @@ html.is-ref body {
   clip-path: inset(0 0 0 0);
 }
 
-/* 轨道上淡淡的三个小图标：白天那边深色，夜晚那边浅色 */
 .ts-glyph {
   position: relative;
   flex-shrink: 0;
@@ -4088,7 +3913,6 @@ html.is-ref body {
   transition: none;
 }
 
-/* 三种样子各一层，换档时交叉淡入淡出（平面风格，不做球面明暗和高光） */
 .ts-face {
   position: absolute;
   inset: 0;
@@ -4103,28 +3927,21 @@ html.is-ref body {
   opacity: 1;
 }
 
-/* 太阳：暖色圆，外面一圈淡光晕 */
 .ts-face--light {
   background: var(--color-switch-sun);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22), 0 0 0 4px rgba(226, 182, 103, 0.2);
 }
 
-/*
- * 跟随系统：半明半暗的圆，明暗和轨道交错——暗的一半在左（白天那边）、亮的一半在右（夜晚那边）。
- * 圆里的分界是一段柔和的过渡（像月球的明暗分界线），和轨道上清楚的直线分界区分开，中间档一眼能看出来
- */
 .ts-face--system {
   background: linear-gradient(90deg, var(--color-switch-night) 0 32%, var(--color-switch-moon) 68% 100%);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
-/* 深色：夜色圆上一道月牙（内阴影，参考的开关同一个做法） */
 .ts-face--dark {
   background: var(--color-switch-night);
   box-shadow: inset 9px -4px 0 0 var(--color-switch-moon), 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
-/* 三个点击区（单选按钮，透明），盖在三档位置上 */
 .ts-stop {
   position: absolute;
   top: 0;
@@ -4164,27 +3981,16 @@ html.is-ref body {
   }
 }
 
-/*
- * 切换浅色 / 深色时整个界面交叉淡入淡出（2026-11-18，用户反馈一下子变色闪眼睛）：
- * theme.ts 用 View Transitions 包住换主题那一下，这里定节奏。减少动态效果时不做（theme.ts 里直接换）
- */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 420ms;
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/*
- * 过渡期间盖在最上面的那层不接指针：指针还算停在菜单上（否则“查看”子菜单以为指针移开了、自己收起），
- * 过渡中也能接着点
- */
 ::view-transition {
   pointer-events: none;
 }
 
-/* ───────── 左上角计数（2026-11-18，counter.ts）：主题色流动圆环 + 蓝色进度环；点击切换成文字 ───────── */
-
-/* 外圈的三个主题色注册成颜色属性，换作品时能平滑过渡 */
 @property --ri-c1 {
   syntax: '<color>';
   inherits: true;
@@ -4233,7 +4039,6 @@ html.is-ref body {
   transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 200ms ease;
 }
 
-/* 外圈：主题色的锥形渐变慢慢转；flow 是一圈磨砂模糊的色带，bloom 是更散的一团光（泛光） */
 .ri-flow,
 .ri-bloom {
   position: absolute;
@@ -4252,7 +4057,6 @@ html.is-ref body {
 .ri-bloom {
   inset: -2px;
   filter: blur(6px) saturate(1.3);
-  /* 泛光强度跟着主题色的亮度（--ri-glow，counter.ts），悬停再加一点（--ri-boost） */
   opacity: min(1, calc(var(--ri-glow) + var(--ri-boost)));
   transition: scale 260ms ease;
 }
@@ -4263,7 +4067,6 @@ html.is-ref body {
   }
 }
 
-/* 内圈：纯色底上一圈灰、一圈蓝（进度）；从 12 点方向顺时针 */
 .ri-disc {
   position: absolute;
   inset: 4px;
@@ -4296,7 +4099,6 @@ html.is-ref body {
   transition: opacity 160ms ease;
 }
 
-/* 文字：圆环模式下藏在右边，悬停 / 聚焦时滑出来；文字模式下就是原来的“03 / 12” */
 .counter-text {
   white-space: nowrap;
   transition: opacity 180ms ease, translate 240ms cubic-bezier(0.2, 0.8, 0.2, 1), color 160ms ease;
@@ -4328,7 +4130,6 @@ html.is-ref body {
   scale: 1.15;
 }
 
-/* 文字模式：圆环缩小淡出、不再转 */
 .counter.is-text .counter-ring {
   position: absolute;
   left: 0;
@@ -4346,7 +4147,6 @@ html.is-ref body {
   color: var(--color-text);
 }
 
-/* 到头了：蓝圈跳一下、灰圈闪一下蓝；文字模式下文字左右抖一下 */
 .counter.is-bump .ri-disc {
   animation: ri-bump 480ms cubic-bezier(0.3, 0, 0.3, 1);
 }
@@ -4410,20 +4210,17 @@ html.is-ref body {
   }
 }
 
-/* 外圈的“轨道”层：跟着翻动转（counter.ts 每帧改 transform，只在位置变了时）；里面的色带自己再慢慢转 */
 .ri-orbit {
   position: absolute;
   inset: 0;
   will-change: transform;
 }
 
-/* 翻动中：颜色跟着每幅的主色快速变（停下后回到 0.6s 的慢过渡） */
 .counter.is-fast {
   transition: --ri-c1 140ms linear, --ri-c2 140ms linear, --ri-c3 140ms linear, --ri-glow 110ms linear,
     --ri-boost 260ms ease, color 160ms ease;
 }
 
-/* 泛光强度（2026-11-18）：注册成数字属性才能平滑过渡——停着时 0.6s 慢慢变，翻动时 0.11s 一闪一闪 */
 @property --ri-glow {
   syntax: '<number>';
   inherits: true;
@@ -4436,17 +4233,11 @@ html.is-ref body {
   initial-value: 0;
 }
 
-/* 悬停 / 聚焦：泛光再亮一点 */
 .counter.is-ring:hover,
 .counter.is-ring:focus-visible {
   --ri-boost: 0.3;
 }
 
-/*
- * 界面语言列表（2026-11-18 修）：每行左边是这种语言自己的名字（白字），右边是它在当前界面语言里的名字（灰字）。
- * 原来面板固定约 220px、白字先被挤：德语 / 俄语里“中文（简体）”的说法很长，“简体中文”“繁體中文”直接被挤没了。
- * 现在白字永远完整显示（本族语名字最长 9 个字），灰字放不下就省略号（悬停看完整的），面板按内容变宽、最宽 320px
- */
 .app-menu .menu-flyout--lang {
   width: max-content;
   max-width: min(320px, calc(100vw - 16px));
@@ -4470,7 +4261,6 @@ html.is-ref body {
   white-space: nowrap;
 }
 
-/* ───────── 偏好设置（2026-11-18，≡ 菜单 → 偏好设置）：整行是按钮，左边名字 + 说明，右边开关 ───────── */
 .menu-item.menu-pref {
   height: auto;
   min-height: 44px;
@@ -4490,7 +4280,6 @@ html.is-ref body {
   font: 400 14px/1.3 var(--font-family-sans);
 }
 
-/* 说明文字不常驻（2026-11-18 改）：留在行里给读屏用，看不见；悬停 / 聚焦时由 .menu-tip 浮出来 */
 .menu-pref-hint {
   position: absolute;
   width: 1px;
@@ -4500,7 +4289,6 @@ html.is-ref body {
   white-space: nowrap;
 }
 
-/* 变灰：滚轮切换照片时“滚轮进入 / 退出全屏”不可用（.menu-item:disabled 已经调低了不透明度） */
 .menu-item.menu-pref.is-disabled {
   opacity: 0.45;
   cursor: default;
@@ -4510,7 +4298,6 @@ html.is-ref body {
   background: transparent;
 }
 
-/* AI 搜图（2026-11-29）：右边是大小 / 百分比 / 状态，下载时名字下面一条细进度条 */
 .menu-ai-value {
   flex-shrink: 0;
   font: var(--font-caption);
@@ -4518,7 +4305,6 @@ html.is-ref body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 装好后的状态（已就绪 / 正在建立索引 n / m）在名字下面一行；名字不换行 */
 .menu-ai .menu-pref-label {
   white-space: nowrap;
 }
@@ -4560,7 +4346,6 @@ html.is-ref body {
   background: var(--color-input-border);
 }
 
-/* 开关：关是灰轨道，开是深色轨道（深色模式下自动变成浅色），旋钮带一点回弹滑过去 */
 .toggle {
   position: relative;
   flex-shrink: 0;
@@ -4598,13 +4383,7 @@ html.is-ref body {
   }
 }
 
-/*
- * 偏好设置的说明浮动标签（2026-11-18）：悬停在某一行 0.25 秒（或键盘聚焦）后，在菜单面板右边、和这一行对齐的地方浮出；
- * 移开就收起。挂在 .app-menu 里、和主面板并列（主面板会裁切），位置由 menu.ts 算好（inline left / top）。
- * 带 .menu-panel 类：底色、阴影、圆角、全屏时的深色都和菜单一致
- */
 .app-menu .menu-tip {
-  /* 按内容变宽、最宽 240px：.app-menu 本身只有按钮那么宽，不写 width 会被挤成一字一行 */
   width: max-content;
   min-width: 0;
   max-width: 240px;
@@ -4633,14 +4412,10 @@ html.is-ref body {
   transition: opacity 140ms ease, transform 160ms ease, visibility 0s linear 0s;
 }
 
-/* 信息卡底部“当前序号 / 系列总幅数”（2026-11-18，原来是“同系列 n 幅”）：等宽数字，翻动时宽度不跳 */
 .info-pos {
   font-variant-numeric: tabular-nums;
 }
 
-/* ───────────── 自动更新（2026-11-18） ─────────────
-   有新版本时：≡ 按钮右上角一个蓝点（和计数圆环同一个蓝），菜单最上面一行“更新到 x.y.z”。
-   下载时那一行变成“正在下载更新… 45%”，底部一条细线跟着进度走；安装失败显示“更新失败，点击重试”。 */
 .menu-btn.has-update::after {
   content: '';
   position: absolute;
@@ -4685,7 +4460,6 @@ html.is-ref body {
   display: none;
 }
 
-/* 下载进度：这一行底部的细线，从左往右长 */
 .menu-item--update::after {
   content: '';
   position: absolute;
@@ -4709,7 +4483,6 @@ html.is-ref body {
   transform-origin: right center;
 }
 
-/* “关于”里的更新状态：灰字状态 + 文字按钮 */
 .about-update {
   display: flex;
   flex-wrap: wrap;
@@ -4744,9 +4517,6 @@ html.is-ref body {
   border-radius: 4px;
 }
 
-/* ───────────── 情绪板（2026-11-18） ───────────── */
-
-/* 情绪板开着、完全盖住舞台时：舞台和信息卡这些都不画 */
 .app.is-board .stage,
 .app.is-board .magnifier,
 .app.is-board .wordmark,
@@ -4760,8 +4530,6 @@ html.is-ref body {
   visibility: hidden;
 }
 
-/* 根元素不设底色、不设不透明度：打开 / 关上时淡的是 board-content 和几样控件，
-   四边模糊的祖先没有不透明度，背景模糊在淡入过程中也生效（2026-11-29） */
 .board {
   position: absolute;
   inset: 0;
@@ -4777,14 +4545,12 @@ html.is-ref body {
   touch-action: none;
 }
 
-/* 底色 + 点阵 + 照片 + 对齐线 + 空状态，一起淡入淡出 */
 .board-content {
   position: absolute;
   inset: 0;
   background: var(--color-bg);
 }
 
-/* 点阵：细点 / 粗点两层，间距和位置每帧由 JS 按镜头写 */
 .board-dots {
   position: absolute;
   inset: 0;
@@ -4803,16 +4569,10 @@ html.is-ref body {
   width: 0;
   height: 0;
   transform-origin: 0 0;
-  /* 常驻合成层：平移、缩放只改矩阵（2026-11-19 压测后改，原来只在镜头弹簧动时才是合成层，平移时每帧重绘全部照片） */
   will-change: transform;
   --bz: 1;
 }
 
-/* 照片：一个 div 里放一张 <img>。描边是集合色（不模糊、粗细不随缩放变，÷ --bz），泛光和阴影的颜色也跟着集合色，
-   都写在它自己的 box-shadow 里。2026-11-19 压测后定下的几条：
-   - 不用伪元素、不包一层 span：几千张时每个带层级的伪元素都是一个绘制层
-   - 不写 border-radius: inherit：父元素每次改 transform，继承的那一层样式重算极慢（1500 张一起移动时一帧 1–2 秒）
-   - 不加 transition：缩放后更新 --bz 时几千张照片会同时开始过渡动画 */
 .board-item {
   position: absolute;
   left: 0;
@@ -4822,7 +4582,6 @@ html.is-ref body {
   transform-origin: 50% 50%;
   background: var(--color-chip);
   --gc: #e2a23b;
-  /* 描边（集合色、粗细不随缩放变）+ 泛光 + 被泛光染一点的阴影 */
   box-shadow:
     0 0 0 calc(1.5px / var(--bz)) color-mix(in srgb, var(--gc) 88%, transparent),
     0 0 28px 1px color-mix(in srgb, var(--gc) 30%, transparent),
@@ -4836,12 +4595,10 @@ html.is-ref body {
   object-fit: cover;
 }
 
-/* 示例数据（浏览器调试）的色块 */
 .board-item > span {
   position: absolute;
 }
 
-/* 拖着的照片要吸附过去的那个集合：泛光变亮 */
 .board-item.is-target {
   box-shadow:
     0 0 0 calc(1.5px / var(--bz)) color-mix(in srgb, var(--gc) 88%, transparent),
@@ -4849,7 +4606,6 @@ html.is-ref body {
     0 18px 34px -14px color-mix(in srgb, var(--gc) 24%, var(--color-board-shadow));
 }
 
-/* 拿起来的照片：单独一个合成层（拖动时只是合成器移动它），阴影更深更远 */
 .board-item.is-lifted {
   will-change: transform;
   box-shadow:
@@ -4859,7 +4615,6 @@ html.is-ref body {
     0 12px 26px -10px var(--color-board-shadow);
 }
 
-/* 远景档（视野里照片特别多、每张在屏幕上都很小时）：泛光、阴影、圆角都看不出来，只留描边（圆角裁剪对几千张图也不便宜） */
 .board-world.is-far .board-item {
   border-radius: 0;
   overflow: visible;
@@ -4871,7 +4626,6 @@ html.is-ref body {
   outline-offset: calc(3px / var(--bz));
 }
 
-/* 聚焦（单张放大）：一整块底色遮罩盖住其余照片，聚焦的那张在遮罩上面 */
 .board-dim {
   position: absolute;
   left: 0;
@@ -4901,7 +4655,6 @@ html.is-ref body {
   stroke-dasharray: 5 4;
 }
 
-/* 框选框单独一个合成层：拖动时只重画它自己，不连带重画下面的点阵和画布 */
 .board-marquee {
   position: absolute;
   left: 0;
@@ -4913,7 +4666,6 @@ html.is-ref body {
   pointer-events: none;
 }
 
-/* 四周的渐进模糊：四条边各一层背景模糊，用渐变遮罩从边缘往里淡出（只模糊边上一圈，开销小） */
 .board-edge {
   position: absolute;
   pointer-events: none;
@@ -4964,7 +4716,6 @@ html.is-ref body {
   mask-image: linear-gradient(to left, #000 20%, transparent);
 }
 
-/* 视野里照片太多（几百上千张）时，四边的背景模糊换成更浓的底色渐隐：背景模糊在下面的内容大面积变化时很贵 */
 .board.is-heavy .board-edge {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -4995,7 +4746,6 @@ html.is-ref body {
   z-index: 2;
 }
 
-/* 顶栏：手写字标 Mood boards · ‹ 预览 | 名字 张数（和预览里的字标一行在同一个位置） */
 .board-mark {
   display: block;
   flex-shrink: 0;
@@ -5065,7 +4815,6 @@ html.is-ref body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 右下角缩放倍率：缩放时亮起来，点一下显示全部 */
 .board-zoom {
   position: absolute;
   right: 20px;
@@ -5119,7 +4868,6 @@ html.is-ref body {
   line-height: 1.6;
 }
 
-/* 全屏：深色底 + 从照片原位长出来的一张图 */
 .board-full {
   position: absolute;
   inset: 0;
@@ -5153,7 +4901,6 @@ html.is-ref body {
   object-fit: contain;
 }
 
-/* 全屏放大了（2026-11-28）：可以拖着平移 */
 .board-full.is-zoomed {
   cursor: grab;
 }
@@ -5177,8 +4924,6 @@ html.is-ref body {
   line-height: 1.6;
 }
 
-/* ───────────── 长按拖起 → 情绪板阵列（2026-11-18） ───────────── */
-
 .board-picker {
   position: absolute;
   inset: 0;
@@ -5187,7 +4932,6 @@ html.is-ref body {
   touch-action: none;
 }
 
-/* 背景磨砂：只有这一层做背景模糊，格子本身不模糊（格子很多，各自模糊太费） */
 .pick-scrim {
   position: absolute;
   inset: 0;
@@ -5284,7 +5028,6 @@ html.is-ref body {
   white-space: nowrap;
 }
 
-/* “新建情绪板 / 加入现有情绪板”格子小的时候可以折成两行 */
 .pick-tile--new .pick-caption,
 .pick-tile--add .pick-caption {
   bottom: 9%;
@@ -5305,7 +5048,6 @@ html.is-ref body {
   font-variant-numeric: tabular-nums;
 }
 
-/* 空格子平时只是一块玻璃；悬停时才出现“+ 新建” */
 .pick-tile--empty .pick-body {
   opacity: 0 !important;
   transition: opacity 140ms ease;
@@ -5315,7 +5057,6 @@ html.is-ref body {
   opacity: 1 !important;
 }
 
-/* 替身：按卡片尺寸排版，每帧只改 transform；阴影预先画好，只改透明度 */
 .pick-ghost {
   position: absolute;
   left: 0;
@@ -5343,7 +5084,6 @@ html.is-ref body {
   pointer-events: none;
 }
 
-/* 悬停格子的名字，跟在替身下面 */
 .pick-label {
   position: absolute;
   left: 0;
@@ -5365,8 +5105,6 @@ html.is-ref body {
   display: none;
 }
 
-/* 阵列四周的渐进模糊（和情绪板画布同一套 .board-edge），透明度跟着磨砂 */
-/* 容器不能有不透明度（会让里面四条边的背景模糊失效），淡入淡出改在每条边上（JS 每帧写） */
 .pick-edges {
   position: absolute;
   inset: 0;
@@ -5377,7 +5115,6 @@ html.is-ref body {
   opacity: 0;
 }
 
-/* 点选模式：没有替身，直接点格子 */
 .board-picker.is-browse {
   cursor: pointer;
 }
@@ -5397,7 +5134,6 @@ html.is-ref body {
   pointer-events: none;
 }
 
-/* 拖整个系列：后面垫两张，错开转一点；右上角黄色角标写张数 */
 .pick-ghost-back {
   position: absolute;
   inset: 0;
@@ -5439,7 +5175,6 @@ html.is-ref body {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
 
-/* 信息卡上的系列标签可以拖（整个系列拖进情绪板） */
 .info .chip--drag {
   cursor: grab;
   touch-action: none;
@@ -5449,9 +5184,6 @@ html.is-ref body {
   cursor: grabbing;
 }
 
-/* ───────────── 星级（2026-11-20） ─────────────
-   一排 5 颗星：没打的是描边（次要文字色），打了的用强调色（和时间轴指示条同一个黄）填满；
-   悬停预览时，要新点亮的星是淡一点的黄，要熄掉的星变淡 */
 .stars {
   display: inline-flex;
   align-items: center;
@@ -5507,19 +5239,14 @@ html.is-ref body {
   outline-offset: -2px;
 }
 
-/* 信息卡：日期（和源文件名）下面，左边和文字对齐 */
 .info-stars {
   margin: 8px 0 0 -5px;
 }
 
-/* 查看菜单里的星级筛选：右对齐，和颜色模式开关同一列 */
 .menu-stars-row .stars {
   margin-left: auto;
 }
 
-/* ───────────── 按颜色筛选（2026-11-20） ─────────────
-   查看菜单里：一行“颜色筛选”，下面两排色块（6 个一排），选中的那个外面一圈墨色环。
-   最后一个“任意颜色”是一圈彩虹，选了任意颜色后变成那个颜色 */
 .menu-colors {
   padding: 8px 8px 10px 14px;
 }
@@ -5581,7 +5308,6 @@ html.is-ref body {
   text-transform: capitalize;
 }
 
-/* 按画面筛选的标签（2026-11-29）：搜的词原样显示，太长截断 */
 .status-chip-text--clip {
   max-width: 200px;
   overflow: hidden;
@@ -5590,8 +5316,6 @@ html.is-ref body {
   text-transform: none;
 }
 
-/* ───────────── 字标后面的状态标签（2026-11-20） ─────────────
-   星级筛选（★ 3+ ×）、画师自检（开着的几项图标 ×）开着时显示，点了关掉。和预览集胶囊一样的文字按钮 */
 .wordmark-status {
   display: flex;
   align-items: center;
@@ -5644,14 +5368,6 @@ html.is-ref body {
   outline-offset: 2px;
 }
 
-/* ───────────── 画师自检（2026-11-20）：水平翻转 / 灰度 / 模糊 ─────────────
-   .app 上的 check-flip / check-gray / check-blur 控制。舞台的画作（.art）、系列缩略图（.thumb）、
-   放大层（.mag-frame）都跟着变；情绪板不变。
-   - 翻转：画布和动图层水平镜像（只改 transform，不重绘）；读图失败的那行小字反过来再镜像一次
-   - 灰度：画布和动图层去色
-   - 模糊（眯眼看大关系）：模糊画布里面的图，画布自己裁掉溢出的部分，卡片边缘还是清楚的。
-     模糊半径约是画面高度的 1.4%，按各自的排版尺寸给（--u 是舞台单位）
-   每帧写的 filter 在外层（.art / .thumb 本身，景深模糊和变暗），和这里的叠加，互不覆盖 */
 .art {
   --check-blur: calc(var(--u) * 0.8);
 }
@@ -5685,7 +5401,6 @@ html.is-ref body {
   filter: grayscale(1) blur(var(--check-blur));
 }
 
-/* 底部工具条：放大时一直在；全屏时有一项开着、或者鼠标靠近底边才浮出来；单幅和系列视图不显示 */
 .check-bar {
   position: absolute;
   left: 50%;
@@ -5745,12 +5460,10 @@ html.is-ref body {
   outline-offset: 1px;
 }
 
-/* 全屏时工具条和倍率胶囊都在底边：工具条出来时倍率胶囊往上让 */
 .app.is-fullscreen:is(.has-checks, .reveal-bottom) .zoom-badge {
   bottom: 84px;
 }
 
-/* 全屏的深色底上：工具条用深色变量 */
 .app.is-fullscreen .check-bar {
   background: var(--color-zoom-badge);
   box-shadow: none;
@@ -5772,8 +5485,6 @@ html.is-ref body {
   color: var(--color-on-dark-ink);
 }
 
-/* ───────────── 命令面板（2026-11-20，Ctrl+K） ─────────────
-   窗口上方居中的白色面板，样式和左上角菜单同一套（实色底、菜单圆角、面板阴影）；全屏时用深色变量 */
 .palette-layer {
   position: absolute;
   inset: 0;
@@ -5871,7 +5582,6 @@ html.is-ref body {
   color: var(--color-text-secondary);
 }
 
-/* AI 搜图的结果（2026-11-29）：左边一张小缩略图代替图标 */
 .palette-thumb {
   display: inline-flex;
   flex-shrink: 0;
@@ -5889,7 +5599,6 @@ html.is-ref body {
   object-fit: cover;
 }
 
-/* 异步回来的一组（“画面”）：标题 + 灰字说明，上面一条分隔线 */
 .palette-group {
   display: flex;
   align-items: baseline;
@@ -5967,8 +5676,6 @@ html.is-ref body {
   }
 }
 
-/* ───────────── 降低透明度（2026-11-20，偏好设置 → 显示；transparency.ts） ─────────────
-   半透明、上面又有字或要看清的几处改用实色底、去掉背景模糊；舞台的磨砂玻璃格不变 */
 :root[data-transparency='reduced'] .zoom-badge,
 :root[data-transparency='reduced'] .app.is-fullscreen .check-bar {
   background: #262626;
