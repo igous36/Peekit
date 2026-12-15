@@ -490,6 +490,7 @@ export class App {
     this.checkChip.addEventListener('click', () => this.clearChecks());
     this.hud.statusSlot.append(this.checkChip);
     document.addEventListener('keydown', (e) => {
+      if (this.boardView.isOpen && this.boardCheckKey(e)) return;
       if (!this.shortcutAllowed(e)) return;
       const r = ratingFromKey(e.key);
       const c = r === null ? checkFromKey(e.key) : null;
@@ -576,6 +577,7 @@ export class App {
       },
       pinItem: (it) => void this.openItemReference(it).catch((err) => this.toast.show(t('toast.actionFailed', { msg: String(err) }))),
       locateItem: (it) => this.locateWork(this.libraryWorkOf(it)),
+      checks: () => CHECK_KINDS.map((k) => ({ label: t(`check.${k}`), icon: CHECK_ICONS[k], on: this.checks[k], key: CHECK_KEYS[k], run: () => this.toggleCheck(k) })),
       exportBoard: () => {
         const b = this.boardView.board;
         if (b) this.openExport(b.id);
@@ -2044,8 +2046,7 @@ export class App {
       this.toast.show(t('ref.notInLibrary'));
       return;
     }
-    if (this.boardView.isOpen) this.closeBoard();
-    this.goToWork(w);
+    this.goToWork(w, false, true);
   }
 
   async openItemReference(it: BoardItem): Promise<void> {
@@ -2261,7 +2262,7 @@ export class App {
     if (!a || a === document.body) this.stage.section.focus({ preventScroll: true });
   }
 
-  private goToWork(w: Work, seriesView = false): void {
+  private goToWork(w: Work, seriesView = false, snap = false): void {
     this.paletteGo(() => {
       if (this.ui.editing) this.finishEdit();
       let i = this.lib.works.indexOf(w);
@@ -2277,6 +2278,10 @@ export class App {
         i = this.lib.works.indexOf(w);
       }
       if (i < 0) return;
+      if (snap) {
+        this.controller.snapTo(i);
+        return;
+      }
       this.controller.go(i);
       const c = this.controller;
       if (seriesView) c.setCamera({ zoomT: 1, magT: 0, fsT: 0 });
@@ -2408,6 +2413,19 @@ export class App {
     const label = t('check.clearAll', { names: on.map((k) => t(`check.${k}`)).join(t('list.sep')) });
     this.checkChip.setAttribute('aria-label', label);
     this.checkChip.title = label;
+  }
+
+  private boardCheckKey(e: KeyboardEvent): boolean {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return false;
+    const target = e.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return false;
+    if (target?.closest?.('.menu-panel, .ctx-menu, .popover, .palette')) return false;
+    if (this.picker.active || this.cmdPalette.isOpen || this.confirmDialog.isOpen || this.menu.isOpen) return false;
+    const c = checkFromKey(e.key);
+    if (!c) return false;
+    e.preventDefault();
+    this.toggleCheck(c);
+    return true;
   }
 
   private shortcutAllowed(e: KeyboardEvent): boolean {
