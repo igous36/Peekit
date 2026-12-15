@@ -54,7 +54,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(ref_window::plugin())
-        .manage(ref_window::ClickThrough(std::sync::Mutex::new(std::collections::HashSet::new())))
+        .manage(ref_window::ClickThrough(std::sync::Mutex::new(Default::default())))
         .setup(|app| {
             ui::apply_saved_theme(app.handle());
             thumbs::prepare(app.handle());

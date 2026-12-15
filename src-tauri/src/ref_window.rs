@@ -7,17 +7,35 @@ use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-pub struct ClickThrough(pub Mutex<HashSet<String>>);
+#[derive(Default)]
+pub struct ClickThroughState {
+    windows: HashSet<String>,
+    key: Option<Shortcut>,
+}
 
-pub fn release_shortcut() -> Shortcut {
-    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyT)
+pub struct ClickThrough(pub Mutex<ClickThroughState>);
+
+pub fn release_candidates() -> [(Shortcut, &'static str); 3] {
+    [
+        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyT), "Ctrl+Alt+T"),
+        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyT), "Ctrl+Alt+Shift+T"),
+        (Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::F12), "Ctrl+Alt+F12"),
+    ]
 }
 
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, shortcut, event| {
-            if event.state() == ShortcutState::Pressed && *shortcut == release_shortcut() {
-                release_all(app);
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            let ours = app
+                .try_state::<ClickThrough>()
+                .and_then(|st| st.0.try_lock().ok().map(|g| g.key == Some(*shortcut)))
+                .unwrap_or(false);
+            if ours {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move { release_all(&app) });
             }
         })
         .build()
@@ -57,34 +75,46 @@ pub async fn open_reference(app: AppHandle, query: String, width: f64, height: f
 }
 
 #[tauri::command]
-pub fn ref_window_state(app: AppHandle, window: WebviewWindow, opacity: f64, click_through: bool) -> Result<(), String> {
+pub async fn ref_window_state(app: AppHandle, window: WebviewWindow, opacity: f64, click_through: bool) -> Result<Option<String>, String> {
     if !window.label().starts_with("ref-") {
         return Err("只能用于参考小窗".into());
     }
     apply_native(&window, opacity, click_through)?;
-    track(&app, window.label(), click_through);
-    Ok(())
+    let key = track(&app, window.label(), click_through);
+    if click_through && key.is_none() {
+        eprintln!("[peekit] 恢复鼠标操作的全局快捷键全部注册失败");
+    }
+    Ok(key)
 }
 
-fn track(app: &AppHandle, label: &str, on: bool) {
-    let Some(state) = app.try_state::<ClickThrough>() else { return };
-    let Ok(mut set) = state.0.lock() else { return };
-    let before = set.is_empty();
+fn track(app: &AppHandle, label: &str, on: bool) -> Option<String> {
+    let state = app.try_state::<ClickThrough>()?;
+    let mut st = state.0.lock().ok()?;
     if on {
-        set.insert(label.to_string());
+        st.windows.insert(label.to_string());
     } else {
-        set.remove(label);
+        st.windows.remove(label);
     }
-    let after = set.is_empty();
-    drop(set);
     let gs = app.global_shortcut();
-    if before && !after {
-        if let Err(e) = gs.register(release_shortcut()) {
-            eprintln!("[peekit] 注册恢复鼠标操作的快捷键失败: {e}");
+    if st.windows.is_empty() {
+        if let Some(k) = st.key.take() {
+            let _ = gs.unregister(k);
         }
-    } else if !before && after {
-        let _ = gs.unregister(release_shortcut());
+        return None;
     }
+    if st.key.is_none() {
+        for (k, _) in release_candidates() {
+            match gs.register(k) {
+                Ok(()) => {
+                    st.key = Some(k);
+                    break;
+                }
+                Err(e) => eprintln!("[peekit] 注册全局快捷键失败 {k:?}: {e}"),
+            }
+        }
+    }
+    let key = st.key?;
+    release_candidates().into_iter().find(|(k, _)| *k == key).map(|(_, name)| name.to_string())
 }
 
 pub fn forget(app: &AppHandle, label: &str) {
@@ -93,11 +123,12 @@ pub fn forget(app: &AppHandle, label: &str) {
 
 pub fn release_all(app: &AppHandle) {
     let labels: Vec<String> = match app.try_state::<ClickThrough>() {
-        Some(state) => state.0.lock().map(|s| s.iter().cloned().collect()).unwrap_or_default(),
+        Some(state) => state.0.lock().map(|s| s.windows.iter().cloned().collect()).unwrap_or_default(),
         None => Vec::new(),
     };
     for label in labels {
         if let Some(w) = app.get_webview_window(&label) {
+            let _ = apply_native(&w, 1.0, false);
             let _ = w.emit_to(label.as_str(), "peekit:ref-release", ());
         }
         track(app, &label, false);

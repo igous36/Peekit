@@ -345,6 +345,7 @@ export const ru: Record<MessageKey, string> = {
   'ref.lockedOff': 'Положение окна откреплено',
   'ref.clickThrough': 'Сквозные щелчки',
   'ref.clickThroughOn': 'Сквозные щелчки включены. {key} — отключить',
+  'ref.clickThroughNoKey': 'Сквозные щелчки включены. Сочетание клавиш недоступно; перейдите в это окно и нажмите T',
   'ref.clickThroughOff': 'Сквозные щелчки выключены',
   'marks.toolbar': 'Инструменты пометок',
   'marks.note': 'Заметка',

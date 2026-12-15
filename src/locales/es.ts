@@ -345,6 +345,7 @@ export const es: Record<MessageKey, string> = {
   'ref.lockedOff': 'Posición de la ventana desbloqueada',
   'ref.clickThrough': 'Clic a través',
   'ref.clickThroughOn': 'Clic a través activado. Pulsa {key} para restaurar',
+  'ref.clickThroughNoKey': 'Clic a través activado. No se pudo registrar el atajo; cambia a esta ventana y pulsa T',
   'ref.clickThroughOff': 'Clic a través desactivado',
   'marks.toolbar': 'Herramientas de anotación',
   'marks.note': 'Nota',

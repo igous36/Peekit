@@ -345,6 +345,7 @@ export const zhTW: Record<MessageKey, string> = {
   'ref.lockedOff': '視窗位置已解鎖',
   'ref.clickThrough': '滑鼠穿透',
   'ref.clickThroughOn': '滑鼠穿透已開啟，按 {key} 恢復',
+  'ref.clickThroughNoKey': '滑鼠穿透已開啟。快捷鍵註冊失敗，切換到小窗後按 T 恢復',
   'ref.clickThroughOff': '滑鼠穿透已關閉',
   'marks.toolbar': '標註工具',
   'marks.note': '便籤',

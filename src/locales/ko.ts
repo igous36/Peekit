@@ -345,6 +345,7 @@ export const ko: Record<MessageKey, string> = {
   'ref.lockedOff': '창 위치 잠금이 해제되었습니다',
   'ref.clickThrough': '클릭 통과',
   'ref.clickThroughOn': '클릭 통과 켜짐. {key}로 해제',
+  'ref.clickThroughNoKey': '클릭 통과 켜짐. 단축키를 등록하지 못했습니다. 이 창으로 전환한 뒤 T를 눌러 해제',
   'ref.clickThroughOff': '클릭 통과 꺼짐',
   'marks.toolbar': '주석 도구',
   'marks.note': '메모',

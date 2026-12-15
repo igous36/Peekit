@@ -345,6 +345,7 @@ export const it: Record<MessageKey, string> = {
   'ref.lockedOff': 'Posizione della finestra sbloccata',
   'ref.clickThrough': 'Clic passanti',
   'ref.clickThroughOn': 'Clic passanti attivi. Premi {key} per ripristinare',
+  'ref.clickThroughNoKey': 'Clic passanti attivi. Scorciatoia non disponibile; passa a questa finestra e premi T',
   'ref.clickThroughOff': 'Clic passanti disattivati',
   'marks.toolbar': 'Strumenti di annotazione',
   'marks.note': 'Nota',

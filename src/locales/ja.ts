@@ -345,6 +345,7 @@ export const ja: Record<MessageKey, string> = {
   'ref.lockedOff': 'ウィンドウ位置のロックを解除しました',
   'ref.clickThrough': 'クリックスルー',
   'ref.clickThroughOn': 'クリックスルー オン。{key} で解除',
+  'ref.clickThroughNoKey': 'クリックスルー オン。ショートカットを登録できませんでした。この小窓に切り替えて T で解除',
   'ref.clickThroughOff': 'クリックスルー オフ',
   'marks.toolbar': '注釈ツール',
   'marks.note': 'メモ',

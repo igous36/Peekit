@@ -345,6 +345,7 @@ export const fr: Record<MessageKey, string> = {
   'ref.lockedOff': 'Position de la fenêtre déverrouillée',
   'ref.clickThrough': 'Clics traversants',
   'ref.clickThroughOn': 'Clics traversants activés. {key} pour rétablir',
+  'ref.clickThroughNoKey': 'Clics traversants activés. Raccourci indisponible ; passez à cette fenêtre et appuyez sur T',
   'ref.clickThroughOff': 'Clics traversants désactivés',
   'marks.toolbar': 'Outils d’annotation',
   'marks.note': 'Note',

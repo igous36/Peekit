@@ -345,6 +345,7 @@ export const de: Record<MessageKey, string> = {
   'ref.lockedOff': 'Fensterposition entsperrt',
   'ref.clickThrough': 'Mausklicks durchlassen',
   'ref.clickThroughOn': 'Mausklicks werden durchgelassen. {key} zum Beenden',
+  'ref.clickThroughNoKey': 'Mausklicks werden durchgelassen. Tastenkürzel nicht verfügbar; zu diesem Fenster wechseln und T drücken',
   'ref.clickThroughOff': 'Mausklicks werden nicht mehr durchgelassen',
   'marks.toolbar': 'Anmerkungswerkzeuge',
   'marks.note': 'Notiz',

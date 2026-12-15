@@ -345,6 +345,7 @@ export const ar: Record<MessageKey, string> = {
   'ref.lockedOff': 'تم إلغاء قفل موضع النافذة',
   'ref.clickThrough': 'تمرير النقرات',
   'ref.clickThroughOn': 'تمرير النقرات مفعّل. اضغط {key} للاستعادة',
+  'ref.clickThroughNoKey': 'تمرير النقرات مفعّل. تعذّر تسجيل الاختصار؛ انتقل إلى هذه النافذة واضغط T',
   'ref.clickThroughOff': 'تمرير النقرات متوقف',
   'marks.toolbar': 'أدوات التعليق',
   'marks.note': 'ملاحظة',

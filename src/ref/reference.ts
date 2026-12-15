@@ -20,7 +20,6 @@ import type { Work } from '../data/types';
 const BAR_IDLE = 1600;
 const EDGE = 6;
 const OPACITY_MIN = 15;
-const RELEASE_KEY = 'Ctrl+Alt+T';
 const HOVER_POLL = 250;
 const HOVER_HINT = 1200;
 
@@ -68,15 +67,19 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
   let fitted = true;
   let content: Box = { x: 0, y: 0, w: 1, h: 1 };
 
-  const applyWindow = () => {
+  let releaseKey: string | null = null;
+  const applyWindow = async (): Promise<void> => {
     if (!isTauri()) {
       root.style.opacity = String(s.opacity);
       return;
     }
     if (!native) root.style.opacity = String(s.opacity);
-    void invoke('ref_window_state', { opacity: native ? s.opacity : 1, clickThrough: s.clickThrough }).catch((err) =>
-      logInfo(`[参考小窗] 设置窗口状态失败 ${String(err)}`),
-    );
+    try {
+      releaseKey = await invoke<string | null>('ref_window_state', { opacity: native ? s.opacity : 1, clickThrough: s.clickThrough });
+    } catch (err) {
+      logInfo(`[参考小窗] 设置窗口状态失败 ${String(err)}`);
+      if (s.clickThrough) say(t('toast.actionFailed', { msg: String(err) }), 4200);
+    }
   };
 
   let noticeTimer = 0;
@@ -91,7 +94,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     const p = Math.round(clamp(pct, OPACITY_MIN, 100));
     opacity.value = String(p);
     s.opacity = p / 100;
-    applyWindow();
+    void applyWindow();
   };
   opacity.addEventListener('input', () => setOpacity(Number(opacity.value)));
 
@@ -105,7 +108,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     setPressed(pin, s.pinned);
     if (isTauri()) {
       await (await win()).setAlwaysOnTop(s.pinned);
-      applyWindow();
+      void applyWindow();
     }
   };
   const toggleLock = () => {
@@ -120,7 +123,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
   let hoverPoll = 0;
   let hoverSince = 0;
   let hoverShown = false;
-  const throughHint = () => say(t('ref.clickThroughOn', { key: RELEASE_KEY }), 4200);
+  const throughHint = () => say(releaseKey ? t('ref.clickThroughOn', { key: releaseKey }) : t('ref.clickThroughNoKey'), 4200);
   const pollHover = async () => {
     if (!s.clickThrough || !isTauri()) return;
     try {
@@ -145,14 +148,16 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     if (s.clickThrough === on) return;
     s.clickThrough = on;
     root.classList.toggle('is-through', on);
-    applyWindow();
     window.clearInterval(hoverPoll);
     hoverSince = 0;
     hoverShown = true;
-    if (on) {
-      throughHint();
-      hoverPoll = window.setInterval(() => void pollHover(), HOVER_POLL);
-    } else say(t('ref.clickThroughOff'), 1600);
+    void applyWindow().then(() => {
+      if (s.clickThrough !== on) return;
+      if (on) {
+        throughHint();
+        hoverPoll = window.setInterval(() => void pollHover(), HOVER_POLL);
+      } else say(t('ref.clickThroughOff'), 1600);
+    });
   };
   const closeWindow = async () => {
     if (isTauri()) await (await win()).close();
@@ -333,8 +338,8 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     const m = await import('@tauri-apps/api/event');
     void m.listen('peekit:ref-release', () => setClickThrough(false));
     const w = await win();
-    void w.onFocusChanged(() => applyWindow());
-    void w.onResized(() => applyWindow());
+    void w.onFocusChanged(() => void applyWindow());
+    void w.onResized(() => void applyWindow());
   }
 
   let board: Board | undefined;
