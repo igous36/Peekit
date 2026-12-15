@@ -3831,9 +3831,6 @@ html.is-native-alpha .ref {
 .app-menu .menu-flyout {
   min-width: 220px;
   max-height: calc(100vh - 16px);
-  overscroll-behavior: contain;
-  max-width: calc(100vw - 16px);
-  min-width: min(220px, calc(100vw - 16px));
   transform: translateX(-4px) scale(0.98);
   transform-origin: 0 12px;
 }
