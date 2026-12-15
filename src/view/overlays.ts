@@ -1,4 +1,5 @@
-// 空状态卡片、拖放提示、轻提示（toast）。
+// Empty state, drop hint and toasts
+
 import { el, Styled } from './dom';
 
 export interface EmptyHandlers {
@@ -6,7 +7,6 @@ export interface EmptyHandlers {
   pickFolder?: () => void;
 }
 
-/** HANDOFF §8 空状态：舞台只显示玻璃网格，中间一张白色大圆角卡片 */
 export class EmptyState {
   readonly root: HTMLElement;
   private loading: HTMLElement;
@@ -31,7 +31,6 @@ export class EmptyState {
 
   private state = '';
 
-  /** 每帧都会调用：状态没变就不碰 DOM */
   set(visible: boolean, loading = false): void {
     const s = `${visible}|${loading}`;
     if (s === this.state) return;
@@ -42,7 +41,6 @@ export class EmptyState {
   }
 }
 
-/** 拖着文件进窗口时的提示 */
 export class DropOverlay {
   readonly root: HTMLElement;
 
@@ -62,14 +60,9 @@ export interface ToastAction {
   run: () => void;
 }
 
-/** 有操作按钮（撤销）时多留一会儿 */
 const TOAST_MS = 2600;
 const TOAST_ACTION_MS = 6000;
 
-/**
- * 底部轻提示：导入结果等，几秒后自动消失；sticky 的要手动 hide。
- * 2026-11-17：可以带一个操作按钮（右键删除后的“撤销”），指针停在上面时不消失。
- */
 export class Toast {
   readonly root: HTMLElement;
   private text: Styled;

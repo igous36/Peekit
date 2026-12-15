@@ -1,17 +1,5 @@
-// 年度回顾导出成一张图（2026-11-20，创作年历右上角“导出图片”）。
-// 画在 canvas 上，固定浅色（导出的图不跟应用的深浅色走），宽 1600px，现代、简约：
-//
-//   PEEKIT · 创作年历
-//   2025                                  ← 大号年份
-//   我的作品 · 这一年画了 128 幅
-//   ───────────────────────────────────
-//   128        96          12 天        6月
-//   幅作品      天在画画     最长连续      最多产的月份
-//   ───────────────────────────────────
-//   热力图（和应用里一样，一列一周）
-//   每个月（柱状）          这一年的颜色（色条 + 色值）
-//   ───────────────────────────────────
-//   Made with Peekit                         2025.11.20
+// Year review poster export
+
 import type { Work } from '../data/types';
 import { lang, langTag, t } from '../i18n';
 import { monthLabel } from '../engine/months';
@@ -28,7 +16,6 @@ const FAINT = '#A3A29E';
 const LINE = '#E3E1DB';
 const EMPTY = '#E7E5DF';
 
-/** 热力图四级：强调色按比例混进底色 */
 function heatColors(): string[] {
   const a = color['color-accent'];
   const mix = (k: number) => mixColors([...Array(Math.round(k * 10)).fill(a), ...Array(10 - Math.round(k * 10)).fill(BG)]) ?? a;
@@ -41,7 +28,6 @@ export interface PosterInput {
   setName: string;
 }
 
-/** 画出年度回顾，返回 PNG 的字节 */
 export async function drawYearPoster({ stats, setName }: PosterInput): Promise<Uint8Array> {
   const L = lang();
   const family = sansByLang[langTag(L)] ?? font['font-family-sans'];
@@ -49,7 +35,6 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
   try {
     await Promise.all([document.fonts.load(F(600, 64)), document.fonts.load(F(400, 24))]);
   } catch {
-    /* 字体加载失败就用系统字体 */
   }
   const fmt = new Intl.NumberFormat(langTag(L));
   const first = firstDayOfWeek(langTag(L));
@@ -60,7 +45,6 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
   const cell = Math.floor((inner - labelW) / grid.cols) - gap;
   const step = cell + gap;
 
-  // 先排版，算出总高度
   const yTop = P;
   const yYear = yTop + 44;
   const ySub = yYear + 170;
@@ -95,13 +79,11 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
     g.fillRect(P, y, inner, 2);
   };
 
-  // 抬头
   text(`PEEKIT · ${t('calendar.title')}`.toUpperCase(), P, yTop + 24, F(600, 22), FAINT);
   text(String(stats.year), P - 6, yYear + 140, F(600, 168), INK);
   text(t('calendar.subtitle', { set: setName, n: fmt.format(stats.total) }), P, ySub + 8, F(400, 32), SUB);
   rule(yRule1);
 
-  // 四个数字
   const tiles: [string, string, string][] = [
     [fmt.format(stats.total), t('calendar.statWorks'), ''],
     [fmt.format(stats.activeDays), t('calendar.statDays'), ''],
@@ -122,7 +104,6 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
   });
   rule(yRule2);
 
-  // 热力图
   text(t('calendar.heatTitle'), P, yHeatTitle, F(600, 28), INK);
   const levels = heatColors();
   const max = stats.busiestDay?.count ?? 0;
@@ -147,7 +128,6 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
     g.fill();
   }
 
-  // 每个月
   const half = (inner - 96) / 2;
   text(t('calendar.monthsTitle'), P, yLower, F(600, 28), INK);
   const mMax = Math.max(1, ...stats.months);
@@ -165,7 +145,6 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
     text(monthLabel(m + 1, L), cx, barBottom + 30, F(400, 17), FAINT, 'center');
   });
 
-  // 这一年的颜色
   const cx0 = P + half + 96;
   text(t('calendar.colorsTitle'), cx0, yLower, F(600, 28), INK);
   if (stats.colors.length) {
@@ -183,7 +162,6 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
       x += w;
     }
     g.restore();
-    // 一圈细描边：白、浅色的色块在浅底上也看得清
     g.strokeStyle = 'rgba(0,0,0,0.08)';
     g.lineWidth = 2;
     g.beginPath();
@@ -206,7 +184,6 @@ export async function drawYearPoster({ stats, setName }: PosterInput): Promise<U
     text(t('calendar.colorsNone'), cx0, yLower + 80, F(400, 22), FAINT);
   }
 
-  // 落款
   rule(yRule3);
   text('Made with Peekit', P, yRule3 + 60, F(500, 22), FAINT);
   const today = new Date();

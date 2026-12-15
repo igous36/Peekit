@@ -1,3 +1,5 @@
+// Tests for mood board data
+
 import { describe, expect, it } from 'vitest';
 import {
   addPhotos, createBoard, deleteBoard, duplicateBoard, emptyBoards, hasPhoto, mergeBoards, mergeGroups, parseBoards, pickGroupColor,
@@ -47,7 +49,6 @@ describe('加照片', () => {
     expect(b.items).toHaveLength(2);
     expect(b.groups).toHaveLength(2);
     expect(b.items[0].group).not.toBe(b.items[1].group);
-    // 两个集合颜色不同，彼此不重叠
     expect(b.groups[0].color).not.toBe(b.groups[1].color);
     expect(overlap(b.items[0], b.items[1])).toBe(false);
     expect(hasPhoto(b, { path: 'C:/img/1.png' })).toBe(true);
@@ -71,7 +72,6 @@ describe('集合拆分 / 合并', () => {
     const items = addPhotos(b, [photo(1), photo(2), photo(3), photo(4)]);
     const gid = items[0].group;
     const color = b.groups[0].color;
-    // 手动摆成一排：0 1 2 3（等高、隔一条缝）
     items.forEach((it, i) => Object.assign(it, { x: i * (100 + BOARD_GAP), y: 0, w: 100, h: 125 }));
     removeItems(b, new Set([items[1].id]));
     const groups = new Set(b.items.map((it) => it.group));
@@ -148,10 +148,8 @@ describe('合并情绪板（2026-11-28）', () => {
     for (let i = 0; i < a.items.length; i++) {
       for (let j = i + 1; j < a.items.length; j++) expect(overlap(a.items[i], a.items[j])).toBe(false);
     }
-    // 集合：每张照片都有集合，没有沿用 B 的旧 id
     for (const it of a.items) expect(a.groups.some((g) => g.id === it.group)).toBe(true);
     expect(a.groups.some((g) => bGroups.includes(g.id))).toBe(false);
-    // 标注跟着 B 的照片一起挪了位置，id 换新
     expect(a.marks).toHaveLength(1);
     expect(a.marks![0].id).not.toBe('mk-1');
     const moved = a.items.find((it) => it.path === 'C:/img/3.png')!;

@@ -1,4 +1,5 @@
-// 2026-11-17：支持 GIF / BMP / TIFF / SVG
+// Tests for supported image formats
+
 import { describe, it, expect } from 'vitest';
 import { IMAGE_EXTS, extOf, imageKind, gifMayAnimate, gifCandidates, GIF_ANIM_MAX_BYTES } from './formats';
 import { classifyDropped } from './tauri-io';
@@ -21,7 +22,6 @@ describe('图片格式', () => {
   });
 
   it('支持的扩展名和 Rust 端一致；拖进来的按扩展名分文件 / 文件夹', () => {
-    // 2026-11-18 起后面跟着相机 RAW（RAW_EXTS，和 Rust 端 raw.rs 一致）
     expect(IMAGE_EXTS.slice(0, 9)).toEqual(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'svg']);
     expect(classifyDropped(['D:\\a.GIF', 'D:\\scans\\b.tiff', 'D:\\art', 'D:\\v1.2']).map((s) => s.kind)).toEqual([
       'file', 'file', 'folder', 'folder',

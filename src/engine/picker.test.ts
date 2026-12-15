@@ -1,3 +1,5 @@
+// Tests for the mood board picker geometry
+
 import { describe, expect, it } from 'vitest';
 import { PICK_PITCH, PICK_TILE, closeDelay, openDelay, pickerLayout, tileAt } from './picker';
 import { stage } from '../tokens';
@@ -30,7 +32,6 @@ describe('拖起后的情绪板阵列', () => {
     expect(own).toHaveLength(stage.gridCols * stage.gridRows);
     for (const t of own) {
       expect(t.size0).toBeCloseTo(stage.tile * u);
-      // 散开：离中心更远（中心那一行的 y = 0 不变）
       expect(Math.abs(t.x)).toBeGreaterThan(Math.abs(t.hx));
     }
     expect(L.size).toBeLessThan(stage.tile * u);

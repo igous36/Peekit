@@ -1,7 +1,4 @@
-//! 向量索引：一个二进制文件，开头 "PKAI" + 版本 + 维数，后面一条条记录（8 字节的键 + 768 个 f32）。
-//! 键和缩略图缓存同一个（路径 + 修改时间 + 大小，thumbs::cache_key），原图改了键就变，旧记录自然不再用。
-//! 新算的向量追加到文件末尾；加载时同一个键后面的覆盖前面的，重复太多时整个重写一遍。
-//! 1000 幅约 3MB，全部放在内存里，搜索时逐个点乘。
+// On-disk vector index for AI search
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
@@ -20,7 +17,6 @@ pub struct Store {
 }
 
 impl Store {
-    /// 读索引文件；没有或者格式不对就从空的开始（格式不对的旧文件会被重写）
     pub fn open(path: &Path, dim: usize) -> Self {
         let mut s = Store { path: path.to_path_buf(), dim, index: HashMap::new(), data: Vec::new(), file: None };
         let mut stale = 0usize;
@@ -67,7 +63,6 @@ impl Store {
         }
     }
 
-    /// 存一条，并追加到文件
     pub fn insert(&mut self, key: u64, v: &[f32]) -> Result<(), String> {
         if v.len() != self.dim {
             return Err("向量维数不对".into());
@@ -85,7 +80,6 @@ impl Store {
         Ok(())
     }
 
-    /// 把缓冲的写进磁盘（每批算完调一次）
     pub fn flush(&mut self) {
         if let Some(w) = self.file.as_mut() {
             let _ = w.flush();
@@ -114,7 +108,6 @@ impl Store {
         std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
     }
 
-    /// 在 keys（范围里的作品，按顺序）里找和 q 最像的 k 个：(在 keys 里的序号, 分数)，分数从高到低
     pub fn top(&self, keys: &[u64], q: &[f32], k: usize, skip: Option<u64>) -> Vec<(usize, f32)> {
         let mut hits: Vec<(usize, f32)> = keys
             .iter()
@@ -181,7 +174,6 @@ mod tests {
         s.insert(10, &[1.0, 0.0]).unwrap();
         s.insert(11, &[0.6, 0.8]).unwrap();
         s.insert(12, &[0.0, 1.0]).unwrap();
-        // 13 没有向量：跳过
         let hits = s.top(&[12, 13, 10, 11], &[1.0, 0.0], 5, None);
         assert_eq!(hits.iter().map(|h| h.0).collect::<Vec<_>>(), vec![2, 3, 0]);
         let hits = s.top(&[12, 10, 11], &[1.0, 0.0], 1, Some(10));

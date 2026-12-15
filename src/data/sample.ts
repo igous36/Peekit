@@ -1,4 +1,5 @@
-// 示例数据：原样移植自原型的 seed()（12 幅、3 个系列）
+// Sample library data
+
 import type { Library, Shape } from './types';
 
 const S = (l: number, t: number, w: number, h: number, c: string, r?: string, rot?: number): Shape => ({

@@ -1,4 +1,5 @@
-// 2026-11-18：全屏时的滚轮缩放
+// Tests for fullscreen wheel zoom
+
 import { describe, it, expect } from 'vitest';
 import {
   FIT, EXIT_UNDER, GESTURE_GAP_MS, LANDED_CAP, LAND_HOLD_MS, RUBBER_MAX, ZOOM_PER_PX, clampView, feedWheelGate, landWheelGate,
@@ -9,10 +10,8 @@ import { createMotion } from './motion';
 import { stepMotion } from './springs';
 import { spring } from '../tokens';
 
-// 2560×1440 的屏幕，适应屏幕时画面 2160×1440（3:2）
 const VW = 2560, VH = 1440, BW = 2160, BH = 1440;
 
-/** 屏幕上的点 (sx, sy) 落在画面的哪个相对位置（0–1） */
 const imagePoint = (v: { z: number; px: number; py: number }, sx: number, sy: number) => ({
   u: (sx - (VW / 2 + v.px - (BW * v.z) / 2)) / (BW * v.z),
   v: (sy - (VH / 2 + v.py - (BH * v.z) / 2)) / (BH * v.z),
@@ -27,7 +26,6 @@ describe('全屏滚轮缩放', () => {
     const after = imagePoint(v, sx, sy);
     expect(after.u).toBeCloseTo(before.u, 6);
     expect(after.v).toBeCloseTo(before.v, 6);
-    // 鼠标一格（100px）放大约 32%
     expect(zoomAt(FIT, Math.exp(100 * ZOOM_PER_PX), sx, sy, BW, BH, VW, VH, 8).z).toBeCloseTo(1.32, 2);
   });
 
@@ -44,7 +42,6 @@ describe('全屏滚轮缩放', () => {
   });
 
   it('画面比屏幕小的那一边居中，比屏幕大的那一边边缘不进屏幕', () => {
-    // z = 1.1：宽 2376 < 2560 → 横向居中；高 1584 > 1440 → 纵向最多偏 72
     const v = clampView({ z: 1.1, px: 300, py: 500 }, BW, BH, VW, VH);
     expect(v.px).toBe(0);
     expect(v.py).toBeCloseTo(72);
@@ -56,9 +53,9 @@ describe('全屏滚轮缩放', () => {
     expect(rubberZoom(0)).toBe(1);
     const one = rubberZoom(100), two = rubberZoom(200);
     expect(one).toBeLessThan(1);
-    expect(1 - one).toBeLessThan(0.04); // 第一格只缩 3% 左右
+    expect(1 - one).toBeLessThan(0.04);
     expect(two).toBeLessThan(one);
-    expect(one - two).toBeLessThan(1 - one); // 第二格缩得比第一格少
+    expect(one - two).toBeLessThan(1 - one);
     expect(rubberZoom(10000)).toBeGreaterThan(1 - RUBBER_MAX);
   });
 
@@ -73,9 +70,8 @@ describe('全屏滚轮缩放', () => {
     const g = newWheelGate();
     let t = 0;
     expect(feedWheelGate(g, 100, (t += 30), 2)).toBe('zoom');
-    landWheelGate(g, t); // 这一下缩回了适应屏幕
+    landWheelGate(g, t);
     const landed = t;
-    // 这一划剩下的（每 30ms 一个事件，落地后 LAND_HOLD_MS 内）
     while (t + 30 - landed < LAND_HOLD_MS) expect(feedWheelGate(g, 100, (t += 30), 1)).toBe('rubber');
     expect(g.under).toBeLessThanOrEqual(LANDED_CAP);
   });
@@ -92,8 +88,8 @@ describe('全屏滚轮缩放', () => {
     landWheelGate(g, 0);
     let t = 0;
     while (t + 100 < LAND_HOLD_MS) expect(feedWheelGate(g, 100, (t += 100), 1)).toBe('rubber');
-    expect(feedWheelGate(g, 100, LAND_HOLD_MS + 10, 1)).toBe('rubber'); // 缓冲结束后第一格
-    expect(feedWheelGate(g, 100, LAND_HOLD_MS + 110, 1)).toBe('exit'); // 第二格
+    expect(feedWheelGate(g, 100, LAND_HOLD_MS + 10, 1)).toBe('rubber');
+    expect(feedWheelGate(g, 100, LAND_HOLD_MS + 110, 1)).toBe('exit');
   });
 
   it('往上滚放大会清掉橡皮筋的累计', () => {
@@ -105,7 +101,6 @@ describe('全屏滚轮缩放', () => {
   });
 
   it('滚轮退出全屏后，同一次滚动剩下的事件吞掉；停一下后的新滚动照常，之后的快速滚动也不再吞', () => {
-    // 按事件顺序模拟 controller：exitedAt 跟着返回值走
     let exitedAt = 1000, last = 1000;
     const feed = (now: number) => {
       const r = swallowAfterExit(exitedAt, last, now);
@@ -116,16 +111,15 @@ describe('全屏滚轮缩放', () => {
     expect(feed(1030)).toBe(true);
     expect(feed(1180)).toBe(true);
     expect(feed(1250)).toBe(true);
-    expect(feed(1250 + GESTURE_GAP_MS + 1)).toBe(false); // 停了一下：新的滚动
+    expect(feed(1250 + GESTURE_GAP_MS + 1)).toBe(false);
     expect(exitedAt).toBe(0);
-    expect(feed(1500)).toBe(false); // 新滚动里的快速事件照常
+    expect(feed(1500)).toBe(false);
     expect(feed(1520)).toBe(false);
     expect(swallowAfterExit(0, 500, 520).swallow).toBe(false);
-    expect(swallowAfterExit(1000, 900, 950).swallow).toBe(false); // 退出之前的事件不算
+    expect(swallowAfterExit(1000, 900, 950).swallow).toBe(false);
   });
 
   it('倍率按原图像素算（100% = 一个原图像素对一个屏幕物理像素）', () => {
-    // 原图 4320 宽，适应屏幕时显示 2160 CSS px，像素比 1 → 50%；放大 2 倍 → 100%
     expect(zoomPercent(1, 2160, 4320, 1)).toBe(50);
     expect(zoomPercent(2, 2160, 4320, 1)).toBe(100);
     expect(zoomPercent(1, 2160, 4320, 2)).toBe(100);
@@ -184,9 +178,9 @@ describe('放大时继续往上拖进全屏（2026-11-18）', () => {
     const { fsPull, fsPreview, FS_PULL_ENTER, FS_PREVIEW_MAX, ZOOM_DRAG_SPAN } = await import('./gesture');
     const vh = 1000;
     expect(fsPull(-1, 0, vh)).toBe(0);
-    expect(fsPull(-1, 100, vh)).toBe(0); // 往下拖
+    expect(fsPull(-1, 100, vh)).toBe(0);
     expect(fsPull(-1, -vh * ZOOM_DRAG_SPAN * 0.3, vh)).toBeCloseTo(0.3);
-    expect(fsPull(0, -vh * ZOOM_DRAG_SPAN * 0.5, vh)).toBe(0); // 从单幅出发还没到放大
+    expect(fsPull(0, -vh * ZOOM_DRAG_SPAN * 0.5, vh)).toBe(0);
     expect(fsPreview(0)).toBe(0);
     expect(fsPreview(FS_PULL_ENTER)).toBeGreaterThan(0.2);
     expect(fsPreview(FS_PULL_ENTER)).toBeLessThan(0.3);

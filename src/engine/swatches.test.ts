@@ -1,11 +1,11 @@
-// 2026-11-20：主色组成、按颜色筛选、时间轴色条
+// Tests for swatches and color filter
+
 import { describe, it, expect } from 'vitest';
 import {
   colorDistance, familyOf, matchesColor, packSwatches, sameColorFilter, swatchesFromShapes, swatchesOf, unpackSwatches,
 } from './swatches';
 import { barcodeColumns, barcodeStops, indexAt, mixColors } from './barcode';
 
-/** n 个像素，颜色 c */
 const pixels = (parts: [number, [number, number, number]][]): number[] => {
   const out: number[] = [];
   for (const [n, c] of parts) for (let i = 0; i < n; i++) out.push(c[0], c[1], c[2], 255);
@@ -15,11 +15,11 @@ const pixels = (parts: [number, [number, number, number]][]): number[] => {
 describe('主色组成', () => {
   it('按占比从大到小，接近的颜色并成一个，太少的丢掉', () => {
     const px = pixels([
-      [600, [240, 240, 238]], // 白底
-      [20, [236, 236, 236]], // 和白底很接近：并进去
-      [300, [40, 90, 200]], // 蓝
-      [80, [210, 60, 50]], // 红
-      [10, [20, 200, 30]], // 绿，只占 1%：丢掉
+      [600, [240, 240, 238]],
+      [20, [236, 236, 236]],
+      [300, [40, 90, 200]],
+      [80, [210, 60, 50]],
+      [10, [20, 200, 30]],
     ]);
     const s = swatchesOf(px);
     expect(s.map((x) => familyOf(x.hex))).toEqual(['white', 'blue', 'red']);
@@ -52,8 +52,8 @@ describe('色系', () => {
     expect(familyOf('#F3EFE6')).toBe('white');
     expect(familyOf('#7F7F7F')).toBe('gray');
     expect(familyOf('#D9493F')).toBe('red');
-    expect(familyOf('#F4B6B0')).toBe('pink'); // 浅红算粉
-    expect(familyOf('#8A4B20')).toBe('orange'); // 棕色算橙
+    expect(familyOf('#F4B6B0')).toBe('pink');
+    expect(familyOf('#8A4B20')).toBe('orange');
     expect(familyOf('#EBC53A')).toBe('yellow');
     expect(familyOf('#5BAA55')).toBe('green');
     expect(familyOf('#3FB2B8')).toBe('cyan');

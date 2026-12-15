@@ -1,10 +1,12 @@
+// Tests for drag gestures
+
 import { describe, it, expect } from 'vitest';
 import {
   rubber, lockAxis, dragPosition, pushSample, releasePosition, sampleVelocityX, stageUnit, dragLevel,
   releaseLevel, levelTargets, cameraLevel, magDragSpan, MAG_DRAG_SPAN, type Sample,
 } from './gesture';
 
-const U = 8.64; // 1440 × 900 下的 u
+const U = 8.64;
 
 describe('锁轴', () => {
   it('6px 以内不锁', () => {
@@ -73,7 +75,6 @@ describe('松手惯性', () => {
   });
 
   it('快速甩：往前投射 0.18s', () => {
-    // 5 幅/秒 × 0.18 = 0.9 → 3.2 + 0.9 = 4.1 → 4
     expect(releasePosition(samples([[0, 2.7], [100, 3.2]]), 3.2, 12)).toBe(4);
   });
 
@@ -119,11 +120,8 @@ describe('纵向：镜头三级（−1 放大 / 0 单幅 / 1 系列视图）', (
   });
 
   it('松手：按速度投射 0.15s', () => {
-    // 0.3 + 3/秒 × 0.15 = 0.75 → 1
     expect(releaseLevel(zs([[0, 0], [100, 0.3]]), 0.3, 0)).toBe(1);
-    // 0.7 − 3/秒 × 0.15 = 0.25 → 0
     expect(releaseLevel(zs([[0, 1], [100, 0.7]]), 0.7, 1)).toBe(0);
-    // 向上甩：−0.3 − 3/秒 × 0.15 = −0.75 → 放大
     expect(releaseLevel(zs([[0, 0], [100, -0.3]]), -0.3, 0)).toBe(-1);
   });
 
@@ -139,20 +137,16 @@ describe('放大查看 / 全屏时的横向拖动（2026-11-17：之前太灵敏
   it('一幅 = 窗口宽度的 60%（不小于平时的 29u）', () => {
     expect(magDragSpan(U, 1440)).toBeCloseTo(1440 * MAG_DRAG_SPAN);
     expect(magDragSpan(10, 200)).toBe(290);
-    // 1440 宽的窗口：同样划 250px，平时差不多过一幅，放大时只走 0.29 幅
     expect(dragPosition(3, -250, U, 0, 12)).toBeCloseTo(3 + 250 / (29 * U));
     expect(dragPosition(3, -250, U, 0, 12, magDragSpan(U, 1440))).toBeCloseTo(3 + 250 / 864);
   });
 
   it('松手时一次最多只切到相邻的一幅，甩得再快也不会过头', () => {
-    // 100ms 内划过 2 幅：平时投射到 +3，放大时只到下一幅
     const fast = pairs([[0, 3], [100, 5]]);
     expect(releasePosition(fast, 5, 12)).toBe(8);
     expect(releasePosition(fast, 5, 12, 3)).toBe(4);
     expect(releasePosition(pairs([[0, 3], [100, 1]]), 1, 12, 3)).toBe(2);
-    // 首尾照样夹住
     expect(releasePosition(pairs([[0, 11], [100, 12]]), 11.4, 12, 11)).toBe(11);
-    // 划得不够一半、速度也慢：留在原地
     expect(releasePosition(pairs([[0, 3.15], [100, 3.2]]), 3.2, 12, 3)).toBe(3);
   });
 });
@@ -164,7 +158,6 @@ describe('系列视图里继续往下拉：进入情绪板', () => {
     expect(boardPull(1, -50, vh)).toBe(0);
     expect(boardPull(1, 30, vh)).toBeLessThan(BOARD_PULL_ENTER);
     expect(boardPull(1, vh * 0.35 * 0.31, vh)).toBeGreaterThanOrEqual(BOARD_PULL_ENTER);
-    // 从单幅出发的这次拉到系列视图为止，不算
     expect(boardPull(0, vh * 0.35, vh)).toBe(0);
   });
 });

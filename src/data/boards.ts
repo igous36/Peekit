@@ -1,10 +1,5 @@
-// 情绪板（2026-11-18 新增）：保存格式和增删改。纯函数，直接改传进来的数据，不碰 Tauri 和 DOM。
-//
-// 情绪板和预览集互相独立：照片按文件路径记（同一张图可以出现在不同的情绪板里，但同一个情绪板里只放一次），
-// 从预览集里移除作品不影响情绪板。全部存在 library.json 的 "boards" key 里。
-//
-// 每张照片记在画布上的位置和大小，以及属于哪个集合（group）。互相贴着的照片是一个集合，
-// 集合决定描边、泛光和阴影的颜色（GROUP_COLORS 的下标）。
+// Mood board data format and edits
+
 import type { Shape } from './types';
 import { t } from '../i18n';
 import {
@@ -14,34 +9,23 @@ import { BoxGrid } from '../engine/box-grid';
 import { contentBounds, moveMark, newMarkId, parseMarks, type BoardMark } from '../engine/marks';
 
 export const BOARDS_VERSION = 1;
-/** 情绪板名字的长度上限（和预览集一样） */
 export const BOARD_NAME_MAX = 24;
 
-/**
- * 集合的颜色：描边、泛光、阴影的色调（2026-11-18）。
- * 明度、饱和度接近，在浅色和深色底上都看得清；相邻两个色相隔得开，新集合取用得最少的那个
- */
 export const GROUP_COLORS = [
   '#E2A23B', '#4C9BE0', '#9A7BE8', '#E0668A', '#3DB896', '#E27841', '#6A88EE', '#A9BE3A', '#CF6AC8', '#3FAEC2',
 ] as const;
 
 export interface BoardItem {
   id: string;
-  /** 原图路径（桌面版） */
   path?: string;
-  /** 浏览器调试用：示例作品的 id 和色块 */
   ref?: string;
   shapes?: Shape[];
   title: string;
-  /** 原图像素尺寸（已按 EXIF 方向换算），决定比例 */
   pw: number;
   ph: number;
-  /** 缩略图缓存键要用 */
   mtime?: number;
   size?: number;
-  /** 主色：图片还没加载出来时的底色 */
   color?: string;
-  /** 画布上的位置和大小（左上角，画布 px） */
   x: number;
   y: number;
   w: number;
@@ -52,7 +36,6 @@ export interface BoardItem {
 
 export interface BoardGroup {
   id: string;
-  /** GROUP_COLORS 的下标 */
   color: number;
 }
 
@@ -61,12 +44,9 @@ export interface Board {
   name: string;
   createdAt: number;
   updatedAt: number;
-  /** 画的先后顺序：后面的盖在前面的上面 */
   items: BoardItem[];
   groups: BoardGroup[];
-  /** 上次关掉时的镜头 */
   cam?: { x: number; y: number; z: number };
-  /** 标注（2026-11-20）：便签、箭头和直线、色卡、手绘，画在照片上面（engine/marks.ts） */
   marks?: BoardMark[];
 }
 
@@ -75,7 +55,6 @@ export interface SavedBoards {
   boards: Board[];
 }
 
-/** 加照片时的来源：一张图片的基本信息 */
 export interface PhotoSource {
   path?: string;
   ref?: string;
@@ -100,7 +79,6 @@ export function emptyBoards(): SavedBoards {
   return { version: BOARDS_VERSION, boards: [] };
 }
 
-/** 读回来的数据做一遍校验：格式不对的情绪板 / 照片丢掉，别的照常用 */
 export function parseBoards(raw: unknown): SavedBoards {
   if (!isObj(raw) || raw.version !== BOARDS_VERSION || !Array.isArray(raw.boards)) return emptyBoards();
   const boards: Board[] = [];
@@ -138,7 +116,6 @@ export function parseBoards(raw: unknown): SavedBoards {
       id: b.id, name: b.name.slice(0, BOARD_NAME_MAX), createdAt: num(b.createdAt), updatedAt: num(b.updatedAt),
       items, groups, cam, ...(marks.length ? { marks } : {}),
     };
-    // 照片引用了不存在的集合：补上
     for (const it of items) if (!board.groups.some((g) => g.id === it.group)) addGroup(board, it.group);
     pruneGroups(board);
     boards.push(board);
@@ -146,12 +123,10 @@ export function parseBoards(raw: unknown): SavedBoards {
   return { version: BOARDS_VERSION, boards };
 }
 
-/** 最近改过的在前 */
 export function boardsByRecent(data: SavedBoards): Board[] {
   return [...data.boards].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-/** base、base 2、base 3 …里第一个还没被用过的名字 */
 export function uniqueBoardName(data: SavedBoards, base?: string): string {
   const b = (base ?? '').trim().slice(0, BOARD_NAME_MAX) || t('board.defaultName');
   const names = new Set(data.boards.map((x) => x.name));
@@ -179,7 +154,6 @@ export function renameBoard(data: SavedBoards, id: string, name: string): boolea
   return true;
 }
 
-/** 复制一份（名字是「xxx 副本」），放在原来那个后面；找不到返回 null */
 export function duplicateBoard(data: SavedBoards, id: string, now = Date.now()): Board | null {
   const i = data.boards.findIndex((x) => x.id === id);
   if (i < 0) return null;
@@ -202,12 +176,6 @@ export function deleteBoard(data: SavedBoards, id: string): Board | null {
   return data.boards.splice(i, 1)[0];
 }
 
-/**
- * 合并情绪板（2026-11-28，三道杠菜单里多选后“合并”）：ids 里第一个留下（名字、镜头不变），其余几个的照片、集合、
- * 标注搬过来，按顺序一块一块摆在它右边（顶对齐，中间隔 GROUP_GAP × 2），不和原有的重叠。
- * 已经在里面的同一张图跳过（那张图上的标注照样搬）。照片、集合、标注都换新 id，避免撞号；集合颜色照旧。
- * 搬完把其余几个删掉。返回留下的那个；找得到的不足两个返回 null
- */
 export function mergeBoards(data: SavedBoards, ids: readonly string[], now = Date.now()): Board | null {
   const list = ids.map((id) => data.boards.find((b) => b.id === id)).filter((b): b is Board => !!b);
   if (list.length < 2) return null;
@@ -248,19 +216,15 @@ export function mergeBoards(data: SavedBoards, ids: readonly string[], now = Dat
   return dst;
 }
 
-/** 同一张图（同一个文件 / 同一幅示例作品）已经在这个情绪板里了 */
 export function hasPhoto(b: Board, p: { path?: string; ref?: string }): boolean {
   return b.items.some((it) => (p.path && it.path === p.path) || (!p.path && p.ref && it.ref === p.ref));
 }
-
-// ───────────── 集合 ─────────────
 
 export function groupColor(b: Board, groupId: string): string {
   const g = b.groups.find((x) => x.id === groupId);
   return GROUP_COLORS[(g?.color ?? 0) % GROUP_COLORS.length];
 }
 
-/** 新集合的颜色：现有集合里用得最少的（一样少取靠前的），避开 avoid 里的颜色 */
 export function pickGroupColor(b: Board, avoid: readonly number[] = []): number {
   const used = new Array<number>(GROUP_COLORS.length).fill(0);
   for (const g of b.groups) used[g.color % GROUP_COLORS.length]++;
@@ -281,7 +245,6 @@ export function addGroup(b: Board, id = newGroupId(), avoid: readonly number[] =
   return g;
 }
 
-/** 去掉没有照片的集合 */
 export function pruneGroups(b: Board): void {
   const used = new Set(b.items.map((it) => it.group));
   b.groups = b.groups.filter((g) => used.has(g.id));
@@ -289,10 +252,6 @@ export function pruneGroups(b: Board): void {
 
 export const membersOf = (b: Board, groupId: string): BoardItem[] => b.items.filter((it) => it.group === groupId);
 
-/**
- * 集合拆分：groupIds 里的每个集合按“互相贴着”重新算连通分量，断开了就拆成几个集合。
- * 照片最多的那一块保留原来的 id 和颜色，其余的换新集合（颜色避开原来的）。返回新建的集合 id
- */
 export function splitGroups(b: Board, groupIds: Iterable<string>): string[] {
   const created: string[] = [];
   for (const gid of new Set(groupIds)) {
@@ -311,7 +270,6 @@ export function splitGroups(b: Board, groupIds: Iterable<string>): string[] {
   return created;
 }
 
-/** 把 from 集合并进 into（颜色用 into 的） */
 export function mergeGroups(b: Board, into: string, from: Iterable<string>): void {
   const set = new Set(from);
   set.delete(into);
@@ -320,7 +278,6 @@ export function mergeGroups(b: Board, into: string, from: Iterable<string>): voi
   pruneGroups(b);
 }
 
-/** 和这张照片贴着的照片所在的集合（不含它自己的） */
 export function touchingGroups(b: Board, item: BoardItem): string[] {
   const out = new Set<string>();
   for (const o of b.items) {
@@ -332,15 +289,8 @@ export function touchingGroups(b: Board, item: BoardItem): string[] {
 }
 
 
-// ───────────── 加照片 ─────────────
-
-/**
- * 在 near 附近找一块空地放下 w × h（左上角），和别的照片至少隔 pad。
- * 从 near 出发绕圈找，步长随圈数变大；找不到就放到所有照片的右边
- */
 export function findFreeSpot(b: Board, w: number, h: number, near: { x: number; y: number }, pad = GROUP_GAP / 2): { x: number; y: number } {
   const boxes = b.items as readonly Box[];
-  // 照片多的时候用网格只查附近的（2026-11-19 压测后改：几千张时每个候选位置都和所有照片比太慢）
   const grid = boxes.length > 32 ? new BoxGrid(boxes) : null;
   const hits: number[] = [];
   const fits = (x: number, y: number) => {
@@ -361,7 +311,6 @@ export function findFreeSpot(b: Board, w: number, h: number, near: { x: number; 
       const a = (k / n) * Math.PI * 2;
       const x = x0 + Math.cos(a) * r, y = y0 + Math.sin(a) * r * 0.8;
       if (!fits(x, y)) continue;
-      // 同一圈里优先水平方向（画布通常是横着铺开的）
       const d = Math.abs(Math.sin(a));
       if (d < bd) {
         bd = d;
@@ -374,11 +323,6 @@ export function findFreeSpot(b: Board, w: number, h: number, near: { x: number; 
   return { x: bb.x + bb.w + pad, y: bb.y };
 }
 
-/**
- * 加照片：一张时按默认大小放在 near 附近的空地，自己成一个集合（不会自动吸附到别的集合上）；
- * 多张时按最密结构（等高行）排成一块，成一个新集合。已经在情绪板里的图跳过。
- * near 默认是现有照片的中心（空画布是原点）。返回新加的照片
- */
 export function addPhotos(b: Board, photos: readonly PhotoSource[], near?: { x: number; y: number }, now = Date.now()): BoardItem[] {
   const seen = new Set<string>();
   const fresh = photos.filter((p) => {
@@ -410,7 +354,6 @@ export function addPhotos(b: Board, photos: readonly PhotoSource[], near?: { x: 
   return items;
 }
 
-/** 移除照片，断开的集合拆开。返回被移除的照片（撤销用） */
 export function removeItems(b: Board, ids: ReadonlySet<string>, now = Date.now()): BoardItem[] {
   const gone = b.items.filter((it) => ids.has(it.id));
   if (!gone.length) return [];

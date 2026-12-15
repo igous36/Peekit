@@ -1,4 +1,5 @@
-// 俄语（2026-11-18 新增）。键和中文（i18n.ts 的 zh）一致，占位符 {n} {name} 等原样保留。
+// Russian strings
+
 import type { MessageKey } from '../i18n';
 
 export const ru: Record<MessageKey, string> = {
@@ -174,7 +175,6 @@ export const ru: Record<MessageKey, string> = {
   'prefs.update': 'Обновления',
   'prefs.autoUpdate': 'Проверять обновления автоматически',
   'prefs.autoUpdateHint': 'При запуске проверяет, есть ли новая версия',
-  // 情绪板（2026-11-18）
   'hint.lift': 'Удерживайте работу · перетащите на мудборд',
   'board.menu': 'Мудборды',
   'board.new': 'Новый мудборд',

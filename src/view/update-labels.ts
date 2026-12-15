@@ -1,12 +1,11 @@
-// 自动更新在菜单和“关于”里的文字（2026-11-18）。纯函数，单独放一个文件，单测不用加载 DOM。
+// Auto-update labels
+
 import { t } from '../i18n';
 import { percentOf, type UpdateState } from '../updater';
 
-/** 菜单顶上要不要显示更新那一行（≡ 按钮上的蓝点同步）：有新版本、正在下载 / 安装、安装失败可以重试 */
 export const showsUpdateRow = (s: UpdateState): boolean =>
   s.kind === 'available' || s.kind === 'downloading' || s.kind === 'installing' || (s.kind === 'failed' && s.stage === 'install');
 
-/** 更新那一行的文字 */
 export function updateRowLabel(s: UpdateState): string {
   switch (s.kind) {
     case 'available':
@@ -24,7 +23,6 @@ export function updateRowLabel(s: UpdateState): string {
   }
 }
 
-/** “关于”里更新那一行：状态文字 + 文字按钮（没有按钮时 action 为 null） */
 export function aboutUpdateLine(s: UpdateState): { status: string; action: 'check' | 'install' | null; label: string } {
   switch (s.kind) {
     case 'idle':

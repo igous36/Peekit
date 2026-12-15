@@ -1,4 +1,5 @@
-// 2026-11-20：星级和按星筛选
+// Tests for star ratings
+
 import { describe, it, expect } from 'vitest';
 import { clampRating, countAtLeast, filterByRating, passes, ratingFromKey, toggleRating, viewIndexOf } from './rating';
 
@@ -42,15 +43,14 @@ describe('按星筛选', () => {
   });
 
   it('全部作品里的第 i 幅在筛选后是第几幅：留下来的就是它，被筛掉的找后面最近的，后面没有找前面的', () => {
-    const view = filterByRating(works, 3); // 原来的下标 1、2、4
+    const view = filterByRating(works, 3);
     expect(viewIndexOf(works, view, 1)).toBe(0);
     expect(viewIndexOf(works, view, 2)).toBe(1);
-    expect(viewIndexOf(works, view, 3)).toBe(2); // 被筛掉 → 后面的 4
-    expect(viewIndexOf(works, view, 0)).toBe(0); // 被筛掉 → 后面的 1
-    expect(viewIndexOf(works, view, 5)).toBe(2); // 后面没有 → 前面的 4
+    expect(viewIndexOf(works, view, 3)).toBe(2);
+    expect(viewIndexOf(works, view, 0)).toBe(0);
+    expect(viewIndexOf(works, view, 5)).toBe(2);
     expect(viewIndexOf(works, view, 99)).toBe(2);
     expect(viewIndexOf(works, [], 2)).toBe(0);
-    // 没有筛选：下标原样（夹在范围里）
     expect(viewIndexOf(works, works, 4)).toBe(4);
     expect(viewIndexOf(works, works, -3)).toBe(0);
   });

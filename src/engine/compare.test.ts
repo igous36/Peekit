@@ -1,4 +1,5 @@
-// 2026-11-20：新旧对比
+// Tests for before/after compare
+
 import { describe, it, expect } from 'vitest';
 import type { Work } from '../data/types';
 import { clampView, gapBetween, olderFirst, pairWorks, partnerOf, unpair, zoomView } from './compare';
@@ -41,7 +42,7 @@ describe('新旧对比', () => {
   it('同步缩放：以光标为中心，缩回 1 回到正中，平移有边界', () => {
     const v = zoomView({ z: 1, px: 0, py: 0 }, 2, 0.25, 0);
     expect(v.z).toBe(2);
-    expect(v.px).toBeCloseTo(-0.25, 6); // 光标下的那一点不动
+    expect(v.px).toBeCloseTo(-0.25, 6);
     expect(zoomView(v, 0.4, 0, 0)).toEqual({ z: 1, px: 0, py: 0 });
     const far = clampView({ z: 2, px: 5, py: -5 });
     expect(far.px).toBeLessThan(1);

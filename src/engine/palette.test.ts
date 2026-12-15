@@ -1,8 +1,8 @@
-// 2026-11-18：左上角计数圆环外圈的主题色
+// Tests for theme color picking
+
 import { describe, it, expect } from 'vitest';
 import { derivePalette, MIN_COLOR_DIST, paletteRgb, pickPalette } from './palette';
 
-/** 按比例拼一张“图”的像素：[[颜色, 像素数], …] */
 function image(parts: [string, number][], alpha = 255): number[] {
   const px: number[] = [];
   for (const [hex, n] of parts) {
@@ -57,7 +57,7 @@ describe('左上角计数圆环（2026-11-18）', () => {
     expect(counterProgress(-0.3, 12)).toBe(0);
     expect(counterProgress(11.4, 12)).toBe(1);
     expect(counterProgress(0, 1)).toBe(1);
-    expect(counterProgress(-0.2, 1)).toBe(1); // 拖过头也还是满圈
+    expect(counterProgress(-0.2, 1)).toBe(1);
     expect(counterProgress(0, 0)).toBe(0);
   });
 
@@ -88,7 +88,6 @@ describe('泛光强度跟着亮度变（2026-11-18）', () => {
     }
     const spread = (m: boolean) => glowFor(light, m) - glowFor(dark, m);
     expect(spread(true)).toBeGreaterThan(spread(false) * 2);
-    // 停着时平均在 0.4 左右（用户调过的泛光强度）
     expect((GLOW_REST[0] + GLOW_REST[1]) / 2).toBeCloseTo(0.4);
   });
 });

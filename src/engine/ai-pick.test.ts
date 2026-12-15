@@ -1,4 +1,5 @@
-// 2026-11-29：AI 搜图结果截断
+// Tests for AI search result cutoff
+
 import { describe, it, expect } from 'vitest';
 import { AI_MAX, AI_MIN, pickRelevant } from './ai-pick';
 

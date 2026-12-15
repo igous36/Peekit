@@ -1,4 +1,5 @@
-// 2026-11-20：创作年历
+// Tests for the creation calendar
+
 import { describe, it, expect } from 'vitest';
 import { dayDiff, heatLevel, workDay, yearGrid, yearStats, yearsOf } from './calendar';
 
@@ -17,10 +18,10 @@ describe('创作年历', () => {
 
   it('一年的统计：总数、每月、天数、最长连续、最忙的一天和一个月、系列', () => {
     const works = [
-      w('2025.03.01'), w('2025.03.02', 's2'), w('2025.03.03'), w('2025.03.03'), // 3 月 1–3 日连续 3 天，3 日两幅
+      w('2025.03.01'), w('2025.03.02', 's2'), w('2025.03.03'), w('2025.03.03'),
       w('2025.03.10'),
       w('2025.07.01', 's2'), w('2025.07.02', 's2'),
-      w('2024.12.31'), // 别的年份不算
+      w('2024.12.31'),
     ];
     const s = yearStats(works, 2025);
     expect(s.total).toBe(7);
@@ -49,7 +50,7 @@ describe('创作年历', () => {
       [{ hex: '#4080D8', share: 0.5 }, { hex: '#D9493F', share: 0.5 }],
     ];
     const s = yearStats(works, 2025, (i) => sw[i]);
-    expect(s.colors[0].hex).toBe('#3E7BD6'); // 两个蓝并成一个
+    expect(s.colors[0].hex).toBe('#3E7BD6');
     expect(s.colors[0].share).toBeCloseTo(1.1 / 2, 5);
     expect(s.colors).toHaveLength(3);
   });
@@ -73,7 +74,6 @@ describe('创作年历', () => {
     expect(g.cells[364].key).toBe('2025-12-31');
     expect(g.cols).toBe(53);
     expect(g.monthCols[0]).toBe(0);
-    // 周日开始：周三是第 4 行
     expect(yearGrid(2025, 7).cells[0].row).toBe(3);
     expect(yearGrid(2024, 1).cells).toHaveLength(366);
   });

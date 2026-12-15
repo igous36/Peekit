@@ -1,5 +1,5 @@
-// 阿拉伯语（2026-11-18 新增）。键和中文（i18n.ts 的 zh）一致，占位符 {n} {name} 等原样保留。
-// 只翻译文字；界面布局不做从右到左的镜像（见 i18n.ts 开头的说明）。
+// Arabic strings
+
 import type { MessageKey } from '../i18n';
 
 export const ar: Record<MessageKey, string> = {
@@ -175,7 +175,6 @@ export const ar: Record<MessageKey, string> = {
   'prefs.update': 'التحديثات',
   'prefs.autoUpdate': 'التحقق من التحديثات تلقائيًا',
   'prefs.autoUpdateHint': 'يتحقق عند التشغيل من وجود إصدار جديد',
-  // 情绪板（2026-11-18）
   'hint.lift': 'اضغط مطولًا على عمل · اسحبه إلى لوحة إلهام',
   'board.menu': 'لوحات الإلهام',
   'board.new': 'لوحة إلهام جديدة',

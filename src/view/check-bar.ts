@@ -1,6 +1,5 @@
-// 画师自检的工具条（2026-11-20）：底部居中一个小胶囊，三个开关（水平翻转 H、灰度 G、模糊 B）。
-// 什么时候出现由 CSS 按 .app 上的类决定（styles.css 的“画师自检”一节）：
-// 放大时一直在；全屏时有一项开着、或者鼠标靠近底边才浮出来；单幅和系列视图不显示（开着时字标那一行有状态标签）。
+// Artist checks toolbar
+
 import { t } from '../i18n';
 import { CHECK_KEYS, CHECK_KINDS, type CheckKind, type CheckState } from '../engine/checks';
 import { el, svgIcon, ICON_BLUR, ICON_FLIP, ICON_GRAY, type Icon } from './dom';

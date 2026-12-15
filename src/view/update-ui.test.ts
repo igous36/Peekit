@@ -1,3 +1,5 @@
+// Tests for update UI
+
 import { describe, expect, it } from 'vitest';
 import { setLang } from '../i18n';
 import { aboutUpdateLine, showsUpdateRow, updateRowLabel } from './update-labels';

@@ -1,13 +1,4 @@
-// 给 Artikit 主页小组件的作品摘要（2026-12-02）。
-//
-// Artikit（画师工具箱，github.com/igous36/artikit）的主页上可以放 Peekit 的小组件：近期作品、往年同期、
-// 创作年历、情绪板、作品统计、近期用色。Artikit 不扫描画师的文件夹，只读 Peekit 写的这份摘要：
-// 公共目录 shared/peekit/feed.json，缩略图在 shared/peekit/thumbs/（Rust 端 artikit.rs 负责写盘和复制缩略图）。
-// 格式和 Artikit 仓库 src/widgets/peekit-feed.ts 一致，那边会再校验一遍。
-//
-// 作品 id 不能用文件路径（会出现在启动参数里）：用路径的 FNV-1a 64 位哈希（16 位十六进制），
-// Artikit 点开时带 --open-work <这个 id> 启动 Peekit，app.ts 再按同样的哈希找回作品。
-// 这里是纯函数，不碰 Tauri 和 DOM。
+// Builds the work summary for Artikit home widgets
 
 import type { Library, Work } from './types';
 import type { Board } from './boards';
@@ -15,7 +6,6 @@ import { dayDiff, workDay, yearStats } from '../engine/calendar';
 
 const enc = new TextEncoder();
 
-/** FNV-1a 64，和 Rust 端 thumbs::fnv1a 同一个算法，结果是 16 位十六进制 */
 export function fnv1a64(text: string): string {
   let h = 0xcbf29ce484222325n;
   for (const b of enc.encode(text)) {
@@ -25,18 +15,14 @@ export function fnv1a64(text: string): string {
   return h.toString(16).padStart(16, '0');
 }
 
-/** 作品在摘要里的 id */
 export const feedWorkId = (workId: string): string => fnv1a64(workId);
 
-/** 小缩略图（长边 384）的缓存文件名，和 Rust 端 thumbs::mini_cache_name 一致 */
 export function miniThumbName(path: string, mtime: number, size: number): string {
   return `${fnv1a64(`${path}\u0000${Math.max(0, Math.trunc(mtime))}\u0000${size}`)}-384.webp`;
 }
 
 export interface FeedThumbSource {
-  /** shared/peekit/thumbs/ 里的文件名 */
   name: string;
-  /** 原图路径 */
   path: string;
   mtime: number;
   size: number;
@@ -52,10 +38,6 @@ const safeId = (id: string) => (SAFE_ID.test(id) ? id : fnv1a64(id));
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const dateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/**
- * 从作品库（当前预览集的全部作品）和情绪板算出摘要。
- * fileInfo：原图的修改时间和大小（缩略图缓存键要用）；示例作品没有路径，不出缩略图
- */
 export function buildFeed(
   lib: Library,
   boards: readonly Board[],
@@ -86,7 +68,6 @@ export function buildFeed(
     };
   };
 
-  // 往年同期：往年里，月日和今天相差三天以内的
   const today = dateKey(now);
   const onThisDay = byNew
     .filter((w) => {
@@ -97,7 +78,6 @@ export function buildFeed(
     })
     .slice(0, 6);
 
-  // 年历：最近一年每天的幅数；连续创作天数算到今天（今天还没画就从昨天往前数）
   const from = new Date(now);
   from.setDate(from.getDate() - 371);
   const fromKey = dateKey(from);
@@ -149,12 +129,10 @@ export function buildFeed(
   return { feed, thumbs: [...thumbs.values()] };
 }
 
-/** 按摘要里的 id 找回作品（Artikit 点开时带的 --open-work） */
 export function findFeedWork(works: readonly Work[], feedId: string): Work | undefined {
   return works.find((w) => feedWorkId(w.id) === feedId);
 }
 
-/** 按摘要里的 id 找回情绪板 */
 export function findFeedBoard(boards: readonly Board[], feedId: string): Board | undefined {
   return boards.find((b) => safeId(b.id) === feedId);
 }

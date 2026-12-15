@@ -1,4 +1,5 @@
-// 2026-11-21：导出排版
+// Tests for export layouts
+
 import { describe, it, expect } from 'vitest';
 import { brandWidth, dateRange, fillBox, pageSize, pickCover, planBoardExport, planExport, MAX_SIDE, type Cell, type ExportSettings, type Page } from './export-layout';
 
@@ -6,7 +7,6 @@ const base: ExportSettings = {
   layout: 'long', columns: 3, ratio: '16:9', page: 'a4-landscape', margin: 1, gap: 1, captions: false, summary: true, brand: false, size: 1,
 };
 
-/** 两个框有没有重叠（留 0.5px 浮点余量） */
 const overlap = (a: Cell, b: Cell) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 
 function noOverlap(cells: readonly Cell[]) {
@@ -118,7 +118,6 @@ describe('导出排版', () => {
 });
 
 describe('导出的 Peekit 标识', () => {
-  /** 标识整块在页面的留白里，不压作品、不压说明的文字 */
   function brandOk(p: Page) {
     const b = p.brand!;
     const left = b.x - brandWidth(b.h);
@@ -162,7 +161,6 @@ describe('导出的 Peekit 标识', () => {
 });
 
 describe('拼图的间距随作品数变', () => {
-  /** 第一行里相邻两幅之间的空 */
   function rowGap(n: number, gap: 0 | 1 | 2): { gap: number; h: number } {
     const p = planExport(Array(n).fill(1.5), { ...base, layout: 'collage', gap, summary: false }).pages[0];
     const row = p.cells.filter((c) => Math.abs(c.y - p.cells[0].y) < 0.5);

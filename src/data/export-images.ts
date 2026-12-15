@@ -1,17 +1,13 @@
-// 导出时读作品图片（2026-11-21）：按要画的尺寸挑图——画得不比缩略图（长边 1600）大就用缩略图，
-// 更大才读原图（TIFF / RAW 是显示用大图）；解码时直接缩到要画的大小，几十幅大图也不占太多内存。
-// SVG 按要画的尺寸重新栅格化，不会糊。
+// Loads work images at the right size for export
+
 import type { Work } from './types';
 import { imageKind } from './formats';
 import type { DrawnImage } from '../view/export-render';
 
-/** 缩略图的长边（Rust 端生成时用的值） */
 const THUMB_LONG = 1600;
 
 export interface ExportImageDeps {
-  /** 缩略图地址（没有就生成） */
   thumbUrl(w: Work): Promise<string | null>;
-  /** 原图地址 */
   originalUrl(w: Work): Promise<string | null>;
 }
 
@@ -25,7 +21,6 @@ async function bitmap(url: string, w: number, h: number): Promise<DrawnImage> {
 }
 
 async function svgImage(url: string): Promise<DrawnImage> {
-  // 读成同源的 blob 地址再当图片解码（脚本不会运行，画布也不会被“污染”）
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const blobUrl = URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: 'image/svg+xml' }));
@@ -41,7 +36,6 @@ async function svgImage(url: string): Promise<DrawnImage> {
   return { img, close: () => URL.revokeObjectURL(blobUrl) };
 }
 
-/** 读一幅要画成 w × h 的图；读不了返回 null */
 export async function loadExportImage(work: Work, w: number, h: number, deps: ExportImageDeps): Promise<DrawnImage | null> {
   if (!work.path || work.broken) return null;
   if (imageKind(work.path) === 'svg') {
@@ -56,7 +50,6 @@ export async function loadExportImage(work: Work, w: number, h: number, deps: Ex
     try {
       return await bitmap(url, w, h);
     } catch {
-      /* 换下一个来源 */
     }
   }
   return null;

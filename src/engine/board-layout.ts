@@ -1,11 +1,5 @@
-// 情绪板的几何（2026-11-18 新增）。纯函数，单位是画布 px（镜头缩放为 1 时等于屏幕 px）。
-//
-// - 照片默认大小：和预览卡片一样按面积归一，横竖图分量相同（fitSize）
-// - 吸附：一张照片贴到另一张的上下左右，留 BOARD_GAP 的缝，并且有一条边和对方在同一直线上（snapPosition）
-// - 集合：互相贴着的照片是一个集合（components）
-// - 最密排布：等高行（justified rows），每行的照片上下边对齐、左右两端对齐，行的划分用线性划分求最均匀（justify）
-// - 一键全局优化：每个集合各自排密，再把集合当成整块按行摆开（shelfPack）
-// - 推开重叠（separate）、按方向找相邻照片（neighborIn）、画布镜头（Cam）
+// Mood board geometry: sizing, snapping, tidy
+
 import { clamp } from './math';
 import { BoxGrid, cellFor } from './box-grid';
 
@@ -16,27 +10,18 @@ export interface Box {
   h: number;
 }
 
-/** 吸附后两张照片之间的缝 */
 export const BOARD_GAP = 12;
-/** 一键全局优化后集合之间的间距 */
 export const GROUP_GAP = 96;
-/** 新照片的默认面积：4:5 的照片是 288 × 360 */
 export const PHOTO_AREA = 288 * 360;
-/** 默认大小的长边上限（很长的全景图不会太大） */
 export const PHOTO_MAX_SIDE = 440;
-/** 拖边调整大小：短边下限、长边上限 */
 export const PHOTO_MIN_SIDE = 56;
 export const PHOTO_MAX_RESIZE = 2400;
-/** 吸附距离（屏幕 px，换算到画布要除以缩放） */
 export const SNAP_PX = 26;
-/** 拖开多远才挣脱吸附（屏幕 px）：比吸附距离大一点，在边界上不会来回跳 */
 export const UNSNAP_PX = 38;
-/** 判断“贴着”的容差 */
 const TOL = 2;
 
 const okAspect = (a: number): number => (a > 0 && Number.isFinite(a) ? a : 0.8);
 
-/** 按面积归一的默认大小，长边不超过 maxSide */
 export function fitSize(aspect: number, area = PHOTO_AREA, maxSide = PHOTO_MAX_SIDE): { w: number; h: number } {
   const a = okAspect(aspect);
   let w = Math.sqrt(area * a);
@@ -52,7 +37,6 @@ export function fitSize(aspect: number, area = PHOTO_AREA, maxSide = PHOTO_MAX_S
   return { w, h };
 }
 
-/** 两个框之间留不到 pad 的距离就算重叠（贴着、正好隔 pad 不算） */
 export function overlap(a: Box, b: Box, pad = 0): boolean {
   return (
     a.x < b.x + b.w + pad - TOL && b.x < a.x + a.w + pad - TOL &&
@@ -62,7 +46,6 @@ export function overlap(a: Box, b: Box, pad = 0): boolean {
 
 const span = (a0: number, a1: number, b0: number, b1: number): number => Math.min(a1, b1) - Math.max(a0, b0);
 
-/** 两张照片隔着 gap 贴在一起（左右或上下，另一个方向上有重合） */
 export function adjacent(a: Box, b: Box, gap = BOARD_GAP): boolean {
   const t = TOL * 2;
   const side = Math.abs(a.x + a.w + gap - b.x) <= t || Math.abs(b.x + b.w + gap - a.x) <= t;
@@ -71,7 +54,6 @@ export function adjacent(a: Box, b: Box, gap = BOARD_GAP): boolean {
   return stack && span(a.x, a.x + a.w, b.x, b.x + b.w) > TOL;
 }
 
-/** 连通分量（互相贴着的照片算一组），返回下标数组，每组按原顺序 */
 export function components(boxes: readonly Box[], gap = BOARD_GAP): number[][] {
   const n = boxes.length;
   const parent = boxes.map((_, i) => i);
@@ -82,7 +64,6 @@ export function components(boxes: readonly Box[], gap = BOARD_GAP): number[][] {
     }
     return i;
   };
-  // 只和附近格子里的框比（网格索引，2026-11-19 压测后改；原来两两比较，3000 张要 40ms）
   const grid = new BoxGrid(boxes);
   const near: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -113,16 +94,12 @@ export function bounds(boxes: readonly Box[]): Box {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-/** 两个框之间的最短距离（重叠为 0） */
 export function boxGap(a: Box, b: Box): number {
   const dx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w));
   const dy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h));
   return Math.hypot(dx, dy);
 }
 
-// ───────────── 吸附 ─────────────
-
-/** 吸附时画的对齐线（画布坐标） */
 export interface Guide {
   x1: number;
   y1: number;
@@ -133,14 +110,11 @@ export interface Guide {
 export interface Snap {
   x: number;
   y: number;
-  /** 贴上去的那一张（others 里的下标） */
   target: number;
-  /** 离想放的位置多远 */
   d: number;
   guides: Guide[];
 }
 
-/** 宽 w 高 h 的照片贴到 o 四周的 8 个位置：左右两侧（上边或下边对齐）、上下两侧（左边或右边对齐） */
 export function snapCandidates(w: number, h: number, o: Box, gap = BOARD_GAP): { x: number; y: number; guide: Guide }[] {
   const out: { x: number; y: number; guide: Guide }[] = [];
   const right = o.x + o.w + gap, left = o.x - gap - w;
@@ -158,10 +132,6 @@ export function snapCandidates(w: number, h: number, o: Box, gap = BOARD_GAP): {
   return out;
 }
 
-/**
- * 把左上角想放在 (px, py) 的照片吸附到最近的合法位置：距离不超过 threshold，放下后和任何照片都不重叠（至少隔 gap）。
- * 找不到返回 null。threshold = Infinity 时找最近的合法位置（松手时压在别的照片上用）
- */
 export function snapPosition(
   w: number, h: number, px: number, py: number, others: readonly Box[], threshold: number, gap = BOARD_GAP, grid?: BoxGrid,
 ): Snap | null {
@@ -171,7 +141,6 @@ export function snapPosition(
   const scratch: number[] = [];
   for (let i = 0; i < others.length; i++) {
     const o = others[i];
-    // 离得太远的照片不用看
     if (boxGap(me, o) > threshold + gap) continue;
     for (const c of snapCandidates(w, h, o, gap)) {
       const d = Math.hypot(c.x - px, c.y - py);
@@ -183,7 +152,6 @@ export function snapPosition(
   return best;
 }
 
-/** box 放在这里和 others 都不重叠（至少隔 gap）；有网格就只查附近的 */
 export function freeAt(box: Box, others: readonly Box[], gap: number, grid?: BoxGrid, scratch: number[] = []): boolean {
   if (!grid) {
     for (const o of others) if (overlap(box, o, gap)) return false;
@@ -195,11 +163,6 @@ export function freeAt(box: Box, others: readonly Box[], gap: number, grid?: Box
   return true;
 }
 
-/**
- * 离 (px, py) 最近的合法吸附位置（松手时压在照片上、合成集合用）。从近到远扩大搜索半径：
- * 只拿半径内的照片生成候选，按距离排好后找第一个不重叠的；离原位不超过“半径 − 缝”的才可信
- * （更远的照片生成的候选不会比它更近），否则半径翻倍。几千张时比把所有候选都试一遍快得多
- */
 function nearestSnap(w: number, h: number, px: number, py: number, others: readonly Box[], gap: number, grid?: BoxGrid): Snap | null {
   if (!others.length) return null;
   const g = grid ?? new BoxGrid(others);
@@ -225,7 +188,6 @@ function nearestSnap(w: number, h: number, px: number, py: number, others: reado
   }
 }
 
-/** 吸附后顺带对齐的其他边（和别的照片的边在同一直线上），画成额外的对齐线 */
 export function alignGuides(b: Box, others: readonly Box[], skip?: Guide): Guide[] {
   const out: Guide[] = [];
   const vertical = (g: Guide) => g.x1 === g.x2;
@@ -251,12 +213,6 @@ export function alignGuides(b: Box, others: readonly Box[], skip?: Guide): Guide
   return out.slice(0, 4);
 }
 
-// ───────────── 最密排布：等高行 ─────────────
-
-/**
- * 线性划分：把 a 按顺序切成 k 段，每段的和尽量接近平均值（平方误差最小），返回每段的下标。
- * O(k·n²)，几百张照片也很快
- */
 export function linearPartition(a: readonly number[], k: number): number[][] {
   const n = a.length;
   k = clamp(Math.round(k), 1, Math.max(1, n));
@@ -265,8 +221,6 @@ export function linearPartition(a: readonly number[], k: number): number[][] {
   for (const v of a) pre.push(pre[pre.length - 1] + v);
   const avg = pre[n] / k;
   const cost = (i: number, j: number) => (pre[j] - pre[i] - avg) ** 2;
-  // 2026-11-19 压测后改：一行的宽高比之和只在 [0.4 × 平均, 1.6 × 平均 + 最宽一张] 里找断点（最优解基本不会超出这个范围），
-  // 从 O(k·n²) 降到约 O(n²)、常数小得多；万一这样分不出来，再退回不限范围
   const maxA = Math.max(...a);
   const rows = partitionDp(pre, k, cost, 0.4 * avg, 1.6 * avg + maxA) ?? partitionDp(pre, k, cost, 0, Infinity)!;
   return rows;
@@ -276,7 +230,6 @@ function partitionDp(
   pre: readonly number[], k: number, cost: (i: number, j: number) => number, lo: number, hi: number,
 ): number[][] | null {
   const n = pre.length - 1;
-  // dp[r][j]：前 j 个分成 r 段的最小代价
   const dp: number[][] = [];
   const cut: number[][] = [];
   for (let r = 0; r <= k; r++) {
@@ -286,7 +239,6 @@ function partitionDp(
   dp[0][0] = 0;
   for (let r = 1; r <= k; r++) {
     for (let j = r; j <= n; j++) {
-      // 从 j − 1 往前，这一行的和超过 hi 就停（前缀和单调）
       for (let i = j - 1; i >= r - 1; i--) {
         const sum = pre[j] - pre[i];
         if (sum > hi && i < j - 1) break;
@@ -312,10 +264,6 @@ function partitionDp(
   return rows;
 }
 
-/**
- * 按行摆：所有行同宽 W，每行等高（行高 = 可用宽度 / 这一行宽高比之和），
- * W 取让平均每张照片面积等于 area 的那个值（解一元二次方程）
- */
 function layoutRows(a: readonly number[], rows: readonly number[][], gap: number, area: number): Box[] {
   let s1 = 0, sg = 0, sg2 = 0;
   const sums = rows.map((r) => r.reduce((s, i) => s + a[i], 0));
@@ -338,7 +286,6 @@ function layoutRows(a: readonly number[], rows: readonly number[][], gap: number
       out[i] = { x, y, w, h };
       x += w + gap;
     }
-    // 消掉浮点误差：最后一张的右边正好落在 W
     const last = out[r[r.length - 1]];
     last.w = W - last.x;
     y += h + gap;
@@ -346,10 +293,6 @@ function layoutRows(a: readonly number[], rows: readonly number[][], gap: number
   return out;
 }
 
-/**
- * 最密排布：等高行。aspects 按阅读顺序给，结果和它一一对应，左上角在 (0, 0)。
- * 整体外形尽量接近 targetAspect，行高尽量一致；平均每张照片面积 area
- */
 export function justify(aspects: readonly number[], targetAspect = 1.5, gap = BOARD_GAP, area = PHOTO_AREA): Box[] {
   const n = aspects.length;
   if (!n) return [];
@@ -358,7 +301,6 @@ export function justify(aspects: readonly number[], targetAspect = 1.5, gap = BO
   const k0 = clamp(Math.round(Math.sqrt(S / targetAspect)), 1, n);
   let best: Box[] = [];
   let bestScore = Infinity;
-  // 照片很多时只试一种行数（每种都要跑一遍划分；几千张时三种要好几百毫秒，外形差别也很小）
   for (const k of n > 600 ? [k0] : [k0 - 1, k0, k0 + 1]) {
     if (k < 1 || k > n) continue;
     const rows = linearPartition(a, k);
@@ -376,7 +318,6 @@ export function justify(aspects: readonly number[], targetAspect = 1.5, gap = BO
   return best;
 }
 
-/** 按阅读顺序排：先按行（中心 y 落在同一带里的算一行），行内从左到右 */
 export function readingOrder(boxes: readonly Box[]): number[] {
   const idx = boxes.map((_, i) => i).sort((i, j) => boxes[i].y + boxes[i].h / 2 - (boxes[j].y + boxes[j].h / 2));
   const rows: number[][] = [];
@@ -396,10 +337,6 @@ export function readingOrder(boxes: readonly Box[]): number[] {
   return rows.flatMap((r) => r.sort((i, j) => boxes[i].x - boxes[j].x));
 }
 
-/**
- * 把一组照片重新排密：按现在的阅读顺序做等高行，左上角对齐原来的外框左上角，
- * 外形比例沿用原来外框的比例（限制在 0.6–2.4 之间），平均面积沿用原来的平均面积
- */
 export function repack(boxes: readonly Box[], aspects: readonly number[], gap = BOARD_GAP): Box[] {
   if (!boxes.length) return [];
   const order = readingOrder(boxes);
@@ -408,7 +345,6 @@ export function repack(boxes: readonly Box[], aspects: readonly number[], gap = 
   const target = clamp(bb.w / Math.max(1, bb.h), 0.6, 2.4);
   const packed = justify(order.map((i) => aspects[i]), boxes.length === 1 ? aspects[0] : target, gap, area);
   const pb = bounds(packed);
-  // 新外框的中心放在原来外框的中心
   const ox = bb.x + bb.w / 2 - pb.w / 2, oy = bb.y + bb.h / 2 - pb.h / 2;
   const out: Box[] = new Array(boxes.length);
   order.forEach((i, k) => {
@@ -418,11 +354,6 @@ export function repack(boxes: readonly Box[], aspects: readonly number[], gap = 
   return out;
 }
 
-/**
- * 合成一个集合（2026-11-18）：大小都不变，从离整体中心最近的那张开始，其余按离中心由近到远，
- * 每张贴到已经放好的照片旁边离它原来位置最近的合法吸附位置（隔一条缝、有一条边对齐）。
- * 已经贴着放好的照片、又不压到别的，就留在原地。结果连成一片，相对位置大致不变。返回每张的新左上角
- */
 export function gather(boxes: readonly Box[], gap = BOARD_GAP): { x: number; y: number }[] {
   const n = boxes.length;
   if (!n) return [];
@@ -448,10 +379,6 @@ export function gather(boxes: readonly Box[], gap = BOARD_GAP): { x: number; y: 
   return out;
 }
 
-/**
- * 整块摆放（一键全局优化里摆集合）：按顺序一行行放，行宽取让整体接近 targetAspect 的值，每行水平居中、上边对齐。
- * 返回每块左上角，整体中心在 (0, 0)
- */
 export function shelfPack(blocks: readonly { w: number; h: number }[], gap = GROUP_GAP, targetAspect = 1.6): { x: number; y: number }[] {
   if (!blocks.length) return [];
   const area = blocks.reduce((s, b) => s + (b.w + gap) * (b.h + gap), 0);
@@ -485,17 +412,11 @@ export function shelfPack(blocks: readonly { w: number; h: number }[], gap = GRO
   return out;
 }
 
-/**
- * 推开重叠：fixed[i] 为 true 的框不动，其余沿穿透最浅的方向推开，至少隔 gap。
- * 两个都能动时各让一半。返回每个框的位移
- */
 export function separate(boxes: readonly Box[], fixed: readonly boolean[], gap: number, iterations = 48): { dx: number; dy: number }[] {
   const b = boxes.map((x) => ({ ...x }));
   const near: number[] = [];
   for (let it = 0; it < iterations; it++) {
     let moved = false;
-    // 每轮按当前位置重建网格，只和附近的比（2026-11-19 压测后改：3000 张两两比较一次要 0.75 秒）。
-    // 这一轮里被推动过的框可能漏掉几对，下一轮会补上；没有任何移动的那一轮网格是准确的，所以结束时一定没有重叠
     const grid = new BoxGrid(b, cellFor(b));
     for (let i = 0; i < b.length; i++) {
       near.length = 0;
@@ -529,7 +450,6 @@ export function separate(boxes: readonly Box[], fixed: readonly boolean[], gap: 
   return b.map((x, i) => ({ dx: x.x - boxes[i].x, dy: x.y - boxes[i].y }));
 }
 
-/** 离 (x, y) 最近的照片（点在框里距离为 0，同样近的取中心更近的）；没有照片返回 −1 */
 export function nearestBox(boxes: readonly Box[], x: number, y: number): number {
   let best = -1, bd = Infinity;
   boxes.forEach((b, i) => {
@@ -544,7 +464,6 @@ export function nearestBox(boxes: readonly Box[], x: number, y: number): number 
   return best;
 }
 
-/** 从第 from 张往 (dx, dy) 方向找下一张：在方向两侧约 50° 的扇形里，沿方向近、偏离少的优先；没有返回 −1 */
 export function neighborIn(boxes: readonly Box[], from: number, dx: number, dy: number): number {
   const f = boxes[from];
   if (!f) return -1;
@@ -568,9 +487,6 @@ export function neighborIn(boxes: readonly Box[], from: number, dx: number, dy: 
   return best;
 }
 
-// ───────────── 画布镜头 ─────────────
-
-/** 镜头：屏幕中心对着画布上的 (x, y)，缩放 z */
 export interface Cam {
   x: number;
   y: number;
@@ -588,17 +504,12 @@ export function toWorld(c: Cam, sx: number, sy: number, vw: number, vh: number):
   return { x: (sx - vw / 2) / c.z + c.x, y: (sy - vh / 2) / c.z + c.y };
 }
 
-/** 以屏幕上的 (sx, sy) 为中心缩放到 z：光标下的那一点不动 */
 export function zoomAround(c: Cam, z: number, sx: number, sy: number, vw: number, vh: number): Cam {
   const nz = clamp(z, ZOOM_MIN, ZOOM_MAX);
   const w = toWorld(c, sx, sy, vw, vh);
   return { x: w.x - (sx - vw / 2) / nz, y: w.y - (sy - vh / 2) / nz, z: nz };
 }
 
-/**
- * 把框放进窗口：四周留 pad，顶部再让出 top（菜单栏），缩放不超过 zMax。
- * 空框（没有照片）回到原点、缩放 1
- */
 export function fitCam(b: Box, vw: number, vh: number, pad = 72, top = 56, zMax = 1.25): Cam {
   if (b.w <= 0 || b.h <= 0) return { x: 0, y: 0, z: 1 };
   const aw = Math.max(80, vw - pad * 2), ah = Math.max(80, vh - pad * 2 - top);
@@ -606,7 +517,6 @@ export function fitCam(b: Box, vw: number, vh: number, pad = 72, top = 56, zMax 
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 - top / 2 / z, z };
 }
 
-/** 单张放大（聚焦）：照片占窗口高度的 frac（宽度不超过 0.82 窗宽），居中，顶部让出 top */
 export function focusCam(b: Box, vw: number, vh: number, frac = 0.72, top = 56): Cam {
   const z = clamp(Math.min(((vh - top) * frac) / b.h, (vw * 0.82) / b.w), ZOOM_MIN, ZOOM_MAX);
   return { x: b.x + b.w / 2, y: b.y + b.h / 2 - top / 2 / z, z };

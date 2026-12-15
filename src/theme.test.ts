@@ -1,4 +1,5 @@
-// 2026-11-17 新增：外观（浅色 / 深色 / 跟随系统）、深色变量、关于对话框的架构标签
+// Tests for theme
+
 import { describe, it, expect } from 'vitest';
 import { resolveTheme } from './theme';
 import { color, colorDark, shadow, shadowDark, tokenCss, DARK_SCOPES } from './tokens';
@@ -15,7 +16,6 @@ describe('外观', () => {
   it('每个颜色、阴影变量都有深色值', () => {
     expect(Object.keys(colorDark).sort()).toEqual(Object.keys(color).sort());
     expect(Object.keys(shadowDark).sort()).toEqual(Object.keys(shadow).sort());
-    // 黄色强调色两种模式一致
     expect(colorDark['color-accent']).toBe(color['color-accent']);
   });
 
@@ -28,7 +28,6 @@ describe('外观', () => {
     expect(dark.startsWith(DARK_SCOPES.join(','))).toBe(true);
     expect(dark).toContain(`--color-bg:${colorDark['color-bg']};`);
     expect(dark).toContain('--glass-fill:');
-    // 圆角、字体和深浅无关，不重复写
     expect(dark).not.toContain('--radius-menu');
     expect(DARK_SCOPES).toContain('.app.is-fullscreen .menu-panel');
     expect(DARK_SCOPES).toContain('.app.is-fullscreen .ctx-menu');

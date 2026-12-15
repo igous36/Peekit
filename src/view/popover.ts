@@ -1,6 +1,5 @@
-// 浮层卡片的公共行为（2026-11-17 新增，“修改颜色 / 修改名称”用）：
-// 出现在右键的位置附近（放不下就往左 / 往上翻，贴着窗口边留 12px），从那一角弹出来；
-// 点外面、Esc、窗口缩放 = 取消（dismiss）；Tab 只在卡片里转；关掉后焦点回到打开前的位置。
+// Shared popover behavior
+
 import { el } from './dom';
 
 const EDGE = 12;
@@ -11,7 +10,6 @@ export class Popover {
   private open = false;
   private returnFocus: HTMLElement | null = null;
   private hideTimer = 0;
-  /** 取消（点外面、Esc、缩放窗口）时调用 */
   onDismiss: () => void = () => {};
 
   constructor(className: string, children: Node[]) {
@@ -31,7 +29,6 @@ export class Popover {
     return this.open;
   }
 
-  /** 在 (x, y) 附近打开；label 给读屏软件；focus 是打开后先聚焦的元素 */
   show(x: number, y: number, label: string, focus?: HTMLElement): void {
     window.clearTimeout(this.hideTimer);
     if (!this.open) this.returnFocus = document.activeElement as HTMLElement | null;
@@ -48,7 +45,6 @@ export class Popover {
     top = Math.max(EDGE, Math.min(vh - r.height - EDGE, top));
     this.root.style.left = `${Math.round(left)}px`;
     this.root.style.top = `${Math.round(top)}px`;
-    // 从指针所在的那一角弹出来
     const ox = Math.max(0, Math.min(r.width, x - left));
     const oy = Math.max(0, Math.min(r.height, y - top));
     this.root.style.transformOrigin = `${Math.round(ox)}px ${Math.round(oy)}px`;
@@ -58,7 +54,6 @@ export class Popover {
     (focus ?? this.focusables()[0])?.focus({ preventScroll: true });
   }
 
-  /** 关掉（不调用 onDismiss；确认 / 取消由使用方先处理好） */
   hide(): void {
     if (!this.open) return;
     this.open = false;
@@ -83,7 +78,6 @@ export class Popover {
 
   private onKey(e: KeyboardEvent): void {
     if (e.key === 'Escape') {
-      // 输入法组字时的 Esc 是取消组字
       if (e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       e.stopPropagation();

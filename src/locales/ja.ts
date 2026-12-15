@@ -1,4 +1,5 @@
-// 日语（2026-11-18 新增）。键和中文（i18n.ts 的 zh）一致，占位符 {n} {name} 等原样保留。
+// Japanese strings
+
 import type { MessageKey } from '../i18n';
 
 export const ja: Record<MessageKey, string> = {
@@ -174,7 +175,6 @@ export const ja: Record<MessageKey, string> = {
   'prefs.update': 'アップデート',
   'prefs.autoUpdate': 'アップデートを自動で確認',
   'prefs.autoUpdateHint': '起動時に新しいバージョンがあるか確認します',
-  // 情绪板（2026-11-18）
   'hint.lift': '作品を長押し · ムードボードへドラッグ',
   'board.menu': 'ムードボード',
   'board.new': '新しいムードボード',

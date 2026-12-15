@@ -1,18 +1,15 @@
-// 最小的 PDF 写入（2026-11-21，导出 PDF 作品集用）：每页一张 JPEG 铺满整页，文字已经画在图里。
-// 不引入 PDF 库：页面、图片、交叉引用表都是几行固定格式，JPEG 原样放进去（DCTDecode），不用再压缩。
+// Minimal PDF writer for portfolio export
+
 export interface PdfImagePage {
   jpeg: Uint8Array;
-  /** 图片像素尺寸 */
   px: number;
   py: number;
-  /** 页面尺寸（点，1/72 英寸） */
   w: number;
   h: number;
 }
 
 const enc = new TextEncoder();
 
-/** PDF 文本字符串：UTF-16BE + BOM，写成十六进制，中文标题也不会乱码 */
 function pdfText(s: string): string {
   let hex = 'FEFF';
   for (let i = 0; i < s.length; i++) hex += s.charCodeAt(i).toString(16).padStart(4, '0').toUpperCase();
@@ -40,7 +37,6 @@ export function buildPdf(pages: readonly PdfImagePage[], title = '', now = new D
     push(`${id} 0 obj\n${body}\nendobj\n`);
   };
 
-  // 头：第二行几个大于 127 的字节，告诉传输工具这是二进制文件
   push('%PDF-1.4\n');
   push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
 

@@ -1,6 +1,5 @@
-// 右上角的窗口按钮：最小化、最大化 / 还原、关闭。
-// 无边框窗口（decorations: false）没有系统按钮，这里自己画。
-// 只在 Tauri 里显示；浏览器里调试布局时可以加 ?window-controls 强制显示（按钮不起作用）。
+// Window buttons
+
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { applyI18n, type MessageKey } from '../i18n';
@@ -13,7 +12,6 @@ export class WindowControls {
   private maximized = false;
   private fullscreen = false;
 
-  /** exitFullscreen：全屏时中间那个按钮变成“退出全屏” */
   constructor(private exitFullscreen: () => void = () => {}) {
     const min = this.button('window.minimize', ICON_MINIMIZE);
     this.maxBtn = this.button('window.maximize', ICON_MAXIMIZE);
@@ -38,7 +36,6 @@ export class WindowControls {
     });
     close.addEventListener('click', () => void win.close());
 
-    // 双击拖动区、系统快捷键（Win+↑）等也会改变最大化状态，所以跟着 resize 事件同步图标
     const sync = async () => this.setMaximized(await win.isMaximized());
     void sync();
     void win.onResized(() => void sync());
@@ -58,7 +55,6 @@ export class WindowControls {
     this.syncMaxButton();
   }
 
-  /** 进入 / 退出全屏时调用 */
   setFullscreen(on: boolean): void {
     if (on === this.fullscreen) return;
     this.fullscreen = on;

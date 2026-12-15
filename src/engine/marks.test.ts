@@ -1,4 +1,5 @@
-// 2026-11-20：情绪板标注
+// Tests for mood board marks
+
 import { describe, it, expect } from 'vitest';
 import {
   MARK_COLORS, arrowHead, autoInk, contentBounds, distToInk, distToSegment, eraseRegion, inkPath, markBox, markInk, markInkCss, moveMark,

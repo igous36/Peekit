@@ -1,7 +1,5 @@
-// 时间轴上方的色条（2026-11-20）：鼠标在时间轴上停一会儿，浮出一条由每幅作品主色连成的长条
-// （像“电影条码”），和下面的刻度一一对齐；点一下跳到那一幅，悬停时上方显示那一幅的标题和日期。
-// 颜色怎么排在 engine/barcode.ts。画在一张 canvas 上，只在出现时、作品或颜色变了时重画（不在每帧画），
-// 每帧只挪当前位置的那根细线。
+// Timeline color barcode view
+
 import type { Work } from '../data/types';
 import { displayTitle } from '../data/series-ops';
 import { t } from '../i18n';
@@ -9,12 +7,9 @@ import { r3 } from '../engine/math';
 import { BAND_MIN_PX, barcodeColumns, barcodeStops, indexAt } from '../engine/barcode';
 import { el, Styled } from './dom';
 
-/** 色条本身的高度（CSS px） */
 const STRIP_H = 22;
-/** 悬停这么久才浮出来，离开这么久才收起（ms） */
 const SHOW_DELAY = 650;
 const HIDE_DELAY = 220;
-/** 浮出来以后多久重画一次（缩略图陆续到位，主色会变） */
 const REFRESH_MS = 1200;
 
 export class ColorStrip {
@@ -32,10 +27,8 @@ export class ColorStrip {
   private drawnW = 0;
 
   constructor(
-    /** 时间轴整个胶囊（悬停它才浮出来）和刻度轨道（色条和它对齐） */
     private host: HTMLElement,
     private track: HTMLElement,
-    /** 一幅作品的主色；还不知道返回 null */
     private colorOf: (w: Work) => string | null,
     private go: (index: number) => void,
   ) {
@@ -51,7 +44,6 @@ export class ColorStrip {
 
     host.addEventListener('pointerenter', () => this.arm());
     host.addEventListener('pointerleave', () => this.disarm());
-    // 在时间轴上按下（拖指示条、点刻度）：先不出来，免得挡视线
     host.addEventListener('pointerdown', (e) => {
       if (!this.root.contains(e.target as Node)) window.clearTimeout(this.showTimer);
     });
@@ -66,7 +58,6 @@ export class ColorStrip {
     });
   }
 
-  /** 每帧调用：记下作品列表，浮出来时挪当前位置的细线 */
   update(works: readonly Work[], pos: number): void {
     this.works = works;
     if (!this.shown) return;
@@ -105,7 +96,6 @@ export class ColorStrip {
     this.root.classList.remove('is-shown');
   }
 
-  /** 和刻度轨道左右对齐（轨道在胶囊里的位置） */
   private place(): void {
     const hr = this.host.getBoundingClientRect();
     const tr = this.track.getBoundingClientRect();
@@ -151,13 +141,11 @@ export class ColorStrip {
     g.fillStyle = fallback;
     g.fillRect(0, 0, W, H);
     if (works.length <= cssW / BAND_MIN_PX) {
-      // 作品少：每幅一段纯色，段与段之间柔和过渡
       const grad = g.createLinearGradient(0, 0, W, 0);
       for (const s of barcodeStops(colors, fallback)) grad.addColorStop(s.at, s.color);
       g.fillStyle = grad;
       g.fillRect(0, 0, W, H);
     } else {
-      // 作品多：一列设备像素一个颜色（这一列覆盖到的作品取平均），就是电影条码
       const cols = barcodeColumns(colors, W);
       for (let x = 0; x < cols.length; x++) {
         const c = cols[x];
@@ -168,7 +156,6 @@ export class ColorStrip {
     }
   }
 
-  /** 宽度变了（缩放窗口）：浮着的时候重新对齐、重画 */
   resize(): void {
     if (!this.shown) return;
     this.place();

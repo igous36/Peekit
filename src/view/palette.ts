@@ -1,13 +1,5 @@
-// 命令面板（2026-11-20，Ctrl+K / 菜单 → 搜索）：窗口上方居中一个白色面板，上面是输入框，下面是结果。
-// 作品、系列、预览集、情绪板和常用操作放在一起搜（打分见 engine/search.ts）。
-//
-// - 没输入时列出常用操作、预览集和情绪板；输入后按分数排，最多 50 项
-// - ↑ ↓ 换选中项，回车执行，Esc / 点外面关掉；焦点一直在输入框里（选中项用 aria-activedescendant 告诉读屏）
-// - 中文输入法组字时不搜，组字结束再搜；组字时的回车是选字
-// 打开时才建结果行（用户操作时，不在每帧），关掉后焦点回到打开前的位置。
-//
-// 异步的一组结果（2026-11-29，AI 搜图）：输入停 220ms 后按画面搜，结果带标题、小图，接在关键字结果后面；
-// 等的时候先显示标题和“正在搜索…”。没输入时也可以异步加载一组（找相似的作品）。方向键跳过组标题。
+// Command palette
+
 import { t, type MessageKey } from '../i18n';
 import { prepare, search, type Prepared, type SearchItem, type SearchKind } from '../engine/search';
 import { el, svgIcon, ICON_BOARD, ICON_BOLT, ICON_IMAGE, ICON_LAYERS, ICON_SEARCH, type Icon } from './dom';
@@ -30,7 +22,6 @@ const KIND_LABEL: Record<SearchKind, MessageKey> = {
 
 const GROUP_DELAY = 220;
 
-/** 异步回来的一组结果：标题、标题旁的灰字说明、结果行 */
 export interface PaletteGroup {
   heading: string;
   note?: string;
@@ -38,15 +29,10 @@ export interface PaletteGroup {
 }
 
 export interface PaletteSource {
-  /** 没输入时列出来的（常用操作、预览集、情绪板） */
   initial: SearchItem[];
-  /** 能搜到的全部；作品很多时第一次输入才建（见 App.openPalette） */
   all: () => SearchItem[];
-  /** 输入框的提示（2026-11-20：挑一幅来对比时换成“选一幅来对比”）；不给就是默认的 */
   placeholder?: string;
-  /** 输入后另外异步搜的一组（AI 搜图）：heading 是等待时显示的标题；返回 null 表示这次没有这一组 */
   extra?: { heading: string; run: (query: string) => Promise<PaletteGroup | null> };
-  /** 没输入时异步加载的一组（找相似的作品），接在 initial 后面 */
   initialGroup?: { heading: string; load: () => Promise<PaletteGroup | null> };
 }
 
@@ -59,10 +45,8 @@ export class Palette {
   private source: PaletteSource | null = null;
   private prepared: Prepared[] | null = null;
   private results: SearchItem[] = [];
-  /** 异步那一组：属于哪次输入（'' = 没输入时的那组）、结果（null = 还在等） */
   private group: { query: string; heading: string; data: PaletteGroup | null } | null = null;
   private groupTimer = 0;
-  /** 能选的行（不含组标题），和 options 里的项一一对应 */
   private rows: HTMLElement[] = [];
   private options: SearchItem[] = [];
   private active = 0;
@@ -87,7 +71,6 @@ export class Palette {
       this.empty,
     ]);
     this.root = el('div', { class: 'palette-layer', hidden: true }, [this.panel]);
-    // 点面板外面：关掉
     this.root.addEventListener('pointerdown', (e) => {
       if (!this.panel.contains(e.target as Node)) this.close();
     });
@@ -122,7 +105,6 @@ export class Palette {
   close(): void {
     if (!this.isOpen) return;
     window.clearTimeout(this.groupTimer);
-    // 先让输入框失焦：只是藏起来的话，焦点还挂在它上面，方向键、快捷键都收不到
     this.input.blur();
     this.root.classList.remove('is-open');
     this.root.hidden = true;
@@ -150,7 +132,6 @@ export class Palette {
     this.renderList(!!q);
   }
 
-  /** 这次输入要不要等一组异步结果：要的话先显示标题，停一下再去取 */
   private requestGroup(src: PaletteSource, q: string): void {
     window.clearTimeout(this.groupTimer);
     const spec = q ? src.extra : src.initialGroup;
@@ -167,7 +148,6 @@ export class Palette {
       } catch {
         data = null;
       }
-      // 等的时候关掉了、换了来源、又输入了别的：不要了
       if (this.source !== src || this.group?.query !== q) return;
       if (!data?.items.length) {
         this.group = null;
@@ -201,7 +181,6 @@ export class Palette {
     return row;
   }
 
-  /** keepActive：异步结果回来时重画，选中项不动（用户可能已经按方向键选了别的） */
   private renderList(searching: boolean, keepActive = false): void {
     const id = ++this.seq;
     const options: SearchItem[] = [...this.results];
@@ -249,7 +228,6 @@ export class Palette {
   private runAt(i: number): void {
     const it = this.options[i];
     if (!it) return;
-    // 先关面板（焦点回到打开前的位置），再执行：执行时可能要打开别的浮层、换焦点
     this.close();
     it.run();
   }
@@ -263,10 +241,7 @@ export class Palette {
     } else if (e.key === 'Escape') {
       this.close();
     } else if (e.key === 'Tab') {
-      // 焦点只留在输入框里
     } else {
-      // 其余按键照常输入；打字的键别让文档上的单键快捷键（数字打星、H / G / B）收到。
-      // F5 这类功能键照常冒泡（文档上要拦掉 WebView 默认的整页刷新）
       if (e.key.length === 1) e.stopPropagation();
       return;
     }

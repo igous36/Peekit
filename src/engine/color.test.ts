@@ -1,3 +1,5 @@
+// Tests for series color math
+
 import { describe, it, expect } from 'vitest';
 import {
   normalizeHex, hexToHsl, hslToHex, hexToHsv, hsvToHex, clampMuted, nearestAngle, angleFromPoint, ringGradient, MUTED,
@@ -54,7 +56,6 @@ describe('系列颜色换算（2026-11-17 新增）', () => {
     expect(nearestAngle(350, 10)).toBe(370);
     expect(nearestAngle(10, 350)).toBe(-10);
     expect(nearestAngle(720 + 90, 100)).toBe(720 + 100);
-    // 正好半圈：往哪边都一样近
     expect(Math.abs(nearestAngle(0, 180))).toBe(180);
   });
 

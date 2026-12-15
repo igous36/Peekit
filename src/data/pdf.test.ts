@@ -1,4 +1,5 @@
-// 2026-11-21：PDF 作品集的写入
+// Tests for the PDF writer
+
 import { describe, it, expect } from 'vitest';
 import { buildPdf } from './pdf';
 

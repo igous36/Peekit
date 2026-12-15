@@ -1,4 +1,5 @@
-// 2026-11-17 新增：从预览集移除作品、删除系列、再次导入时恢复、文件夹层级系列名的迁移
+// Tests for removing works and series
+
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
   emptySaved, mergeScan, markRemoved, restoreRemoved, updateSaved, applyToSample, UNSORTED_ID, type ScanItem,
@@ -62,13 +63,11 @@ describe('从预览集移除作品', () => {
     const saved = emptySaved();
     markRemoved(saved, ['D:\\Art\\夏\\a.png', 'D:\\Art\\b.png', 'E:\\c.png']);
     expect(restoreRemoved(saved, [{ path: 'D:\\Other', kind: 'folder' }])).toEqual([]);
-    // D:\Art 不能误伤 D:\Artist
     markRemoved(saved, ['D:\\Artist\\d.png']);
     const back = restoreRemoved(saved, [{ path: 'd:\\art\\', kind: 'folder' }]);
     expect(back.sort()).toEqual(['D:\\Art\\b.png', 'D:\\Art\\夏\\a.png']);
     expect(saved.works['D:\\Artist\\d.png'].removed).toBe(true);
     expect(restoreRemoved(saved, [{ path: 'E:\\C.PNG', kind: 'file' }])).toEqual(['E:\\c.png']);
-    // 恢复后重新扫描就又出现了
     expect(mergeScan(saved, [item('E:\\c.png')], ids).lib.works.length).toBe(1);
   });
 
@@ -129,7 +128,6 @@ describe('文件夹层级系列名', () => {
 
   it('旧版按末级文件夹名建的系列：没改过名的换成层级名，改过名的不动', () => {
     const saved = emptySaved();
-    // 旧版扫描结果：folderName 是末级文件夹名
     mergeScan(
       saved,
       [
@@ -140,7 +138,6 @@ describe('文件夹层级系列名', () => {
       ids,
     );
     saved.series.find((s) => s.name === '草稿')!.name = '我改的名字';
-    // 新版重新扫描
     const { lib } = mergeScan(
       saved,
       [

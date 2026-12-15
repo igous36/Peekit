@@ -1,3 +1,5 @@
+// Tests for per-frame mapping
+
 import { describe, it, expect } from 'vitest';
 import {
   paintingAt, collectSinker, tileAvoid, tileCenter, tileEdgeFade, TILE_HALF, GRID_W, GRID_H,
@@ -103,19 +105,15 @@ describe('卡片跟随画作比例', () => {
       expect(a.h).toBeLessThanOrEqual(56 + 1e-9);
       expect(area(a)).toBeLessThanOrEqual(area(artSize(0.8)) + 1e-6);
     }
-    // 方图和 3:2 横图面积和 4:5 一样（没碰到上限）
     expect(area(artSize(1))).toBeCloseTo(area(artSize(0.8)));
     expect(area(artSize(1.5))).toBeCloseTo(area(artSize(0.8)));
-    // 16:9 碰到宽度上限
     expect(artSize(16 / 9).w).toBeCloseTo(64);
   });
 
   it('原图只在需要时加载：小图总是换；大图只在屏幕需要的像素超过缩略图时换', () => {
-    // 1440×900、150% 缩放：4:5 卡片高 56u ≈ 726 物理像素
-    expect(needsOriginalFor(1200, 1500, 1440, 900, 1.5)).toBe(true); // 原图 ≤ 1600
-    expect(needsOriginalFor(2480, 3508, 1440, 900, 1.5)).toBe(false); // A4 300dpi：缩略图足够
-    expect(needsOriginalFor(9504, 5344, 1440, 900, 1.5)).toBe(false); // 50MP 照片
-    // 4K 屏最大化（3840×2160 逻辑像素 @150%）：卡片约 1814 物理像素 > 1600，要换原图
+    expect(needsOriginalFor(1200, 1500, 1440, 900, 1.5)).toBe(true);
+    expect(needsOriginalFor(2480, 3508, 1440, 900, 1.5)).toBe(false);
+    expect(needsOriginalFor(9504, 5344, 1440, 900, 1.5)).toBe(false);
     expect(needsOriginalFor(2480, 3508, 3840, 2160, 1.5)).toBe(true);
     expect(needsOriginalFor(undefined, undefined, 1440, 900, 1)).toBe(true);
   });
@@ -154,11 +152,6 @@ describe('§3 玻璃网格', () => {
   });
 });
 
-/**
- * HANDOFF §7.2 的检查：mot = 1 时 pos 从 0 扫到 n−1（步长 0.01），
- * 任何玻璃格（按 scale(1 − f) 绕 transform-origin 缩小之后）都不能和可见的玻璃后画作重叠。
- * “可见”取透明度 ≥ 0.05：|d| 在 2.4–2.45 之间画作透明度不到 0.05，玻璃此时已经开始合拢。
- */
 describe('§7.2 玻璃避让', () => {
   const n = 12;
   const VISIBLE = 0.05;
@@ -194,7 +187,6 @@ describe('§7.2 玻璃避让', () => {
           const { tx, ty } = tileCenter(c, r);
           const a = tileAvoid(tx, ty, sinkers, mot);
           const k = 1 - a.f;
-          // 缩放原点（u）
           const px = tx - TILE_HALF + (a.ox / 100) * stage.tile;
           const py = ty - TILE_HALF + (a.oy / 100) * stage.tile;
           const x0 = px + (tx - TILE_HALF - px) * k, x1 = px + (tx + TILE_HALF - px) * k;
@@ -211,7 +203,6 @@ describe('§7.2 玻璃避让', () => {
   }
 
   it('背景模糊只开在玻璃后画作附近的格子上（其余格子背后只有纯色背景）', () => {
-    // 默认布局 pos = 3：玻璃后的两幅在 x = ±49
     const behindRects = [-2, 2].map((d) => {
       const p = paintingAt(d, still)!;
       return { x: p.x, y: p.y, hw: p.hw, hh: p.hh };
@@ -226,9 +217,7 @@ describe('§7.2 玻璃避让', () => {
     }
     expect(on).toBeGreaterThan(0);
     expect(on).toBeLessThan(40);
-    // 中间两列背后没有玻璃后的画作
     expect(tileNeedsBackdrop(tileCenter(3, 2).tx, tileCenter(3, 2).ty, behindRects, margin)).toBe(false);
-    // 没有玻璃后画作时（比如空状态）一格都不用模糊
     expect(tileNeedsBackdrop(0, 0, [], margin)).toBe(false);
   });
 
@@ -271,14 +260,12 @@ describe('其他映射', () => {
     expect(bottom.y).toBeCloseTo(47);
     expect(top.s).toBeCloseTo(1);
     expect(top.blur).toBeCloseTo(0);
-    // 每排居中，中心距 25
     expect(thumbAt(0, 4, 1, 1, false).x).toBe(-12.5);
     expect(thumbAt(1, 4, 1, 1, false).x).toBe(12.5);
   });
 });
 
 describe('系列缩略图分页（2026-11-17：系列作品多时缩略图显示不出来）', () => {
-  // 1440 × 900，信息卡左边在 1116（right 24 + 宽 300）
   const caps = thumbCaps(1440, 900, 1116);
 
   it('每排容量：上排躲开信息卡，下排最多比上排多 2 张，都不出窗口', () => {
@@ -287,7 +274,6 @@ describe('系列缩略图分页（2026-11-17：系列作品多时缩略图显示
     const spacing = 25 * u * cs, half = (stage.thumbW / 2) * 1.05 * u * cs;
     expect(720 + ((caps.top - 1) / 2) * spacing + half).toBeLessThanOrEqual(1116 - THUMB_INFO_GAP_PX);
     expect(720 + ((caps.bottom - 1) / 2) * spacing + half).toBeLessThanOrEqual(1440 - THUMB_EDGE_PX);
-    // 窄窗口也至少各放 1 张
     const tiny = thumbCaps(400, 600, 100);
     expect(tiny.top).toBeGreaterThanOrEqual(1);
     expect(tiny.bottom).toBeGreaterThanOrEqual(1);
@@ -300,7 +286,7 @@ describe('系列缩略图分页（2026-11-17：系列作品多时缩略图显示
 
   it('放不下：按 上排 + 下排 一页切开，默认显示当前那幅所在的页（当前那幅不占位置）', () => {
     const series = Array.from({ length: 40 }, (_, i) => i * 2);
-    const per = caps.top + caps.bottom; // 14
+    const per = caps.top + caps.bottom;
     const p0 = thumbPage(series, series[3], caps);
     expect(p0.pages).toBe(Math.ceil(40 / per));
     expect(p0.page).toBe(0);
@@ -309,7 +295,6 @@ describe('系列缩略图分页（2026-11-17：系列作品多时缩略图显示
     const p2 = thumbPage(series, series[30], caps);
     expect(p2.page).toBe(2);
     expect(p2.items[0]).toBe(series[28]);
-    // 手动翻页：不含当前那幅的页显示满 per 张，上排不超过容量
     const manual = thumbPage(series, series[3], caps, 1);
     expect(manual.page).toBe(1);
     expect(manual.items).toEqual(series.slice(per, per * 2));
@@ -322,7 +307,6 @@ describe('系列缩略图分页（2026-11-17：系列作品多时缩略图显示
     expect(thumbAt(2, 8, 1, 1, false, 3).y).toBeCloseTo(-47);
     expect(thumbAt(3, 8, 1, 1, false, 3).y).toBeCloseTo(47);
     for (let k = 0; k < 16; k++) expect(thumbAt(k, 16, 1, 1, false, 8).e).toBeGreaterThan(0.99);
-    // 少的时候还是原型的每张 0.08
     expect(thumbAt(1, 4, 0.5, 1, false).e).toBeCloseTo(1 - Math.pow(1 - (0.5 - 0.12 - 0.08) / 0.55, 3));
   });
 });

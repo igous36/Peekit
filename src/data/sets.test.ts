@@ -1,3 +1,5 @@
+// Tests for preview sets
+
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
   loadSets, parseSets, currentSet, createSet, renameSet, deleteSet, duplicateSet, mergeSets, setCurrent, uniqueSetName, nameFromSources,
@@ -125,7 +127,6 @@ describe('复制预览集（2026-11-18）', () => {
     copy.library.sources.push({ path: 'E:\X', kind: 'folder' });
     expect(s.sets[0].library.sources.length).toBe(1);
     expect(s.current).toBe(s.sets[0].id);
-    // 再复制一次：重名加序号
     expect(duplicateSet(s, s.sets[0].id, ids)!.name).toBe('我的作品 副本 2');
     expect(duplicateSet(s, 'nope', ids)).toBeNull();
   });

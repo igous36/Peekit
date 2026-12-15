@@ -1,8 +1,5 @@
-// 字标旁边的预览集胶囊（2026-11-17 新增）：显示当前预览集名字，点开是预览集列表（带作品数），
-// 点一个就切换；最下面可以新建。
-// 2026-11-18：右键（或菜单键 / Shift+F10）列表里的预览集：修改名称（原地输入框）/ 创建副本 / 删除预览集，
-// 和左上角三道杠菜单里的一样（共用 set-rows.ts）。
-// 2026-11-20：删除改成屏幕中央的确认框（confirm-dialog.ts），和三道杠菜单一致
+// Preview set switcher
+
 import { t } from '../i18n';
 import { el, svgIcon, Styled, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_PLUS } from './dom';
 import { Dropdown } from './dropdown';
@@ -17,11 +14,8 @@ export interface SwitcherHandlers {
   newSet: () => void;
   renameSet: (id: string, name: string) => void;
   deleteSet: (id: string) => void;
-  /** 复制预览集，返回副本的 id（失败返回 null） */
   duplicateSet: (id: string) => string | null;
-  /** 弹出右键菜单（全局只有一个，由 app 持有） */
   contextMenu: (items: CtxItem[], x: number, y: number, label: string) => void;
-  /** 屏幕中央的确认框：点了确认才调用 run */
   confirm: (opts: ConfirmOptions, run: () => void) => void;
 }
 
@@ -31,7 +25,6 @@ export class SetSwitcher {
   private name: Styled;
   private panel: HTMLElement;
   private dropdown: Dropdown;
-  /** 正在原地改名的预览集 */
   private editing: string | null = null;
 
   constructor(private handlers: SwitcherHandlers) {
@@ -53,7 +46,6 @@ export class SetSwitcher {
     return this.dropdown.isOpen;
   }
 
-  /** 当前预览集名字（语言切换、改名、切换后调用） */
   update(name: string): void {
     this.name.text(name);
     const label = t('sets.switch', { name });
