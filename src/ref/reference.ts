@@ -21,8 +21,8 @@ const BAR_IDLE = 1600;
 const EDGE = 6;
 const OPACITY_MIN = 15;
 const RELEASE_KEY = 'Ctrl+Alt+T';
-const THROUGH_SEEN = 'peekit:ref-through-seen';
-const BADGE_LOUD = 5000;
+const HOVER_POLL = 250;
+const HOVER_HINT = 1200;
 
 type ResizeDir = 'North' | 'South' | 'East' | 'West' | 'NorthEast' | 'NorthWest' | 'SouthEast' | 'SouthWest';
 
@@ -58,12 +58,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
   const close = button(ICON_CLOSE, t('ref.close'));
   const bar = el('div', { class: 'ref-bar', 'data-tauri-drag-region': '' }, [name, opacity, flip, pin, more, close]);
   const notice = el('div', { class: 'ref-notice', role: 'status', 'aria-live': 'polite' });
-  const badge = el('div', { class: 'ref-through', role: 'status', hidden: true }, [
-    svgIcon(ICON_CLICK_THROUGH, 14),
-    el('span', {}, [t('ref.clickThroughBadge')]),
-    el('kbd', { class: 'ref-kbd' }, [RELEASE_KEY]),
-  ]);
-  const root = el('div', { class: `ref ref--${kind}` }, [view, bar, notice, badge]);
+  const root = el('div', { class: `ref ref--${kind}` }, [view, bar, notice]);
   const menu = new ContextMenu();
   menu.root.classList.add('ref-menu');
   mount.replaceChildren(root, menu.root);
@@ -122,50 +117,42 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     }
     say(t(s.locked ? 'ref.lockedOn' : 'ref.lockedOff'), 1600);
   };
-  let badgeTimer = 0;
+  let hoverPoll = 0;
+  let hoverSince = 0;
+  let hoverShown = false;
+  const throughHint = () => say(t('ref.clickThroughOn', { key: RELEASE_KEY }), 4200);
+  const pollHover = async () => {
+    if (!s.clickThrough || !isTauri()) return;
+    try {
+      const m = await import('@tauri-apps/api/window');
+      const w = await win();
+      const [c, pos, size] = await Promise.all([m.cursorPosition(), w.outerPosition(), w.outerSize()]);
+      const inside = c.x >= pos.x && c.y >= pos.y && c.x < pos.x + size.width && c.y < pos.y + size.height;
+      const now = performance.now();
+      if (!inside) {
+        hoverSince = 0;
+        hoverShown = false;
+      } else if (!hoverSince) hoverSince = now;
+      else if (!hoverShown && now - hoverSince >= HOVER_HINT) {
+        hoverShown = true;
+        throughHint();
+      }
+    } catch {
+      return;
+    }
+  };
   const setClickThrough = (on: boolean) => {
     if (s.clickThrough === on) return;
     s.clickThrough = on;
     root.classList.toggle('is-through', on);
     applyWindow();
-    window.clearTimeout(badgeTimer);
-    badge.hidden = !on;
-    badge.classList.remove('is-quiet');
-    if (on) badgeTimer = window.setTimeout(() => badge.classList.add('is-quiet'), BADGE_LOUD);
-    else say(t('ref.clickThroughOff'), 1600);
-  };
-  const askClickThrough = () => {
-    if (s.clickThrough) {
-      setClickThrough(false);
-      return;
-    }
-    if (localStorage.getItem(THROUGH_SEEN)) {
-      setClickThrough(true);
-      return;
-    }
-    const ok = el('button', { type: 'button', class: 'ref-intro-btn is-primary' }, [t('ref.clickThroughStart')]);
-    const cancel = el('button', { type: 'button', class: 'ref-intro-btn' }, [t('pop.cancel')]);
-    const keyCap = el('kbd', { class: 'ref-kbd' }, [RELEASE_KEY]);
-    const card = el('div', { class: 'ref-intro', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('ref.clickThrough') }, [
-      el('div', { class: 'ref-intro-title' }, [svgIcon(ICON_CLICK_THROUGH, 16), t('ref.clickThrough')]),
-      el('p', { class: 'ref-intro-text' }, [t('ref.clickThroughIntro')]),
-      el('p', { class: 'ref-intro-key' }, [t('ref.clickThroughExit'), keyCap]),
-      el('div', { class: 'ref-intro-actions' }, [cancel, ok]),
-    ]);
-    const done = (go: boolean) => {
-      card.remove();
-      if (!go) return;
-      localStorage.setItem(THROUGH_SEEN, '1');
-      setClickThrough(true);
-    };
-    ok.addEventListener('click', () => done(true));
-    cancel.addEventListener('click', () => done(false));
-    card.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') done(false);
-    });
-    root.append(card);
-    ok.focus();
+    window.clearInterval(hoverPoll);
+    hoverSince = 0;
+    hoverShown = true;
+    if (on) {
+      throughHint();
+      hoverPoll = window.setInterval(() => void pollHover(), HOVER_POLL);
+    } else say(t('ref.clickThroughOff'), 1600);
   };
   const closeWindow = async () => {
     if (isTauri()) await (await win()).close();
@@ -309,7 +296,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
         'divider',
         { label: t('ref.pin'), icon: check(s.pinned, ICON_PIN), trail: 'P', run: () => void togglePin() },
         { label: t('ref.lock'), icon: check(s.locked, ICON_LOCK), trail: 'L', run: toggleLock },
-        { label: t('ref.clickThrough'), icon: ICON_CLICK_THROUGH, trail: 'T', run: askClickThrough },
+        { label: t('ref.clickThrough'), icon: ICON_CLICK_THROUGH, trail: 'T', run: () => setClickThrough(true) },
       );
     }
     items.push('divider', { label: t('ref.close'), icon: ICON_CLOSE, run: () => void closeWindow() });
@@ -337,7 +324,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     else if (k === 'w') void fitWindow();
     else if (k === 'p') void togglePin();
     else if (k === 'l') toggleLock();
-    else if (k === 't') askClickThrough();
+    else if (k === 't') setClickThrough(!s.clickThrough);
     else return;
     e.preventDefault();
   });
@@ -346,14 +333,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     const m = await import('@tauri-apps/api/event');
     void m.listen('peekit:ref-release', () => setClickThrough(false));
     const w = await win();
-    void w.onFocusChanged(({ payload: focused }) => {
-      applyWindow();
-      if (focused && s.clickThrough) {
-        window.clearTimeout(badgeTimer);
-        badge.classList.remove('is-quiet');
-        badgeTimer = window.setTimeout(() => badge.classList.add('is-quiet'), BADGE_LOUD);
-      }
-    });
+    void w.onFocusChanged(() => applyWindow());
     void w.onResized(() => applyWindow());
   }
 

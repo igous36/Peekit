@@ -40,7 +40,13 @@ export class ContextMenu {
     );
     window.addEventListener('blur', () => this.close(false));
     window.addEventListener('resize', () => this.close(false));
-    document.addEventListener('wheel', () => this.close(false), { capture: true, passive: true });
+    document.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.root.contains(e.target as Node)) this.close(false);
+      },
+      { capture: true, passive: true },
+    );
   }
 
   get isOpen(): boolean {
