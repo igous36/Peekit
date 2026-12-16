@@ -7,7 +7,8 @@ import type { Axis } from './springs';
 
 export const PAD_GAP_MS = 180;
 export const PAD_AXIS_PX = 6;
-export const PAD_LEVEL_PX = 40;
+export const PAD_LEVEL_PX = 70;
+export const PAD_X_GAIN = 1.6;
 export const PAD_FLIP_PX = 40;
 export const PAD_PUSH_MIN = 3;
 export const PAD_RISE = 1.25;
@@ -116,7 +117,7 @@ export interface PadFlip {
 }
 
 export function padFollow(f: PadFlip, ax: number, u: number, zoom: number, n: number, span?: number): number {
-  const p = dragPosition(f.p0, -ax, u, zoom, n, span);
+  const p = dragPosition(f.p0, -ax * PAD_X_GAIN, u, zoom, n, span);
   return f.free ? p : clamp(p, f.start - 1, f.start + 1);
 }
 
