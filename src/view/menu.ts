@@ -25,8 +25,8 @@ import { COLOR_FAMILIES, type ColorFilter } from '../engine/swatches';
 
 
 const VIEW_MS = 220;
-const FOLD_AT = 7;
-const FOLD_SHOW = 5;
+const FOLD_AT = 3;
+const FOLD_SHOW = 3;
 const TIP_DELAY = 250;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
