@@ -1,91 +1,156 @@
 # Peekit
 
-A modern image & illustration viewer.
+[![license](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
+[![tauri](https://img.shields.io/badge/tauri-2-blue)](https://tauri.app/)
+[![release](https://img.shields.io/github/v/release/igous36/Peekit?label=release&color=orange)](../../releases)
+[![platform](https://img.shields.io/badge/platform-Windows-lightgrey)](#下载与安装)
 
-Peekit is a desktop viewer for artists to browse their own work. You push the paintings along a timeline by hand: drag sideways and the artworks slide past, the ones you drag away sink behind a pane of frosted glass. Drag down and the camera pulls back to reveal the rest of the series.
+> 给画师自己看作品用的桌面插画浏览器。
 
-> Peekit 是给画师自己看作品用的桌面插画浏览器。左右拖动沿时间轴浏览，被拖走的画作沉到磨砂玻璃后面；向下拖动拉远镜头，同系列的作品从上下浮现。界面支持简体中文、繁体中文、英语、日语、阿拉伯语、法语、俄语、西班牙语、德语、意大利语、韩语、葡萄牙语 12 种语言。
+Peekit 是一款面向画师的**本地作品浏览器**。左右拖动沿时间轴翻看自己的画，被拖走的画作沉到磨砂玻璃后面；向下拖动拉远镜头，同系列的作品从上下浮现。情绪板、评分筛选、画师自检、创作日历、参考小窗、作品集导出都集中在一处，回顾、整理、对照、展示一站完成。
 
-## Features
+作品库与缩略图均保存在本地；AI 搜索模型在本机运行，作品不会上传。
 
-- Timeline browsing: 1:1 drag with spring physics, inertia snapping and rubber-banding at both ends. Up to three paintings sit in front of the glass; the rest sink behind it while the glass tiles part around them and close again when you stop.
-- Series view: drag down (or press ↓) to zoom out and see every work in the same series.
-- Enlarge and fullscreen: drag up or scroll up to enlarge a painting; keep going (or double-click / F11) for fullscreen on a dark background, where the mouse wheel zooms around the cursor and you can drag to pan.
-- Mood boards: hold the painting in the middle and it lifts off the stage. The glass tiles spread out and new ones rise until they fill the window; drop the painting on a board to add it, on an empty tile to start a new board, or on the two tiles in the middle to name a new board or pick an existing one. On the board, a photo dragged near another snaps to its edge with one side lined up, and photos that touch form a cluster with its own outline, glow and shadow colour. Drag edges to resize, scroll over a photo to enlarge it in place, double-click for fullscreen, and right-click to pack a selection, a cluster or the whole board into tight rows, or to merge photos from several clusters into one. Drag the series tag on the info card to add a whole series at once; in the series view, drag or scroll down once more to jump to the board the current painting is in.
-- Mood board annotations: sticky notes, arrows, lines and a pen that stay where you draw them, an eraser that only erases where it passes, four brush sizes, undo / redo (Ctrl+Z / Ctrl+Y), and colour swatches picked from a photo.
-- Ratings and filters: give works one to five stars (keys 1–5) and filter by rating or by colour (11 colour families or any colour you pick). Rest the pointer on the timeline to see a strip of every work's main colour.
-- Artist self-checks: flip (H), grayscale (G) and blur (B), in the normal view, when enlarged and in fullscreen.
-- Creation calendar: a page for each year with a heatmap of the days you drew, works per month, the colours of the year and your longest streak. Export it as an image.
-- Before / after: pair a work with another one (a redraw, say) and compare them side by side, with a split line or as an overlay, with zoom kept in sync.
-- Reference window: open a painting or a mood board in a small always-on-top window over your drawing app, with adjustable opacity, flip and grayscale.
-- Export: all works, the filtered ones or any series as a long image, a grid, a collage or a PDF portfolio; a mood board as it looks on the canvas.
-- Command palette: Ctrl+K searches works, collections, mood boards and actions.
-- Colour management: thumbnails follow the ICC profile embedded in the image.
-- AI search (optional add-on, Windows, about 430 MB): describe a scene in your own words, in any of the interface languages, or find works similar to one, on the stage or from a mood board. Results can filter the timeline. The model (SigLIP 2) runs on your computer and your works are never uploaded; download or delete the module in Preferences.
-- Your own library: import image files or whole folders (menu or drag & drop). Folders are remembered and rescanned on launch or with View → Refresh (F5). Supports PNG, JPG, WebP, GIF (animated), BMP, TIFF, SVG and camera RAW (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2, PEF and more, shown from the embedded preview; a RAW + JPG pair with the same name counts as one work).
-- Collections: keep separate preview collections and switch between them; create, rename, duplicate and delete them from the menu. Ctrl- or Shift-click to select several collections or mood boards, then right-click to merge, duplicate or delete them.
-- Dates from metadata: EXIF, then XMP, then the file's modified time. Works are ordered from oldest to newest.
-- Series and titles: rename series, move works between series, create new ones; give any work a custom title while keeping the original file name. Works imported from a folder are grouped into a series named after that folder.
-- Cards follow the artwork's aspect ratio, so portrait, square and landscape pieces carry the same visual weight.
-- Fast: native TypeScript and plain DOM + CSS transforms, one `requestAnimationFrame` loop that stops when everything is at rest. 1600 px WebP thumbnails are generated and cached by the Rust side.
-- Keyboard, mouse and trackpad: ← → to switch; ↑ ↓ to move between series, single, enlarged and fullscreen views; Esc to go back; F11 for fullscreen; F5 to refresh. Each mouse-wheel notch moves one level; two-finger swipes work on a trackpad.
-- 12 interface languages: Simplified Chinese, Traditional Chinese, English, Japanese, Arabic, French, Russian, Spanish, German, Italian, Korean and Portuguese, following the system language by default.
-- Light, dark or system appearance.
-- Preferences: make the mouse wheel switch paintings instead of zooming, choose whether it can enter / leave fullscreen, and reduce transparency (follows the system by default).
-- Automatic updates: on startup Peekit asks GitHub whether a new release is out and puts a dot on the ☰ menu. One click downloads the signed installer, and Peekit reopens on the new version. Checking can be turned off in Preferences; nothing is downloaded until you choose to update.
-- Respects the system's *reduce motion* setting.
+## 功能特性
 
-## Tech stack
+### 时间轴浏览
 
-- [Tauri 2](https://tauri.app/) (Rust) + [Vite](https://vite.dev/) + native TypeScript, with no UI framework and no 3D engine
-- Rust: `image` + `webp` for thumbnails, `kamadak-exif` for dates, `tauri-plugin-store` for saving, `tauri-plugin-dialog` for file pickers, `tauri-plugin-updater` for signed updates
+- 1:1 跟手拖动，带弹簧物理、惯性吸附和两端回弹；最多三幅画留在玻璃前，其余沉到玻璃后，玻璃砖随之让开再合拢。
+- 向下拖动（或按 ↓）拉远镜头，查看同系列的全部作品。
+- 向上拖动或滚轮放大单幅作品，继续放大（或双击 / F11）进入深色背景全屏，滚轮以光标为中心缩放，可拖动平移。
+- 卡片按作品原比例显示，竖幅、方幅、横幅视觉分量一致。
 
-## Development
+### 情绪板
 
-Prerequisites:
+- 按住中间的画作将其拎起，玻璃砖铺满窗口：放到已有情绪板上即加入，放到空砖上即新建，放到中间两块砖上可命名新板或选择已有板。
+- 照片靠近时自动**贴边对齐**，相接的照片组成带轮廓、光晕和阴影色的分组；可拖边缩放、滚轮原位放大、双击全屏，右键可将选区、分组或整块板**紧凑排列**，或合并多个分组。
+- 支持便签、箭头、直线、画笔和局部橡皮擦，四档笔刷，撤销 / 重做（Ctrl+Z / Ctrl+Y），可从照片中取色。
+- 拖动信息卡上的系列标签可整组加入；在系列视图中再向下一次，直接跳到当前作品所在的情绪板。
 
-- Node.js 18+
-- Rust (stable) and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your platform (on Windows: Microsoft C++ Build Tools and WebView2)
+### 评分与筛选
+
+- 一至五星评分（数字键 1–5），可按星级或颜色（11 个色系或任意自选色）筛选。
+- 鼠标停在时间轴上可查看全部作品主色组成的色条。
+- **Ctrl+K 命令面板**：搜索作品、作品集、情绪板和操作。
+
+### 画师自检
+
+- **水平翻转（H）、灰度（G）、模糊（B）**，普通视图、放大和全屏下均可使用。
+- **前后对比**：将作品与另一幅（如重绘版）配对，支持并排、分割线和叠加三种方式，缩放同步。
+
+### 参考小窗
+
+- 将任意作品或情绪板弹出为**置顶小窗**，叠在绘画软件上方。
+- 支持**半透明**（Alt+滚轮调节）、**鼠标穿透**（Alt+T 恢复）、水平 / 垂直翻转、旋转、灰度、实际大小 / 适应窗口和锁定。
+- 右键可单独置顶某张图，或在浏览视图中定位该作品。
+
+### 创作日历
+
+- 每年一页：画画日热力图、每月作品数、年度色彩和最长连续天数。
+- 可导出为图片。
+
+### 导出
+
+- 全部作品、筛选结果或任意系列可导出为**长图、网格、拼贴或 PDF 作品集**。
+- 情绪板按画布原样导出。
+
+### AI 搜索（可选模块）
+
+- 用自己的话描述画面即可搜索，支持全部界面语言；也可**以图找相似**，从舞台或情绪板中发起。
+- 结果可直接筛选时间轴。
+- 模型为 SigLIP 2，在本机运行（仅 Windows，约 430 MB），在偏好设置中下载或删除。
+
+### 作品库
+
+- 导入图片文件或整个文件夹（菜单或拖放）；文件夹会被记住，启动时或按 F5 重新扫描。
+- 支持 **PNG / JPG / WebP / GIF（动图）/ BMP / TIFF / SVG** 及相机 **RAW**（DNG、CR2、CR3、NEF、ARW、RAF、ORF、RW2、PEF 等，读取内嵌预览；同名 RAW + JPG 视为一件作品）。
+- 多个作品集可分别管理与切换，支持新建、重命名、复制、删除；Ctrl / Shift 多选后右键可合并。
+- 日期依次取自 EXIF、XMP 和文件修改时间，作品从旧到新排列。
+- 可重命名系列、在系列间移动作品、为作品设置自定义标题（保留原文件名）；从文件夹导入的作品自动按文件夹名分组。
+- 缩略图遵循图片内嵌的 **ICC 色彩配置**。
+
+### 定制项
+
+- 浅色 / 深色 / 跟随系统外观；12 种界面语言（简体中文、繁体中文、英语、日语、阿拉伯语、法语、俄语、西班牙语、德语、意大利语、韩语、葡萄牙语），默认跟随系统。
+- 滚轮可改为切换作品而非缩放，可设置是否用滚轮进出全屏，可降低透明度（默认跟随系统）。
+- 遵循系统的**减少动态效果**设置。
+- **自动更新**：启动时检查 GitHub 新版本并在 ☰ 菜单上提示，一键下载签名安装包并重启到新版；可在偏好设置中关闭检查。
+- 可作为 [Artikit](https://github.com/igous36/artikit) 的独立应用使用，在 Artikit 主页显示 Peekit 小组件。
+
+## 下载与安装
+
+- **GitHub Releases**：[下载最新版](https://github.com/igous36/Peekit/releases/latest)
+
+Windows 10/11 64 位，下载 `Peekit_<版本>_x64-setup.exe`（或 `.msi`）安装即可。测试版发布在 [Releases](https://github.com/igous36/Peekit/releases) 页面，标记为 Pre-release。
+
+## 技术栈
+
+- **Tauri 2 (Rust) + Vite + 原生 TypeScript**：桌面端与界面，不使用 UI 框架和 3D 引擎
+- **image / webp / kamadak-exif**：缩略图生成与 EXIF 日期读取
+- **ort (ONNX Runtime)**：本地 SigLIP 2 模型推理
+- **tauri-plugin-store / dialog / updater / global-shortcut**：存储、文件选择、签名更新、全局快捷键
+- **Lucide**：界面图标
+
+## 本地开发
+
+### 环境要求
+
+- Node.js 18 或更高版本
+- Rust（stable）及对应平台的 [Tauri 依赖](https://tauri.app/start/prerequisites/)（Windows：Microsoft C++ Build Tools 与 WebView2）
+
+### 安装与运行
 
 ```bash
+git clone https://github.com/igous36/Peekit.git
+cd Peekit
 npm install
-npm run tauri dev        # run the app with hot reload
-npm test                 # front-end unit tests (Vitest)
-cargo test --manifest-path src-tauri/Cargo.toml   # Rust unit tests
-npm run tauri build      # release build + installers (MSI / NSIS on Windows)
+npm run tauri dev
 ```
 
-`npm run dev` alone serves the UI in a browser with built-in sample data, which is handy for layout work (importing only works in the desktop app).
+单独运行 `npm run dev` 会在浏览器中打开界面并载入内置示例数据，适合调整布局（导入功能仅桌面端可用）。
 
-Performance check: start the app with `PEEKIT_PERF=1` set and it will drive itself through drags, flings and zooms for about a minute, print frame-time statistics to the terminal, then close. `PEEKIT_PERF=board` does the same for mood boards with 200, 1,000 and 2,500 photos. Neither touches your saved library.
-
-### Releases
-
-Updates are signed with a private key that is not in this repository (by default `~/.tauri/peekit-updater.key`; the matching public key is in `src-tauri/tauri.conf.json`). If the key is lost, installed copies can no longer be updated, so keep a backup.
+### 测试
 
 ```bash
-npm run release          # signed build + src-tauri/target/release/bundle/latest.json
+npm test                                          # 前端单元测试（Vitest）
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust 单元测试
 ```
 
-Upload the NSIS installer, the MSI and `latest.json` to a GitHub release and mark it as the latest; the app reads `releases/latest/download/latest.json`. Upload the same `latest.json` to the `beta` release as well (`gh release upload beta latest.json --clobber`) so that installed betas are offered it: a beta build (a version like `0.2.0-beta.2`) checks `releases/download/beta/latest.json` first. `npm run tauri build` still works without the key, but those installers carry no update signature.
+### 性能自检
 
-Before publishing, start an older build with `PEEKIT_UPDATE_PROBE=download` set: it checks, downloads and verifies the update, prints each step to the terminal and does not install (`check` only checks, `install` installs).
+设置环境变量 `PEEKIT_PERF=1` 启动应用，会自动执行约一分钟的拖动、甩动和缩放，在终端输出帧时间统计后退出；`PEEKIT_PERF=board` 对 200、1,000、2,500 张照片的情绪板做同样测试。两者都不会改动已保存的作品库。
 
-## Project layout
+### 构建与发布
 
-```
-src/                 front end (TypeScript)
-  engine/            pure functions: springs, gestures, layout mapping, glass avoidance
-  view/              DOM views, each node created once and reused
-  data/              library model, saving, import, thumbnail queue
-  locales/           interface translations (Chinese and English live in i18n.ts)
-  app.ts, controller.ts, i18n.ts, tokens.ts
-src-tauri/src/       Rust: folder scanning, dates, thumbnails, RAW previews
-scripts/release.mjs  signed release build
+```bash
+npm run tauri build   # 生成安装包（Windows 为 MSI / NSIS），不带更新签名
+npm run release       # 签名构建，并生成 src-tauri/target/release/bundle/latest.json
 ```
 
-Your library is stored in `library.json` in the app data directory (`app.peekit`); thumbnails are cached in the app cache directory.
+更新签名私钥不在仓库中（默认 `~/.tauri/peekit-updater.key`，公钥在 `src-tauri/tauri.conf.json`）。私钥丢失后已安装的版本将无法更新，请妥善备份。
 
-## License
+将 NSIS 安装包、MSI 和 `latest.json` 上传到 GitHub Release 并设为最新版，应用读取 `releases/latest/download/latest.json`。同一份 `latest.json` 也要上传到 `beta` Release（`gh release upload beta latest.json --clobber`），测试版（如 `0.2.0-beta.2`）会优先检查 `releases/download/beta/latest.json`。
 
-[GPL-3.0](LICENSE)
+发布前可用旧版本设置 `PEEKIT_UPDATE_PROBE=download` 启动：检查、下载并校验更新，逐步输出到终端但不安装（`check` 仅检查，`install` 直接安装）。
+
+## 目录结构
+
+```
+src/engine        纯函数：弹簧、手势、布局映射、玻璃避让
+src/view          DOM 视图，节点创建一次后复用
+src/data          作品库模型、存储、导入、缩略图队列
+src/ref           参考小窗
+src/locales       界面翻译（中英文在 i18n.ts）
+src-tauri/src     Rust：文件夹扫描、日期、缩略图、RAW 预览、参考窗口、AI 搜索
+scripts           签名发布构建
+```
+
+作品库保存在应用数据目录（`app.peekit`）下的 `library.json`，缩略图缓存在应用缓存目录。
+
+## 反馈与支持
+
+- [GitHub Issues](https://github.com/igous36/Peekit/issues)
+
+## 许可证
+
+本项目基于 **GNU General Public License v3.0** 发布，详见 [LICENSE](LICENSE)。
