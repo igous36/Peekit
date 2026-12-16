@@ -25,8 +25,8 @@ import { COLOR_FAMILIES, type ColorFilter } from '../engine/swatches';
 
 
 const VIEW_MS = 220;
-const FOLD_AT = 7;
-const FOLD_SHOW = 5;
+const FOLD_SHOW = 3;
+const FOLD_MS = 260;
 const TIP_DELAY = 250;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -133,6 +133,10 @@ export class AppMenu {
       this.view = 'main';
       this.editing = null;
       this.sel = null;
+      this.expanded = {
+        sets: this.handlers.sets().findIndex((s) => s.current) >= FOLD_SHOW,
+        boards: this.handlers.boards().findIndex((s) => s.current) >= FOLD_SHOW,
+      };
       this.viewFly.close();
       this.rebuild();
     });
@@ -269,19 +273,21 @@ export class AppMenu {
       this.divider(),
       this.caption('sets.title'),
     );
-    out.push(...this.listSection(this.handlers.sets(), this.setOps));
+    const sets = this.handlers.sets();
+    const boards = this.handlers.boards();
     out.push(
-      this.item(t('sets.new').replace(/^\+\s*/, ''), () => {
+      this.listSection(sets, this.setOps),
+      this.listFoot(sets, 'sets', this.item(t('sets.new').replace(/^\+\s*/, ''), () => {
         this.dropdown.close(true);
         this.handlers.newSet();
-      }, { icon: ICON_PLUS, cls: 'menu-item--new' }),
+      }, { icon: ICON_PLUS, cls: 'menu-item--new' })),
       this.divider(),
       this.caption('board.menu'),
-      ...this.listSection(this.handlers.boards(), this.boardOps),
-      this.item(t('board.new'), () => {
+      this.listSection(boards, this.boardOps),
+      this.listFoot(boards, 'boards', this.item(t('board.new'), () => {
         this.dropdown.close(true);
         this.handlers.newBoard();
-      }, { icon: ICON_PLUS, cls: 'menu-item--new' }),
+      }, { icon: ICON_PLUS, cls: 'menu-item--new' })),
       this.divider(),
       this.item(t('menu.prefs'), () => this.go('prefs', (x) => x.dataset.pref === 'wheelFlip'), {
         icon: ICON_SETTINGS,
@@ -464,28 +470,61 @@ export class AppMenu {
     merge: (ids) => this.handlers.mergeBoards(ids),
   };
 
-  private listSection(list: SetInfo[], ops: ListOps): HTMLElement[] {
+  private listSection(list: SetInfo[], ops: ListOps): HTMLElement {
     const kind = ops.kind;
-    const picked = this.sel?.kind === kind ? this.sel.ids : null;
-    const foldable = list.length > FOLD_AT;
-    const folded = foldable && !this.expanded[kind];
-    const shown = folded ? list.filter((s, i) => i < FOLD_SHOW || s.current || picked?.has(s.id)) : list;
+    const folded = list.length > FOLD_SHOW && !this.expanded[kind];
+    const shown = folded ? list.slice(0, FOLD_SHOW) : list;
     this.order[kind] = shown.map((s) => s.id);
-    const out = shown.map((s) => this.listRow(s, ops));
-    if (foldable) out.push(this.foldRow(kind, folded ? list.length - shown.length : 0));
-    return out;
+    const rows = shown.map((s) => this.listRow(s, ops));
+    if (folded) rows.push(this.peekRow(list[FOLD_SHOW], kind));
+    return el('div', { class: 'menu-fold-list', role: 'none', 'data-list': kind }, rows);
   }
 
-  private foldRow(kind: ListKind, hidden: number): HTMLElement {
-    const folded = hidden > 0;
-    const b = this.item(folded ? t('menu.showMore', { n: hidden }) : t('menu.showLess'), () => {
-      this.expanded[kind] = folded;
-      this.rebuild();
-      this.dropdown.focusItem((x) => x.dataset.fold === kind);
-    }, { icon: ICON_CHEVRON_DOWN, cls: `menu-item--fold${folded ? '' : ' is-open'}` });
-    b.dataset.fold = kind;
-    b.setAttribute('aria-expanded', String(!folded));
-    return b;
+  private peekRow(s: SetInfo, kind: ListKind): HTMLElement {
+    const row = el('div', { class: 'menu-set menu-set--peek', 'aria-hidden': 'true' }, [
+      el('span', { class: 'menu-item menu-set-main' }, [
+        el('span', { class: 'menu-lead' }, s.current ? [svgIcon(ICON_CHECK, 16)] : []),
+        el('span', { class: 'menu-label' }, [s.name]),
+        el('span', { class: 'menu-count' }, [String(s.count)]),
+      ]),
+    ]);
+    row.addEventListener('click', () => this.setExpanded(kind, true));
+    return row;
+  }
+
+  private listFoot(list: SetInfo[], kind: ListKind, add: HTMLElement): HTMLElement {
+    if (list.length <= FOLD_SHOW) return add;
+    const open = this.expanded[kind];
+    const label = open ? t('menu.showLess') : t('menu.showMore', { n: list.length - FOLD_SHOW });
+    const toggle = el('button', {
+      type: 'button', class: `menu-fold-toggle${open ? ' is-expanded' : ''}`, role: 'menuitem',
+      'aria-expanded': String(open), 'aria-label': label, title: label, 'data-fold': kind,
+    }, [svgIcon(ICON_CHEVRON_DOWN, 18)]);
+    toggle.addEventListener('click', () => this.setExpanded(kind, !open));
+    return el('div', { class: 'menu-fold-foot', role: 'none' }, [add, toggle]);
+  }
+
+  private foldTimer = 0;
+
+  private setExpanded(kind: ListKind, v: boolean): void {
+    if (this.expanded[kind] === v) return;
+    const find = () => this.panel.querySelector<HTMLElement>(`.menu-fold-list[data-list="${kind}"]`);
+    const from = find()?.getBoundingClientRect().height ?? 0;
+    this.expanded[kind] = v;
+    window.clearTimeout(this.foldTimer);
+    this.rebuild();
+    this.dropdown.focusItem((x) => x.dataset.fold === kind);
+    const wrap = find();
+    if (!wrap || reducedMotion.matches) return;
+    const to = wrap.offsetHeight;
+    wrap.style.height = `${from}px`;
+    void wrap.offsetWidth;
+    wrap.classList.add('is-animating', v ? 'is-opening' : 'is-closing');
+    wrap.style.height = `${to}px`;
+    this.foldTimer = window.setTimeout(() => {
+      wrap.classList.remove('is-animating', 'is-opening', 'is-closing');
+      wrap.style.height = '';
+    }, FOLD_MS + 20);
   }
 
   private pickedIds(list: SetInfo[], kind: ListKind): string[] {

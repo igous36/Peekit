@@ -576,15 +576,71 @@ button:focus-visible {
   background: transparent;
 }
 
-.menu-item--fold {
+.menu-fold-list.is-animating {
+  overflow: hidden;
+  transition: height 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.menu-fold-list.is-opening > .menu-set:nth-child(n + 4) {
+  animation: chip-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.menu-set--peek {
+  cursor: pointer;
+  opacity: 0.6;
+  filter: blur(1.4px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
+  transition: opacity 160ms ease, filter 160ms ease;
+}
+
+.menu-set--peek:hover {
+  opacity: 0.85;
+  filter: blur(0.6px);
+}
+
+.menu-set--peek .menu-set-main:hover {
+  background: transparent;
+}
+
+.menu-fold-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.menu-fold-foot .menu-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-fold-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.menu-item--fold svg {
-  transition: transform 160ms ease;
+.menu-fold-toggle:hover,
+.menu-fold-toggle:focus-visible {
+  background: var(--color-chip);
+  color: var(--color-text);
 }
 
-.menu-item--fold.is-open svg {
+.menu-fold-toggle svg {
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.menu-fold-toggle.is-expanded svg {
   transform: rotate(180deg);
 }
 
