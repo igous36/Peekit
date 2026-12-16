@@ -17,6 +17,9 @@ import {
   type CameraDetent, type CameraTargets, type NavAction,
 } from './engine/discrete';
 import { clamp } from './engine/math';
+import {
+  PINCH_SCALE, PadGesture, PAD_GAP_MS, padFollow, padRelease, WheelSense, type PadFlip,
+} from './engine/trackpad';
 import { spring } from './tokens';
 import { prefs, wheelCanToggleFullscreen } from './prefs';
 
@@ -81,6 +84,11 @@ export class Controller {
   private vh = window.innerHeight;
   private reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   private wheel = new WheelAccumulator();
+  private sense = new WheelSense();
+  private pad = new PadGesture();
+  private padMode: 'nav' | 'pan' | 'zoom' = 'nav';
+  private padFlip: PadFlip | null = null;
+  private padTimer = 0;
   private pressTimer = 0;
   private restoreTimer = 0;
 
@@ -142,8 +150,8 @@ export class Controller {
     const reduced = this.reduced;
     const busy = this.host.stepExtra?.(dt) ?? false;
     const r = stepMotion(this.m, dt, {
-      axis: this.drag ? this.drag.axis : this.scrubbing ? 'x' : null,
-      dragging: this.drag !== null || this.scrubbing,
+      axis: this.drag ? this.drag.axis : this.scrubbing || this.padFlip ? 'x' : null,
+      dragging: this.drag !== null || this.scrubbing || this.padFlip !== null,
       feel: reduced ? spring.reducedMotion : FEELS[this.feel],
       navMove: this.navMove,
       avoidGlass: !reduced && !this.magnified,
@@ -207,10 +215,9 @@ export class Controller {
     return this.fullscreen && this.m.fzT > 1.01;
   }
 
-  private fsWheel(e: WheelEvent, now: number): void {
+  private fsWheel(dy: number, sx: number, sy: number, now: number): void {
     const m = this.m;
     const b = this.host.fsBase();
-    const dy = wheelPx(e.deltaY, e.deltaMode, this.vh);
     const view: FsView = { z: m.fzT, px: m.fpxT, py: m.fpyT };
     window.clearTimeout(this.fsUnderTimer);
     this.touch();
@@ -224,7 +231,7 @@ export class Controller {
     }
     if (act === 'zoom') {
       const zMax = maxZoom(b.w, b.naturalW, b.dpr);
-      const next = zoomAt(view, Math.exp(-dy * ZOOM_PER_PX), e.clientX, e.clientY, b.w, b.h, this.vw, this.vh, zMax);
+      const next = zoomAt(view, Math.exp(-dy * ZOOM_PER_PX), sx, sy, b.w, b.h, this.vw, this.vh, zMax);
       if (dy > 0 && view.z > 1.0001 && next.z <= 1.0001) landWheelGate(this.gate, now);
       this.setFsView(next);
     } else {
@@ -250,6 +257,8 @@ export class Controller {
 
   private onDown = (e: PointerEvent): void => {
     if (e.button !== 0) return;
+    window.clearTimeout(this.padTimer);
+    this.padEnd();
     const m = this.m;
     const from: CameraLevel = this.magnified ? -1 : m.zoomT > 0.5 ? 1 : 0;
     m.posT = m.pos;
@@ -447,13 +456,22 @@ export class Controller {
     this.lastWheelAt = now;
     const after = swallowAfterExit(this.wheelSwallowAt, last, now);
     this.wheelSwallowAt = after.exitedAt;
-    if (after.swallow) return;
-    if (this.fullscreen && e.deltaY !== 0 && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-      this.fsWheel(e, now);
+    const src = this.sense.kind(e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number }, now);
+    if (after.swallow) {
+      if (src !== 'mouse') this.padHold();
+      return;
+    }
+    if (src !== 'mouse') {
+      this.padWheel(e, src === 'pinch', now);
       this.kick();
       return;
     }
-    const notch = isWheelNotch(e.deltaMode, (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY);
+    if (this.fullscreen && e.deltaY !== 0 && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+      this.fsWheel(wheelPx(e.deltaY, e.deltaMode, this.vh), e.clientX, e.clientY, now);
+      this.kick();
+      return;
+    }
+    const notch = e.deltaX === 0 && isWheelNotch(e.deltaMode, (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY);
     const p = prefs();
     const vertical = e.deltaY !== 0 && Math.abs(e.deltaY) >= Math.abs(e.deltaX);
     if (!p.wheelFlip && vertical && feedDetent(this.detent, e.deltaY, now, notch)) {
@@ -484,6 +502,82 @@ export class Controller {
       }
     }
     this.kick();
+  };
+
+  private padHold(): void {
+    window.clearTimeout(this.padTimer);
+    this.padTimer = window.setTimeout(this.padEnd, PAD_GAP_MS);
+  }
+
+  private padWheel(e: WheelEvent, pinch: boolean, now: number): void {
+    const m = this.m;
+    const dx = pinch ? 0 : wheelPx(e.deltaX, e.deltaMode, this.vw);
+    const dy = wheelPx(e.deltaY, e.deltaMode, this.vh) * (pinch ? PINCH_SCALE : 1);
+    const g = this.pad;
+    if (g.feed(dx, dy, now, pinch)) {
+      this.padSettle();
+      this.padMode = pinch && this.fullscreen ? 'zoom' : !pinch && this.fsZoomed ? 'pan' : 'nav';
+    }
+    this.padHold();
+    this.touch();
+    if (this.drag) return;
+    if (this.padMode === 'zoom') {
+      if (this.fullscreen) this.fsWheel(dy, e.clientX, e.clientY, now);
+      return;
+    }
+    if (this.padMode === 'pan') {
+      if (!this.fsZoomed) return;
+      const b = this.host.fsBase();
+      const v = panBy({ z: m.fzT, px: m.fpxT, py: m.fpyT }, -dx, -dy, b.w, b.h, this.vw, this.vh);
+      m.fpx = m.fpxT = v.px;
+      m.fpy = m.fpyT = v.py;
+      m.fpxV = m.fpyV = 0;
+      return;
+    }
+    if (g.axis === 'x') {
+      const n = this.host.workCount();
+      if (!this.padFlip) {
+        const start = clamp(Math.round(m.posT), 0, Math.max(0, n - 1));
+        this.padFlip = { p0: m.pos, start, free: this.inSeries };
+        m.posT = m.pos;
+        this.navMove = false;
+        this.host.ui.axis = 'x';
+      }
+      const u = stageUnit(this.vw, this.vh);
+      const span = this.magnified ? magDragSpan(u, this.vw) : undefined;
+      m.posT = padFollow(this.padFlip, g.ax, u, m.zoom, n, span);
+      return;
+    }
+    const a = g.level();
+    if (!a) return;
+    const p = prefs();
+    if (p.wheelFlip && !pinch && !this.fullscreen) {
+      this.apply(flipAction({ kind: a }));
+    } else if (a === 'in' && this.magnified && !wheelCanToggleFullscreen(p)) {
+    } else if (a === 'out' && this.fullscreen && !wheelCanToggleFullscreen(p)) {
+    } else if (a === 'out' && this.inSeries && this.host.boardsGesture) {
+      this.host.boardsGesture();
+    } else {
+      this.apply({ kind: a });
+    }
+  }
+
+  private padSettle(): void {
+    const f = this.padFlip;
+    if (!f) return;
+    this.padFlip = null;
+    const m = this.m;
+    const r = padRelease(f, m.posT, this.host.workCount());
+    m.posT = r.to;
+    if (r.bump) this.host.edgeBump();
+    this.host.ui.axis = null;
+    this.dragEndAt = performance.now();
+    this.kick();
+  }
+
+  private padEnd = (): void => {
+    this.pad.end();
+    this.padSettle();
   };
 
   private nudgeDetent(dir: number): void {
