@@ -18,7 +18,7 @@ import {
 } from './engine/discrete';
 import { clamp } from './engine/math';
 import {
-  PINCH_SCALE, PadGesture, PAD_GAP_MS, padFollow, padRelease, WheelSense, type PadFlip,
+  PINCH_SCALE, PadGesture, PAD_GAP_MS, padCommit, padFollow, padSnap, WheelSense, type PadFlip,
 } from './engine/trackpad';
 import { spring } from './tokens';
 import { prefs, wheelCanToggleFullscreen } from './prefs';
@@ -535,6 +535,7 @@ export class Controller {
       return;
     }
     if (g.axis === 'x') {
+      if (g.done) return;
       const n = this.host.workCount();
       if (!this.padFlip) {
         const start = clamp(Math.round(m.posT), 0, Math.max(0, n - 1));
@@ -546,6 +547,16 @@ export class Controller {
       const u = stageUnit(this.vw, this.vh);
       const span = this.magnified ? magDragSpan(u, this.vw) : undefined;
       m.posT = padFollow(this.padFlip, g.ax, u, m.zoom, n, span);
+      const dir = this.padFlip.free ? null : g.flip();
+      if (dir) {
+        const r = padCommit(this.padFlip, dir, n);
+        this.padFlip = null;
+        m.posT = r.to;
+        if (r.bump) this.host.edgeBump();
+        this.navMove = true;
+        this.host.ui.axis = null;
+        this.dragEndAt = performance.now();
+      }
       return;
     }
     const a = g.level();
@@ -567,9 +578,7 @@ export class Controller {
     if (!f) return;
     this.padFlip = null;
     const m = this.m;
-    const r = padRelease(f, m.posT, this.host.workCount());
-    m.posT = r.to;
-    if (r.bump) this.host.edgeBump();
+    m.posT = padSnap(f, m.posT, this.host.workCount());
     this.host.ui.axis = null;
     this.dragEndAt = performance.now();
     this.kick();

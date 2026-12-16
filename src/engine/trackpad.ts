@@ -7,8 +7,12 @@ import type { Axis } from './springs';
 
 export const PAD_GAP_MS = 180;
 export const PAD_AXIS_PX = 6;
-export const PAD_LEVEL_PX = 50;
-export const PAD_FLIP_SNAP = 0.2;
+export const PAD_LEVEL_PX = 40;
+export const PAD_FLIP_PX = 40;
+export const PAD_PUSH_MIN = 3;
+export const PAD_RISE = 1.25;
+export const PAD_JUMP = 2;
+export const PAD_COAST_EVENTS = 3;
 export const PINCH_SCALE = 3.6;
 export const PINCH_K = 0.01;
 
@@ -44,20 +48,42 @@ export class PadGesture {
   axis: Axis | null = null;
   ax = 0;
   ay = 0;
-  fired = false;
+  done = false;
   private last = -Infinity;
+  private prevMag = 0;
+  private rise = 0;
+  private floor = Infinity;
+  private fall = 0;
+  private coast = false;
 
   feed(dx: number, dy: number, now: number, pinch: boolean): boolean {
-    const fresh = !this.active || now - this.last > PAD_GAP_MS || pinch !== this.pinch;
+    const mag = Math.hypot(dx, dy);
+    let fresh = !this.active || now - this.last > PAD_GAP_MS || pinch !== this.pinch;
+    if (!fresh && this.done && !pinch) {
+      this.fall = mag < this.prevMag ? this.fall + 1 : 0;
+      if (this.fall >= PAD_COAST_EVENTS) this.coast = true;
+      this.floor = Math.min(this.floor, mag);
+      this.rise = mag > this.prevMag * PAD_RISE && mag >= PAD_PUSH_MIN ? this.rise + 1 : 0;
+      const jump = mag >= PAD_PUSH_MIN && mag > this.floor * PAD_JUMP;
+      const along = this.axis === 'x' ? dx : this.axis === 'y' ? dy : 0;
+      const sum = this.axis === 'x' ? this.ax : this.ay;
+      const reverse = Math.abs(along) >= PAD_PUSH_MIN && Math.sign(along) === -Math.sign(sum);
+      fresh = (this.coast && (this.rise >= 2 || jump)) || reverse;
+    }
     if (fresh) {
       this.active = true;
       this.pinch = pinch;
       this.axis = pinch ? 'y' : null;
       this.ax = 0;
       this.ay = 0;
-      this.fired = false;
+      this.done = false;
+      this.rise = 0;
+      this.floor = Infinity;
+      this.fall = 0;
+      this.coast = false;
     }
     this.last = now;
+    this.prevMag = mag;
     this.ax += dx;
     this.ay += dy;
     if (!this.axis && Math.hypot(this.ax, this.ay) >= PAD_AXIS_PX) {
@@ -67,9 +93,15 @@ export class PadGesture {
   }
 
   level(): 'in' | 'out' | null {
-    if (this.axis !== 'y' || this.fired || Math.abs(this.ay) < PAD_LEVEL_PX) return null;
-    this.fired = true;
+    if (this.axis !== 'y' || this.done || Math.abs(this.ay) < PAD_LEVEL_PX) return null;
+    this.done = true;
     return this.ay > 0 ? 'out' : 'in';
+  }
+
+  flip(): 1 | -1 | null {
+    if (this.axis !== 'x' || this.done || Math.abs(this.ax) < PAD_FLIP_PX) return null;
+    this.done = true;
+    return this.ax > 0 ? 1 : -1;
   }
 
   end(): void {
@@ -88,11 +120,13 @@ export function padFollow(f: PadFlip, ax: number, u: number, zoom: number, n: nu
   return f.free ? p : clamp(p, f.start - 1, f.start + 1);
 }
 
-export function padRelease(f: PadFlip, posT: number, n: number): { to: number; bump: boolean } {
-  if (n <= 0) return { to: 0, bump: false };
-  if (f.free) return { to: clamp(Math.round(posT), 0, n - 1), bump: false };
-  const off = posT - f.start;
-  const want = off >= PAD_FLIP_SNAP ? f.start + 1 : off <= -PAD_FLIP_SNAP ? f.start - 1 : f.start;
-  const to = clamp(want, 0, n - 1);
+export function padSnap(f: PadFlip, posT: number, n: number): number {
+  if (n <= 0) return 0;
+  return clamp(f.free ? Math.round(posT) : f.start, 0, n - 1);
+}
+
+export function padCommit(f: PadFlip, dir: 1 | -1, n: number): { to: number; bump: boolean } {
+  const want = f.start + dir;
+  const to = clamp(want, 0, Math.max(0, n - 1));
   return { to, bump: to !== want };
 }
