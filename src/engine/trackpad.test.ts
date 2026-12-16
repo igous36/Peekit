@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  PAD_FLIP_PX, PAD_GAP_MS, PAD_LEVEL_PX, PadGesture, padCommit, padFollow, padSnap, WheelSense, type WheelLike,
+  PAD_FLIP_PX, PAD_GAP_MS, PAD_LAUNCH_MAX, PAD_LAUNCH_MIN, padLaunch, PAD_LEVEL_PX, PadGesture, padCommit, padFollow, padSnap, WheelSense, type WheelLike,
 } from './trackpad';
 
 const ev = (o: Partial<WheelLike>): WheelLike => ({ deltaMode: 0, deltaX: 0, deltaY: 0, ctrlKey: false, ...o });
@@ -118,6 +118,14 @@ describe('两指横滑翻照片', () => {
     expect(padCommit({ p0: 3, start: 3, free: false }, 1, 10)).toEqual({ to: 4, bump: false });
     expect(padCommit({ p0: 9, start: 9, free: false }, 1, 10)).toEqual({ to: 9, bump: true });
     expect(padSnap({ p0: 3, start: 3, free: false }, 3.15, 10)).toBe(3);
+  });
+
+  it('翻页起步速度跟着滑动速度走，有上下限', () => {
+    expect(padLaunch(0.05, 1)).toBe(PAD_LAUNCH_MIN);
+    expect(padLaunch(10, -1)).toBe(-PAD_LAUNCH_MAX);
+    const mid = padLaunch(0.6, 1);
+    expect(mid).toBeGreaterThan(PAD_LAUNCH_MIN);
+    expect(mid).toBeLessThan(PAD_LAUNCH_MAX);
   });
 
   it('系列视图里可以一次划过好几张，停手吸附到最近的一张', () => {

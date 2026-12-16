@@ -18,7 +18,7 @@ import {
 } from './engine/discrete';
 import { clamp } from './engine/math';
 import {
-  PINCH_SCALE, PadGesture, PAD_GAP_MS, padCommit, padFollow, padSnap, WheelSense, type PadFlip,
+  PINCH_SCALE, PadGesture, PAD_GAP_MS, padCommit, padFollow, padLaunch, padSnap, WheelSense, type PadFlip,
 } from './engine/trackpad';
 import { spring } from './tokens';
 import { prefs, wheelCanToggleFullscreen } from './prefs';
@@ -553,6 +553,10 @@ export class Controller {
         this.padFlip = null;
         m.posT = r.to;
         if (r.bump) this.host.edgeBump();
+        else if (!this.reduced) {
+          const v = padLaunch(g.vx, dir);
+          if (Math.abs(v) > Math.abs(m.posV) || Math.sign(m.posV) !== dir) m.posV = v;
+        }
         this.navMove = true;
         this.host.ui.axis = null;
         this.dragEndAt = performance.now();

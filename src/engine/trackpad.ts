@@ -9,7 +9,11 @@ export const PAD_GAP_MS = 180;
 export const PAD_AXIS_PX = 6;
 export const PAD_LEVEL_PX = 70;
 export const PAD_X_GAIN = 1.6;
-export const PAD_FLIP_PX = 40;
+export const PINCH_LEVEL_PX = 40;
+export const PAD_FLIP_PX = 28;
+export const PAD_LAUNCH_K = 6;
+export const PAD_LAUNCH_MIN = 3;
+export const PAD_LAUNCH_MAX = 9;
 export const PAD_PUSH_MIN = 3;
 export const PAD_RISE = 1.25;
 export const PAD_JUMP = 2;
@@ -50,6 +54,7 @@ export class PadGesture {
   ax = 0;
   ay = 0;
   done = false;
+  vx = 0;
   private last = -Infinity;
   private prevMag = 0;
   private rise = 0;
@@ -79,10 +84,12 @@ export class PadGesture {
       this.ay = 0;
       this.done = false;
       this.rise = 0;
+      this.vx = 0;
       this.floor = Infinity;
       this.fall = 0;
       this.coast = false;
     }
+    if (!fresh) this.vx = this.vx * 0.5 + (dx / clamp(now - this.last, 4, 50)) * 0.5;
     this.last = now;
     this.prevMag = mag;
     this.ax += dx;
@@ -94,7 +101,7 @@ export class PadGesture {
   }
 
   level(): 'in' | 'out' | null {
-    if (this.axis !== 'y' || this.done || Math.abs(this.ay) < PAD_LEVEL_PX) return null;
+    if (this.axis !== 'y' || this.done || Math.abs(this.ay) < (this.pinch ? PINCH_LEVEL_PX : PAD_LEVEL_PX)) return null;
     this.done = true;
     return this.ay > 0 ? 'out' : 'in';
   }
@@ -130,4 +137,8 @@ export function padCommit(f: PadFlip, dir: 1 | -1, n: number): { to: number; bum
   const want = f.start + dir;
   const to = clamp(want, 0, Math.max(0, n - 1));
   return { to, bump: to !== want };
+}
+
+export function padLaunch(vx: number, dir: 1 | -1): number {
+  return dir * clamp(Math.abs(vx) * PAD_X_GAIN * PAD_LAUNCH_K, PAD_LAUNCH_MIN, PAD_LAUNCH_MAX);
 }
