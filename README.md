@@ -136,11 +136,11 @@ npm run release       # 签名构建，并生成 src-tauri/target/release/bundle
 ## 目录结构
 
 ```
-src/engine        纯函数：弹簧、手势、布局映射、玻璃避让
-src/view          DOM 视图，节点创建一次后复用
+src/engine        纯函数
+src/view          DOM 视图
 src/data          作品库模型、存储、导入、缩略图队列
 src/ref           参考小窗
-src/locales       界面翻译（中英文在 i18n.ts）
+src/locales       界面翻译
 src-tauri/src     Rust：文件夹扫描、日期、缩略图、RAW 预览、参考窗口、AI 搜索
 scripts           签名发布构建
 ```
