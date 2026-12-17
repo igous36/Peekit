@@ -31,8 +31,8 @@ import {
 } from './updater';
 import { onPrefsChange, prefs } from './prefs';
 import {
-  svgIcon, ICON_CLOSE, ICON_COMPARE, ICON_COPY, ICON_DOWNLOAD, ICON_PIN, ICON_FOLDER, ICON_PALETTE, ICON_PENCIL, ICON_REMOVE, ICON_SPARKLE, ICON_STAR,
-  ICON_TRASH,
+  svgIcon, ICON_CLOSE, ICON_COMPARE, ICON_COPY, ICON_DOWNLOAD, ICON_PIN, ICON_FOLDER, ICON_PALETTE, ICON_PENCIL, ICON_PLUS, ICON_REMOVE, ICON_SPARKLE,
+  ICON_STAR, ICON_TRASH,
 } from './view/dom';
 import { clampRating, filterByRating, passes, ratingFromKey, toggleRating, viewIndexOf } from './engine/rating';
 import { CHECK_KEYS, CHECK_KINDS, NO_CHECKS, anyCheck, checkFromKey, toggleCheck, type CheckKind, type CheckState } from './engine/checks';
@@ -62,6 +62,7 @@ import { installFocusOrder } from './view/focus-order';
 import { BoardPicker, type BoardPreview, type PickMode, type PickTarget } from './view/board-picker';
 import { BoardView } from './view/board/board-view';
 import { BoardThumbs } from './view/board/board-thumbs';
+import { WallView, type Rect as WallRect } from './view/wall';
 import { fillArt } from './view/art';
 import type { BoardStore } from './data/board-store';
 import {
@@ -215,6 +216,7 @@ export class App {
   private boards: BoardStore;
   private boardView: BoardView;
   private picker: BoardPicker;
+  private wall: WallView;
   private boardThumbs: BoardThumbs;
   private carry: { works: Work[]; series?: string; hide: string | null; mode: PickMode } | null = null;
   private boardCover = false;
@@ -261,6 +263,7 @@ export class App {
         const w = this.lib.works[currentOf(this.m.pos, this.lib.works.length).cur];
         if (w) this.openSeriesMenu(w.series, x, y);
       },
+      wordmark: () => (this.wall.isOpen ? this.wall.leave() : this.openWall()),
     });
     this.palette = new PaletteLoader(
       (colors) => this.hud.counter.setPalette(colors),
@@ -288,6 +291,7 @@ export class App {
         const w = this.target();
         if (w) this.openCompareFor(w);
       },
+      openInTimeline: () => this.wall.openTarget(),
     });
     this.timeline = new Timeline({
       go: (i) => ctl.go(i),
@@ -491,7 +495,13 @@ export class App {
     this.hud.statusSlot.append(this.checkChip);
     document.addEventListener('keydown', (e) => {
       if (this.boardView.isOpen && this.boardCheckKey(e)) return;
+      if (this.wall.isOpen && !this.overlayOpen() && this.boardCheckKey(e)) return;
       if (!this.shortcutAllowed(e)) return;
+      if (e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        this.openWall();
+        return;
+      }
       const r = ratingFromKey(e.key);
       const c = r === null ? checkFromKey(e.key) : null;
       if (r === null && !c) return;
@@ -606,10 +616,38 @@ export class App {
       },
       suppressClick: () => ctl.suppressClick(),
     });
+    this.wall = new WallView({
+      works: () => this.lib.works,
+      seriesOf: (w) => {
+        const s = this.seriesOf(w);
+        return { name: displayName(s), color: s.color };
+      },
+      thumb: (w) => (w.broken ? undefined : w.thumb),
+      big: (w) => (w.broken ? undefined : this.hiRes && this.hiRes.id === w.id ? this.hiRes.url : w.thumb),
+      wantThumbs: (center, list) => this.thumbs?.update(this.lib.works, center, list),
+      stageRect: (i) => this.stageRectOf(i),
+      peekChanged: (i) => this.wallPeekChanged(i),
+      exited: () => this.wallClosed(true),
+      closed: () => this.wallClosed(false),
+      rate: (list, n) => this.rateWorks(list, n),
+      menu: (i, x, y, extra) => this.openWorkMenu(i, x, y, extra),
+      showMenu: (items, x, y, label) => this.ctxMenu.show(items, x, y, label),
+      menuOpen: () => this.ctxMenu.isOpen || !!this.root.querySelector('.set-switch.is-open, .app-menu.is-open'),
+      blocked: () => this.overlayOpen() || this.menu.isOpen || this.ui.editing || this.loading,
+      toast: (msg) => this.toast.show(msg),
+      batch: {
+        board: (list, x, y) => this.wallToBoard(list, x, y),
+        series: (list, x, y) => this.wallToSeries(list, x, y),
+        exportWorks: (list) => this.openExport(undefined, list),
+        remove: (list) => this.removeWorkList(list),
+      },
+    });
+    this.hud.wordmark.insertBefore(this.wall.tools, this.hud.statusSlot);
 
     this.root = el('div', { class: 'app' }, [
       this.stage.section,
       this.magnifier.root,
+      this.wall.root,
       this.hud.dragRegion,
       this.menu.root,
       this.hud.wordmark,
@@ -619,6 +657,9 @@ export class App {
       this.hud.hint,
       this.empty.root,
       this.timeline.root,
+      this.wall.scrim,
+      this.wall.peekEl,
+      this.wall.hint,
       this.boardView.root,
       this.calendar.root,
       this.exporter.root,
@@ -647,6 +688,8 @@ export class App {
     installFocusOrder(this.root, { thumbs: () => this.stage.liveThumbs(), after: this.timeline.nextButton });
     onLangChange(() => {
       this.labelsVersion++;
+      this.hud.relabel();
+      if (this.wall.isOpen) this.wall.refresh(true);
       this.updateSetChip();
       this.updateFilterChip();
       this.updateCheckChip();
@@ -750,10 +793,180 @@ export class App {
   }
 
   blockKeys(): boolean {
+    return this.wall.isOpen || this.overlayOpen();
+  }
+
+  private overlayOpen(): boolean {
     return (
       this.boardView.isOpen || this.picker.active || this.cmdPalette.isOpen || this.confirmDialog.isOpen ||
       this.calendar.isOpen || this.exporter.isOpen || this.compare.isOpen
     );
+  }
+
+  openWall(): void {
+    const n = this.lib.works.length;
+    if (this.wall.isOpen || this.loading || !n || this.overlayOpen()) return;
+    if (this.ui.editing) this.finishEdit();
+    if (this.ctxMenu.isOpen) this.ctxMenu.close(false);
+    const c = this.controller;
+    const cur = currentOf(this.m.pos, n).cur;
+    const rects = new Map<number, WallRect>();
+    if (c.fullscreen || c.magnified) c.snapTo(cur);
+    else {
+      const vw = window.innerWidth;
+      for (let i = cur - 3; i <= cur + 3; i++) {
+        const r = this.stageRect(i);
+        if (r && r.x + r.w > 0 && r.x < vw) rects.set(i, r);
+      }
+    }
+    this.root.classList.add('is-wall');
+    this.hud.setWall(true);
+    this.hud.writeWordmark(80);
+    this.wall.open(cur, rects);
+    c.kick();
+  }
+
+  private closeWallNow(): void {
+    if (this.wall.isOpen) this.wall.closeNow();
+  }
+
+  private stageRect(i: number): WallRect | null {
+    const r = this.cardRectOf(i);
+    return r && r.w > 0 ? { x: r.cx - r.w / 2, y: r.cy - r.h / 2, w: r.w, h: r.h } : null;
+  }
+
+  private stageRectOf(i: number): WallRect | null {
+    if (!this.lib.works[i]) return null;
+    this.controller.snapTo(i);
+    return this.stageRect(i);
+  }
+
+  private wallPeekChanged(i: number | null): void {
+    this.root.classList.toggle('is-wall-peek', i !== null);
+    if (i !== null) this.controller.snapTo(i);
+    this.controller.kick();
+  }
+
+  private wallClosed(handoff: boolean): void {
+    if (!this.root.classList.contains('is-wall')) return;
+    this.root.classList.remove('is-wall', 'is-wall-peek');
+    this.hud.setWall(false);
+    this.loaderCur = -1;
+    if (handoff) {
+      this.hud.writeWordmark(0);
+      this.root.classList.add('is-wall-out');
+      window.setTimeout(() => this.root.classList.remove('is-wall-out'), 400);
+    }
+    const a = document.activeElement;
+    if (!a || a === document.body || this.wall.root.contains(a)) this.stage.section.focus({ preventScroll: true });
+    this.controller.kick();
+  }
+
+  private rateWorks(list: Work[], n: number): void {
+    const next = clampRating(n);
+    let changed = 0;
+    for (const w of list) {
+      if (clampRating(w.rating) === next) continue;
+      if (next) w.rating = next;
+      else delete w.rating;
+      changed++;
+    }
+    if (!changed) return;
+    this.persistSoon();
+    const stars = '★'.repeat(next) + '☆'.repeat(5 - next);
+    const msg = list.length > 1
+      ? next ? t('wall.ratedMany', { n: list.length, stars }) : t('wall.clearedMany', { n: list.length })
+      : next ? t('rating.toast', { stars, n: next }) : t('rating.cleared');
+    this.hud.announce(msg);
+    this.toast.show(msg);
+    this.controller.kick();
+  }
+
+  private wallToBoard(list: Work[], x: number, y: number): void {
+    if (!list.length) return;
+    const photos = list.map((w) => this.photoOf(w));
+    const addTo = (b: Board): void => {
+      const fresh = photos.filter((p) => !hasPhoto(b, p));
+      if (!fresh.length) {
+        this.toast.show(t('wall.allIn', { name: b.name }));
+        return;
+      }
+      const items = addPhotos(b, fresh);
+      this.boards.saveSoon();
+      this.toast.show(t('wall.added', { n: items.length, name: b.name }), {
+        action: { label: t('board.open'), run: () => this.openBoard(b.id, items[0]?.id) },
+      });
+    };
+    const boards = boardsByRecent(this.boards.data);
+    const items: CtxItem[] = [
+      { caption: t('board.chooseTitle') },
+      ...boards.map((b) => ({ label: b.name, trail: String(b.items.length), run: () => addTo(b) })),
+      'divider',
+      {
+        label: t('board.new'), icon: ICON_PLUS,
+        run: () => this.renamePop.open(
+          { name: uniqueBoardName(this.boards.data), color: '' }, x, y,
+          (name) => addTo(createBoard(this.boards.data, name)),
+          { title: t('board.nameTitle') },
+        ),
+      },
+    ];
+    this.ctxMenu.show(items, x, y, t('board.chooseTitle'));
+  }
+
+  private wallToSeries(list: Work[], x: number, y: number): void {
+    if (!list.length) return;
+    const move = (id: string, name: string, snap: UndoSnapshot): void => {
+      let n = 0;
+      for (const w of list) {
+        if (w.series === id) continue;
+        w.series = id;
+        n++;
+      }
+      this.indexSeries();
+      this.labelsVersion++;
+      this.persist();
+      this.wall.refresh(true);
+      this.controller.kick();
+      if (n) this.offerUndo(snap, t('wall.moved', { n, name }));
+    };
+    const items: CtxItem[] = [{ caption: t('wall.moveSeries') }];
+    for (const s of this.seriesInUse()) {
+      const name = displayName(s);
+      items.push({ label: name, dot: s.color, trail: String(this.membersOf(s.id).length), run: () => move(s.id, name, this.snapshotForUndo()) });
+    }
+    items.push('divider', {
+      label: t('editor.new').replace(/^\+\s*/, ''), icon: ICON_PLUS,
+      run: () => {
+        const first = this.lib.works.indexOf(list[0]);
+        if (first < 0) return;
+        const k = this.lib.series.length + 1;
+        this.renamePop.open({ name: t('series.newName', { n: k }), color: '' }, x, y, (name) => {
+          const snap = this.snapshotForUndo();
+          const s = createSeries(this.lib, first);
+          renameSeries(this.lib, s.id, name);
+          move(s.id, displayName(s), snap);
+        }, { title: t('editor.new').replace(/^\+\s*/, '') });
+      },
+    });
+    this.ctxMenu.show(items, x, y, t('wall.moveSeries'));
+  }
+
+  private removeWorkList(list: Work[]): void {
+    if (!list.length) return;
+    if (list.length === 1) {
+      const i = this.lib.works.indexOf(list[0]);
+      if (i >= 0) this.removeWorkAt(i);
+      return;
+    }
+    const snap = this.snapshotForUndo();
+    const removed = removeWorks(this.full, new Set(list.map((w) => w.id)));
+    if (!removed.length) return;
+    if (this.lib !== this.full) removeWorks(this.lib, new Set(removed));
+    snap.removed = removed;
+    this.service.removeWorks(removed, this.full);
+    this.afterRemoval(this.focusAfter(snap.viewWorks, snap.focusId, new Set(removed)));
+    this.offerUndo(snap, t('wall.removed', { n: removed.length }));
   }
 
   private cardRectOf(i: number): { cx: number; cy: number; w: number; h: number } | null {
@@ -958,6 +1171,7 @@ export class App {
   private openBoard(id: string, focusItem?: string): void {
     const b = this.boards.byId(id);
     if (!b) return;
+    this.closeWallNow();
     if (this.controller.fullscreen) this.controller.toggleFullscreen();
     else if (this.controller.magnified) this.controller.magnify(false);
     if (this.ui.editing) this.finishEdit();
@@ -1436,7 +1650,7 @@ export class App {
   }
 
   private requestHiRes(w: Work | undefined): void {
-    const magnified = this.controller.magnified;
+    const magnified = this.controller.magnified || this.wall.peeking !== null;
     const kind = w?.path ? imageKind(w.path) : 'web';
     const animByPool = kind === 'gif' && !!w && this.gifAllowed(w);
     const ok =
@@ -1743,6 +1957,7 @@ export class App {
     const msg = next ? t('rating.toast', { stars: '★'.repeat(next) + '☆'.repeat(5 - next), n: next }) : t('rating.cleared');
     this.hud.announce(msg);
     if (this.controller.magnified) this.toast.show(msg);
+    if (this.wall.isOpen) this.wall.setRated();
     this.controller.kick();
   }
 
@@ -2169,6 +2384,7 @@ export class App {
 
   openCalendar(): void {
     if (this.calendar.isOpen) return;
+    this.wall.closePeek(true);
     if (this.exporter.isOpen) this.closeExport();
     if (this.boardView.isOpen) this.closeBoard();
     if (this.ui.editing) this.finishEdit();
@@ -2187,8 +2403,9 @@ export class App {
     this.controller.kick();
   }
 
-  openExport(board?: string): void {
+  openExport(board?: string, picked?: readonly Work[]): void {
     if (this.exporter.isOpen) return;
+    this.wall.closePeek(true);
     if (!board && this.boardView.isOpen) board = this.boardView.board?.id;
     if (this.boardView.isOpen) this.closeBoard();
     if (this.calendar.isOpen) this.closeCalendar();
@@ -2196,7 +2413,7 @@ export class App {
     if (this.controller.fullscreen) this.controller.toggleFullscreen();
     if (this.controller.magnified) this.controller.magnify(false);
     this.root.classList.add('is-export');
-    this.exporter.show({ board });
+    this.exporter.show({ board, picked });
   }
 
   private closeExport(): void {
@@ -2257,6 +2474,7 @@ export class App {
 
   private paletteGo(fn: () => void): void {
     if (this.boardView.isOpen) this.closeBoard();
+    this.closeWallNow();
     fn();
     const a = document.activeElement;
     if (!a || a === document.body) this.stage.section.focus({ preventScroll: true });
@@ -2343,6 +2561,8 @@ export class App {
       }));
     }
     add(act(t('color.pickAny'), () => this.pickFilterColor(), { keywords: 'color colour picker filter' }));
+    if (has && !this.wall.isOpen) add(act(t('wall.open'), () => this.openWall(), { shortcut: 'W', keywords: 'wall grid masonry waterfall overview all' }), true);
+    if (this.wall.isOpen) add(act(t('wall.back'), () => this.wall.leave(), { shortcut: 'Esc', keywords: 'wall timeline back' }), true);
     if (has) {
       for (const k of CHECK_KINDS) {
         add(act(t(`check.${k}`), () => this.toggleCheck(k), {
@@ -2437,11 +2657,11 @@ export class App {
     return !this.loading && this.lib.works.length > 0;
   }
 
-  private openWorkMenu(index: number, x: number, y: number): void {
+  private openWorkMenu(index: number, x: number, y: number, extra: CtxItem[] = []): void {
     const w = this.lib.works[index];
     if (!w) return;
     const file = this.service.desktop && w.path ? w.path : null;
-    const items: CtxItem[] = [{ caption: displayTitle(w) }];
+    const items: CtxItem[] = [{ caption: displayTitle(w) }, ...extra];
     if (file) {
       const fail = (err: unknown) => this.toast.show(t('toast.actionFailed', { msg: String(err) }));
       const saveAs = (src: string) => () =>
@@ -2546,7 +2766,7 @@ export class App {
   }
 
   private afterRemoval(focus: number): void {
-    const hadFocus = this.root.contains(document.activeElement) && document.activeElement !== this.stage.section;
+    const hadFocus = !this.wall.isOpen && this.root.contains(document.activeElement) && document.activeElement !== this.stage.section;
     this.showView(focus, true);
     this.render();
     if (hadFocus) this.stage.section.focus({ preventScroll: true });
@@ -2619,6 +2839,7 @@ export class App {
       this.root.classList.toggle('is-board', cover);
     }
     if (cover) return;
+    if (this.wall.isOpen) this.wall.refresh();
 
     const empty = n === 0;
     if (empty !== this.isEmpty) {
@@ -2662,10 +2883,10 @@ export class App {
     const zc = clamp(m.zoom, 0, 1);
     const mag = clamp(m.mag, 0, 1);
 
-    this.requestHiRes(wc);
+    this.requestHiRes(this.wall.isOpen && this.wall.peeking === null ? undefined : wc);
     const flipping = this.ui.axis === 'x' || Math.abs(m.pos - m.posT) > 0.002 || Math.abs(m.posV) > 0.05;
     this.palette.request(wc, flipping);
-    if (this.thumbs && (cur !== this.loaderCur || works !== this.loaderWorks || page.items !== this.loaderPage)) {
+    if (this.thumbs && !this.wall.isOpen && (cur !== this.loaderCur || works !== this.loaderWorks || page.items !== this.loaderPage)) {
       this.loaderCur = cur;
       this.loaderWorks = works;
       this.loaderPage = page.items;

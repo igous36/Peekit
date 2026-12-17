@@ -25,6 +25,7 @@ export interface HudHandlers {
   pagePrev?: () => void;
   pageNext?: () => void;
   seriesMenu?: (x: number, y: number) => void;
+  wordmark?: () => void;
 }
 
 export class Hud {
@@ -38,6 +39,9 @@ export class Hud {
   readonly live: HTMLElement;
   readonly counter: Counter;
   private mark: SVGSVGElement;
+  private markBtn: HTMLButtonElement;
+  private markTip: HTMLElement;
+  private wallMode = false;
 
   private meterEl: Styled;
   private meterFill: Styled;
@@ -62,8 +66,16 @@ export class Hud {
     this.setSlot = el('span', { class: 'wordmark-slot' });
     this.statusSlot = el('span', { class: 'wordmark-status' });
     this.mark = markSvg(PEEKIT, WORDMARK_HEIGHT, 'wordmark-name');
+    this.mark.setAttribute('aria-hidden', 'true');
+    this.markBtn = el('button', { type: 'button', class: 'wordmark-btn' }, [this.mark]);
+    this.markBtn.addEventListener('click', () => {
+      this.markBtn.classList.add('is-tip-off');
+      this.handlers.wordmark?.();
+    });
+    this.markBtn.addEventListener('pointerleave', () => this.markBtn.classList.remove('is-tip-off'));
+    this.markTip = el('span', { class: 'wordmark-tip', 'aria-hidden': 'true' });
     this.wordmark = el('div', { class: 'wordmark' }, [
-      this.mark,
+      el('span', { class: 'wordmark-mark' }, [this.markBtn, this.markTip]),
       this.setSlot,
       this.counter.root,
       this.statusSlot,
@@ -125,10 +137,24 @@ export class Hud {
 
     this.live = el('div', { class: 'sr-only', 'aria-live': 'polite' });
     this.liveEl = new Styled(this.live);
+    this.relabel();
   }
 
   writeWordmark(delay?: number): void {
     writeMark(this.mark, PEEKIT, delay);
+  }
+
+  setWall(on: boolean): void {
+    this.wallMode = on;
+    this.relabel();
+  }
+
+  relabel(): void {
+    const label = t(this.wallMode ? 'wall.back' : 'wall.open');
+    const key = this.wallMode ? 'Esc' : 'W';
+    this.markBtn.setAttribute('aria-label', `${label} (${key})`);
+    this.markBtn.setAttribute('aria-keyshortcuts', key === 'W' ? 'W' : 'Escape');
+    this.markTip.replaceChildren(el('span', {}, [label]), el('kbd', {}, [key]));
   }
 
   render(f: HudFrame): void {

@@ -20,7 +20,7 @@ import {
 } from './export-render';
 import { renderBoard } from './export-board';
 
-export type ExportScope = 'all' | 'filtered' | 'series';
+export type ExportScope = 'picked' | 'all' | 'filtered' | 'series';
 export type ExportMode = 'works' | 'board';
 
 export interface ExportSeries {
@@ -143,6 +143,7 @@ export class ExportView {
   private s: Saved = load();
   private mode: ExportMode = 'works';
   private scope: ExportScope = 'all';
+  private picked: readonly Work[] | null = null;
   private seriesId: string | null = null;
   private boardId: string | null = null;
   private seriesOpen = false;
@@ -226,7 +227,7 @@ export class ExportView {
     return this.open;
   }
 
-  show(opts: { board?: string } = {}): void {
+  show(opts: { board?: string; picked?: readonly Work[] } = {}): void {
     this.returnFocus = document.activeElement as HTMLElement | null;
     const boards = this.host.boards();
     if (opts.board && boards.some((b) => b.id === opts.board)) {
@@ -236,7 +237,8 @@ export class ExportView {
       this.mode = 'works';
       if (!this.boardId || !boards.some((b) => b.id === this.boardId)) this.boardId = boards[0]?.id ?? null;
     }
-    this.scope = this.host.filtered() ? 'filtered' : 'all';
+    this.picked = opts.picked?.length ? opts.picked : null;
+    this.scope = this.picked ? 'picked' : this.host.filtered() ? 'filtered' : 'all';
     this.seriesId = this.host.currentSeries() ?? this.host.seriesList()[0]?.id ?? null;
     this.seriesOpen = false;
     this.titleEdited = false;
@@ -256,6 +258,7 @@ export class ExportView {
   hide(): void {
     if (!this.open) return;
     this.open = false;
+    this.picked = null;
     if (this.ctl) this.ctl.cancelled = true;
     this.root.classList.remove('is-open');
     this.root.hidden = true;
@@ -269,6 +272,7 @@ export class ExportView {
   refresh(): void {
     if (!this.open) return;
     if (this.scope === 'filtered' && !this.host.filtered()) this.scope = 'all';
+    if (this.scope === 'picked' && !this.picked) this.scope = 'all';
     if (this.scope === 'series' && !this.currentSeries()) this.scope = 'all';
     this.retitle();
     this.sync();
@@ -288,6 +292,7 @@ export class ExportView {
   }
 
   private works(): readonly Work[] {
+    if (this.scope === 'picked') return this.picked ?? this.host.all();
     if (this.scope === 'filtered') return this.host.filtered() ?? this.host.all();
     if (this.scope === 'series') return this.currentSeries()?.works ?? this.host.all();
     return this.host.all();
@@ -401,7 +406,7 @@ export class ExportView {
     const s = this.s;
     const works = () => this.mode === 'works';
 
-    const scopeRows = (['all', 'filtered', 'series'] as ExportScope[]).map((k) => {
+    const scopeRows = (['picked', 'all', 'filtered', 'series'] as ExportScope[]).map((k) => {
       const name = el('span', { class: 'export-scope-name' });
       const count = el('span', { class: 'export-scope-count' });
       const chev = k === 'series' ? svgIcon(ICON_NEXT, 14) : null;
@@ -418,9 +423,11 @@ export class ExportView {
       });
       this.syncers.push(() => {
         const sr = this.currentSeries();
-        const ws = k === 'all' ? this.host.all() : k === 'filtered' ? this.host.filtered() : sr?.works;
+        const ws = k === 'picked' ? this.picked : k === 'all' ? this.host.all() : k === 'filtered' ? this.host.filtered() : sr?.works;
         b.hidden = !ws;
-        name.textContent = k === 'all' ? t('export.scopeAll') : k === 'filtered' ? t('export.scopeFiltered') : t('export.scopeSeries', { name: sr?.name ?? '' });
+        name.textContent = k === 'picked'
+          ? t('export.scopePicked')
+          : k === 'all' ? t('export.scopeAll') : k === 'filtered' ? t('export.scopeFiltered') : t('export.scopeSeries', { name: sr?.name ?? '' });
         count.textContent = ws ? t('export.count', { n: ws.length }) : '';
         b.setAttribute('aria-checked', String(this.scope === k));
         if (k === 'series') {
