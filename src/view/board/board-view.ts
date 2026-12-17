@@ -10,7 +10,7 @@ import type { CtxItem } from '../context-menu';
 import { menuPoint } from '../context-menu';
 import { scalar, stepScalar, type Scalar, type Spring } from '../../engine/springs';
 import { clamp, r3 } from '../../engine/math';
-import { isWheelNotch } from '../../engine/discrete';
+import { PINCH_SCALE, WheelSense } from '../../engine/trackpad';
 import { magnifyTargets } from '../../engine/magnify';
 import {
   BADGE_HIDE_MS, FIT, RUBBER_RESET_MS, ZOOM_PER_PX, feedWheelGate, landWheelGate, maxZoom, newWheelGate, panBy, resetWheelGate,
@@ -157,6 +157,7 @@ export class BoardView {
   private vw = window.innerWidth;
   private vh = window.innerHeight;
   private wheelPanTimer = 0;
+  private sense = new WheelSense();
   private zoomShownAt = 0;
   private live: Node[] = [];
   private rasterZ = 1;
@@ -910,7 +911,17 @@ export class BoardView {
     if (!f || f.t.t !== 1) return;
     const now = performance.now();
     const b = this.fullBase();
-    const dy = wheelPx(e.deltaY, e.deltaMode, this.vh);
+    const src = this.sense.kind(e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number }, now);
+    const dy = wheelPx(e.deltaY, e.deltaMode, this.vh) * (src === 'pinch' ? PINCH_SCALE : 1);
+    if (src === 'pad' && this.fz.t > 1.01) {
+      const v = panBy({ z: this.fz.t, px: this.fpx.t, py: this.fpy.t }, -e.deltaX, -e.deltaY, b.w, b.h, this.vw, this.vh);
+      this.fpx.v = this.fpx.t = v.px;
+      this.fpy.v = this.fpy.t = v.py;
+      this.fpx.vel = this.fpy.vel = 0;
+      this.host.kick();
+      return;
+    }
+    if (src === 'pad' && dy <= 0) return;
     const view: FsView = { z: this.fz.t, px: this.fpx.t, py: this.fpy.t };
     window.clearTimeout(this.fsUnderTimer);
     let act = feedWheelGate(this.fsGate, dy, now, view.z);
@@ -1609,7 +1620,7 @@ export class BoardView {
     e.preventDefault();
     if (!this.board || this.drag?.kind === 'move' || this.drag?.kind === 'resize') return;
     const x = e.clientX, y = e.clientY;
-    const notch = isWheelNotch(e.deltaMode, (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY);
+    const notch = this.sense.kind(e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number }, performance.now()) === 'mouse';
     if (e.ctrlKey && !notch) {
       this.exitFocusSoft();
       const c = this.camTarget();

@@ -14,6 +14,7 @@ import { paintMarksStatic } from '../view/board/board-marks';
 import { contentBounds } from '../engine/marks';
 import { assetUrl, logInfo, makeThumbnail, onBoardsSaved, sendRefRequest, type RefRequest } from '../data/tauri-io';
 import { clamp } from '../engine/math';
+import { PINCH_K, WheelSense } from '../engine/trackpad';
 import { aspectWindow, fitView, panView, viewTransform, zoomView, Z_MAX, type Box, type View } from '../engine/ref-view';
 import type { Work } from '../data/types';
 
@@ -231,6 +232,7 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
     root.style.cursor = dir ? CURSOR[dir] : '';
   });
 
+  const sense = new WheelSense();
   view.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (e.altKey) {
@@ -238,8 +240,15 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
       say(`${t('ref.opacity')} ${opacity.value}%`, 900);
       return;
     }
+    const src = sense.kind(e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number }, performance.now());
+    if (src === 'pad') {
+      v = panView(v, -e.deltaX, -e.deltaY);
+      fitted = false;
+      paint();
+      return;
+    }
     const r = view.getBoundingClientRect();
-    const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018));
+    const k = Math.exp(-e.deltaY * (src === 'pinch' ? PINCH_K : e.deltaMode === 1 ? 0.05 : 0.0018));
     v = zoomView(v, v.z * k, e.clientX - r.left, e.clientY - r.top, r.width, r.height);
     fitted = false;
     paint();

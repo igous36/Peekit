@@ -4,6 +4,7 @@ import type { Work } from '../data/types';
 import { displayTitle } from '../data/series-ops';
 import { t, type MessageKey } from '../i18n';
 import { r3 } from '../engine/math';
+import { PINCH_K, WheelSense } from '../engine/trackpad';
 import {
   COMPARE_MODES, clampView, gapBetween, olderFirst, zoomView, type CompareMode, type CompareView as View,
 } from '../engine/compare';
@@ -39,6 +40,7 @@ export class CompareViewer {
   private split = 0.5;
   private alpha = 0.5;
   private view: View = { z: 1, px: 0, py: 0 };
+  private sense = new WheelSense();
   private open = false;
   private token = 0;
   private drag: { id: number; kind: 'split' | 'pan'; x: number; y: number; v: View; w: number; h: number } | null = null;
@@ -234,7 +236,14 @@ export class CompareViewer {
     if (!f) return;
     e.preventDefault();
     const r = f.getBoundingClientRect();
-    const k = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018));
+    const src = this.sense.kind(e as WheelEvent & { wheelDeltaX?: number; wheelDeltaY?: number }, performance.now());
+    if (src === 'pad') {
+      if (this.view.z <= 1) return;
+      this.view = clampView({ z: this.view.z, px: this.view.px - e.deltaX / r.width, py: this.view.py - e.deltaY / r.height });
+      this.paint();
+      return;
+    }
+    const k = Math.exp(-e.deltaY * (src === 'pinch' ? PINCH_K : e.deltaMode === 1 ? 0.05 : 0.0018));
     this.view = zoomView(this.view, k, (e.clientX - r.left) / r.width - 0.5, (e.clientY - r.top) / r.height - 0.5);
     this.paint();
   };
