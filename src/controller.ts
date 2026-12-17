@@ -18,7 +18,7 @@ import {
 } from './engine/discrete';
 import { clamp } from './engine/math';
 import {
-  PINCH_SCALE, PadGesture, PAD_GAP_MS, padCommit, padFling, padFollow, padLaunch, padSnap, WheelSense, type PadFlip,
+  PAD_EXIT_PX, PAD_X_GAIN, PAD_Y_GAIN, PINCH_SCALE, PadGesture, padRelease, WheelSense,
 } from './engine/trackpad';
 import { spring } from './tokens';
 import { prefs, wheelCanToggleFullscreen } from './prefs';
@@ -47,6 +47,8 @@ export interface ControllerHost {
 
 interface DragState {
   id: number;
+  pad: boolean;
+  base: number;
   x0: number;
   y0: number;
   p0: number;
@@ -54,7 +56,7 @@ interface DragState {
   from: CameraLevel;
   pull?: number;
   axis: Axis | null;
-  el: HTMLElement;
+  el: HTMLElement | null;
   samples: Sample[];
   peeked: boolean;
   exitMag: boolean;
@@ -87,7 +89,6 @@ export class Controller {
   private sense = new WheelSense();
   private pad = new PadGesture();
   private padMode: 'nav' | 'pan' | 'zoom' = 'nav';
-  private padFlip: PadFlip | null = null;
   private padTimer = 0;
   private pressTimer = 0;
   private restoreTimer = 0;
@@ -150,8 +151,8 @@ export class Controller {
     const reduced = this.reduced;
     const busy = this.host.stepExtra?.(dt) ?? false;
     const r = stepMotion(this.m, dt, {
-      axis: this.drag ? this.drag.axis : this.scrubbing || this.padFlip ? 'x' : null,
-      dragging: this.drag !== null || this.scrubbing || this.padFlip !== null,
+      axis: this.drag ? this.drag.axis : this.scrubbing ? 'x' : null,
+      dragging: this.drag !== null || this.scrubbing,
       feel: reduced ? spring.reducedMotion : FEELS[this.feel],
       navMove: this.navMove,
       avoidGlass: !reduced && !this.magnified,
@@ -258,31 +259,9 @@ export class Controller {
   private onDown = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     window.clearTimeout(this.padTimer);
-    this.padEnd();
-    const m = this.m;
-    const from: CameraLevel = this.magnified ? -1 : m.zoomT > 0.5 ? 1 : 0;
-    m.posT = m.pos;
-    m.zoomT = m.zoom;
-    this.navMove = false;
-    const l0 = cameraLevel(m.zoom, m.mag);
-    const d: DragState = {
-      id: e.pointerId,
-      x0: e.clientX,
-      y0: e.clientY,
-      p0: m.pos,
-      l0,
-      from,
-      axis: null,
-      el: e.currentTarget as HTMLElement,
-      samples: [{ t: performance.now(), p: m.pos, z: l0 }],
-      peeked: false,
-      exitMag: false,
-      mag: this.magnified,
-      pan: this.fsZoomed ? { px0: m.fpxT, py0: m.fpyT, moving: false } : null,
-      lx: e.clientX,
-      ly: e.clientY,
-    };
-    this.drag = d;
+    this.pad.end();
+    this.padCancel();
+    const d = this.dragStart(e.pointerId, e.clientX, e.clientY, e.currentTarget as HTMLElement);
     window.clearTimeout(this.pressTimer);
     if (!this.magnified) {
       this.pressTimer = window.setTimeout(() => {
@@ -290,7 +269,7 @@ export class Controller {
         if (this.host.lift?.(d.id, d.lx, d.ly)) {
           this.drag = null;
           this.dragEndAt = performance.now();
-          m.posT = clamp(Math.round(m.pos), 0, Math.max(0, this.host.workCount() - 1));
+          this.m.posT = clamp(Math.round(this.m.pos), 0, Math.max(0, this.host.workCount() - 1));
           this.touch();
           this.kick();
           return;
@@ -301,6 +280,37 @@ export class Controller {
     }
     this.kick();
   };
+
+  private dragStart(id: number, x: number, y: number, el: HTMLElement | null): DragState {
+    const m = this.m;
+    const base = this.targetIndex();
+    const from: CameraLevel = this.magnified ? -1 : m.zoomT > 0.5 ? 1 : 0;
+    m.posT = m.pos;
+    m.zoomT = m.zoom;
+    this.navMove = false;
+    const l0 = cameraLevel(m.zoom, m.mag);
+    const d: DragState = {
+      id,
+      pad: el === null,
+      base,
+      x0: x,
+      y0: y,
+      p0: m.pos,
+      l0,
+      from,
+      axis: null,
+      el,
+      samples: [{ t: performance.now(), p: m.pos, z: l0 }],
+      peeked: false,
+      exitMag: false,
+      mag: this.magnified,
+      pan: el && this.fsZoomed ? { px0: m.fpxT, py0: m.fpyT, moving: false } : null,
+      lx: x,
+      ly: y,
+    };
+    this.drag = d;
+    return d;
+  }
 
   private onMove = (e: PointerEvent): void => {
     const m = this.m;
@@ -323,7 +333,7 @@ export class Controller {
         if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
         d.pan.moving = true;
         try {
-          d.el.setPointerCapture(e.pointerId);
+          d.el?.setPointerCapture(e.pointerId);
         } catch {
         }
         this.host.ui.axis = 'x';
@@ -346,39 +356,53 @@ export class Controller {
           return;
         }
         window.clearTimeout(this.pressTimer);
-        d.axis = axis;
         try {
-          d.el.setPointerCapture(e.pointerId);
+          d.el?.setPointerCapture(e.pointerId);
         } catch {
         }
-        this.host.ui.axis = axis;
-        this.touch();
-        if (axis === 'y' && this.fullscreen) {
-          d.exitMag = true;
-          this.magnify(false);
-        }
+        this.dragLock(d, axis);
       }
-      if (d.axis === 'x') {
-        const span = d.mag ? magDragSpan(u, this.vw) : undefined;
-        m.posT = dragPosition(d.p0, dx, u, m.zoom, this.host.workCount(), span);
-      } else if (!d.exitMag) {
-        const t = levelTargets(dragLevel(d.l0, dy, this.vh));
-        m.zoomT = t.zoomT;
-        m.magT = t.magT;
-        if (d.from === -1) {
-          d.pull = fsPull(d.l0, dy, this.vh);
-          m.fsT = fsPreview(d.pull);
-        }
-      }
-      pushSample(d.samples, { t: performance.now(), p: m.posT, z: cameraLevel(m.zoomT, m.magT) });
+      this.dragMove(d, dx, dy);
     }
     this.kick();
   };
+
+  private dragLock(d: DragState, axis: Axis): void {
+    d.axis = axis;
+    this.host.ui.axis = axis;
+    this.touch();
+    if (axis === 'y' && this.fullscreen) {
+      d.exitMag = true;
+      this.magnify(false);
+    }
+  }
+
+  private dragMove(d: DragState, dx: number, dy: number): void {
+    const m = this.m;
+    const u = stageUnit(this.vw, this.vh);
+    if (d.axis === 'x') {
+      const span = d.mag ? magDragSpan(u, this.vw) : undefined;
+      m.posT = dragPosition(d.p0, dx, u, m.zoom, this.host.workCount(), span);
+    } else if (!d.exitMag) {
+      const t = levelTargets(dragLevel(d.l0, dy, this.vh));
+      m.zoomT = t.zoomT;
+      m.magT = t.magT;
+      if (d.from === -1) {
+        d.pull = fsPull(d.l0, dy, this.vh);
+        m.fsT = fsPreview(d.pull);
+      }
+    }
+    pushSample(d.samples, { t: performance.now(), p: m.posT, z: cameraLevel(m.zoomT, m.magT) });
+  }
 
   private onUp = (e: PointerEvent): void => {
     const d = this.drag;
     if (!d || d.id !== e.pointerId) return;
     window.clearTimeout(this.pressTimer);
+    this.dragEnd(d);
+  };
+
+  private dragEnd(d: DragState): void {
     this.drag = null;
     const m = this.m, n = this.host.workCount();
     if (d.pan) {
@@ -390,7 +414,9 @@ export class Controller {
       return;
     }
     if (d.axis === 'x') {
-      m.posT = releasePosition(d.samples, m.posT, n, d.mag ? Math.round(d.p0) : undefined);
+      m.posT = d.pad
+        ? padRelease(d.samples, m.posT, n, -d.lx / PAD_X_GAIN, d.base, d.mag)
+        : releasePosition(d.samples, m.posT, n, d.mag ? Math.round(d.p0) : undefined);
       this.dragEndAt = performance.now();
     } else if (d.axis === 'y') {
       if (!d.exitMag) {
@@ -412,7 +438,7 @@ export class Controller {
     }
     if (d.axis) this.host.ui.axis = null;
     this.kick();
-  };
+  }
 
   private onClick = (): void => {
     if (performance.now() - this.dragEndAt < CLICK_GUARD_MS) return;
@@ -506,7 +532,7 @@ export class Controller {
 
   private padHold(): void {
     window.clearTimeout(this.padTimer);
-    this.padTimer = window.setTimeout(this.padEnd, PAD_GAP_MS);
+    this.padTimer = window.setTimeout(this.padEnd, this.pad.gap);
   }
 
   private padWheel(e: WheelEvent, pinch: boolean, now: number): void {
@@ -515,17 +541,17 @@ export class Controller {
     const dy = wheelPx(e.deltaY, e.deltaMode, this.vh) * (pinch ? PINCH_SCALE : 1);
     const g = this.pad;
     if (!pinch && dx === 0 && dy === 0) {
+      if (g.lift(e.timeStamp)) this.padRelease();
       this.padHold();
-      if (g.lift(now) && !this.drag && this.padMode === 'nav') this.padLift();
       return;
     }
-    if (g.feed(dx, dy, now, pinch)) {
-      this.padSettle();
+    if (g.feed(dx, dy, e.timeStamp, pinch)) {
+      this.padRelease();
       this.padMode = pinch && this.fullscreen ? 'zoom' : !pinch && this.fsZoomed ? 'pan' : 'nav';
     }
     this.padHold();
     this.touch();
-    if (this.drag) return;
+    if (this.drag && !this.drag.pad) return;
     if (this.padMode === 'zoom') {
       if (this.fullscreen) this.fsWheel(dy, e.clientX, e.clientY, now);
       return;
@@ -539,92 +565,57 @@ export class Controller {
       m.fpxV = m.fpyV = 0;
       return;
     }
-    if (g.axis === 'x') {
-      if (g.done) return;
-      const n = this.host.workCount();
-      if (!this.padFlip) {
-        const start = clamp(Math.round(m.posT), 0, Math.max(0, n - 1));
-        this.padFlip = { p0: m.pos, start, free: this.inSeries };
-        m.posT = m.pos;
-        this.navMove = false;
-        this.host.ui.axis = 'x';
-      }
-      const u = stageUnit(this.vw, this.vh);
-      const span = this.magnified ? magDragSpan(u, this.vw) : undefined;
-      m.posT = padFollow(this.padFlip, g.ax, u, m.zoom, n, span);
-      const dir = this.padFlip.free ? null : g.flip();
-      if (dir) this.padFlipTo(dir);
+    const flipY = prefs().wheelFlip && !this.fullscreen;
+    if (!pinch && (this.drag || g.axis === 'x' || !flipY)) {
+      this.padDrag(g);
       return;
     }
     const a = g.level();
     if (!a) return;
     const p = prefs();
-    const edge = (a === 'in' && this.magnified && !this.fullscreen) || (a === 'out' && this.inSeries);
-    if (edge && g.repush) return;
     if (p.wheelFlip && !pinch && !this.fullscreen) {
       this.apply(flipAction({ kind: a }));
     } else if (a === 'in' && this.magnified && !wheelCanToggleFullscreen(p)) {
     } else if (a === 'out' && this.fullscreen && !wheelCanToggleFullscreen(p)) {
-    } else if (a === 'out' && this.inSeries && this.host.boardsGesture) {
-      this.host.boardsGesture();
     } else {
       this.apply({ kind: a });
     }
   }
 
-  private padFlipTo(dir: 1 | -1): void {
-    const f = this.padFlip;
-    if (!f) return;
-    const m = this.m;
-    const r = padCommit(f, dir, this.host.workCount());
-    this.padFlip = null;
-    m.posT = r.to;
-    if (r.bump) this.host.edgeBump();
-    else if (!this.reduced) {
-      const v = padLaunch(this.pad.vx, dir);
-      if (Math.abs(v) > Math.abs(m.posV) || Math.sign(m.posV) !== dir) m.posV = v;
+  private padDrag(g: PadGesture): void {
+    if (g.lifted || !g.axis) return;
+    let d = this.drag;
+    if (!d) {
+      if (g.axis === 'y' && this.fullscreen && Math.abs(g.ay) < PAD_EXIT_PX) return;
+      d = this.dragStart(-1, 0, 0, null);
+      this.dragLock(d, g.axis);
     }
-    this.navMove = true;
-    this.host.ui.axis = null;
-    this.dragEndAt = performance.now();
-    this.kick();
+    d.lx = -g.ax * PAD_X_GAIN;
+    d.ly = -g.ay * PAD_Y_GAIN;
+    this.dragMove(d, d.lx, d.ly);
   }
 
-  private padLift(): void {
-    const g = this.pad, f = this.padFlip;
-    const vx = g.vx;
-    const dir = g.settle();
-    if (!f) return;
-    if (f.free) {
-      const m = this.m;
-      const u = stageUnit(this.vw, this.vh);
-      const px = this.magnified ? magDragSpan(u, this.vw) : 29 * u * (1 - 0.42 * clamp(m.zoom, 0, 1));
-      this.padFlip = null;
-      m.posT = this.reduced ? padSnap(f, m.posT, this.host.workCount()) : padFling(m.posT, vx, px, this.host.workCount());
-      this.host.ui.axis = null;
-      this.dragEndAt = performance.now();
-      this.kick();
-    } else if (dir) {
-      this.padFlipTo(dir);
-    } else {
-      this.padSettle();
-    }
+  private padRelease(): void {
+    const d = this.drag;
+    if (!d?.pad) return;
+    pushSample(d.samples, { t: performance.now(), p: this.m.posT, z: cameraLevel(this.m.zoomT, this.m.magT) });
+    this.dragEnd(d);
   }
 
-  private padSettle(): void {
-    const f = this.padFlip;
-    if (!f) return;
-    this.padFlip = null;
-    const m = this.m;
-    m.posT = padSnap(f, m.posT, this.host.workCount());
+  private padCancel(): void {
+    const d = this.drag;
+    if (!d?.pad) return;
+    this.drag = null;
     this.host.ui.axis = null;
-    this.dragEndAt = performance.now();
-    this.kick();
+    this.m.posT = d.base;
+    if (d.axis === 'y' && !d.exitMag) {
+      this.setCamera({ zoomT: d.from === 1 ? 1 : 0, magT: d.from === -1 ? 1 : 0, fsT: 0 });
+    }
   }
 
   private padEnd = (): void => {
+    this.padRelease();
     this.pad.end();
-    this.padSettle();
   };
 
   private nudgeDetent(dir: number): void {
