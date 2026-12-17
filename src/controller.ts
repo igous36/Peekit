@@ -18,7 +18,7 @@ import {
 } from './engine/discrete';
 import { clamp } from './engine/math';
 import {
-  PINCH_SCALE, PadGesture, PAD_GAP_MS, padCommit, padFollow, padLaunch, padSnap, WheelSense, type PadFlip,
+  PINCH_SCALE, PadGesture, PAD_GAP_MS, padCommit, padFling, padFollow, padLaunch, padSnap, WheelSense, type PadFlip,
 } from './engine/trackpad';
 import { spring } from './tokens';
 import { prefs, wheelCanToggleFullscreen } from './prefs';
@@ -514,6 +514,11 @@ export class Controller {
     const dx = pinch ? 0 : wheelPx(e.deltaX, e.deltaMode, this.vw);
     const dy = wheelPx(e.deltaY, e.deltaMode, this.vh) * (pinch ? PINCH_SCALE : 1);
     const g = this.pad;
+    if (!pinch && dx === 0 && dy === 0) {
+      this.padHold();
+      if (g.lift(now) && !this.drag && this.padMode === 'nav') this.padLift();
+      return;
+    }
     if (g.feed(dx, dy, now, pinch)) {
       this.padSettle();
       this.padMode = pinch && this.fullscreen ? 'zoom' : !pinch && this.fsZoomed ? 'pan' : 'nav';
@@ -548,24 +553,14 @@ export class Controller {
       const span = this.magnified ? magDragSpan(u, this.vw) : undefined;
       m.posT = padFollow(this.padFlip, g.ax, u, m.zoom, n, span);
       const dir = this.padFlip.free ? null : g.flip();
-      if (dir) {
-        const r = padCommit(this.padFlip, dir, n);
-        this.padFlip = null;
-        m.posT = r.to;
-        if (r.bump) this.host.edgeBump();
-        else if (!this.reduced) {
-          const v = padLaunch(g.vx, dir);
-          if (Math.abs(v) > Math.abs(m.posV) || Math.sign(m.posV) !== dir) m.posV = v;
-        }
-        this.navMove = true;
-        this.host.ui.axis = null;
-        this.dragEndAt = performance.now();
-      }
+      if (dir) this.padFlipTo(dir);
       return;
     }
     const a = g.level();
     if (!a) return;
     const p = prefs();
+    const edge = (a === 'in' && this.magnified && !this.fullscreen) || (a === 'out' && this.inSeries);
+    if (edge && g.repush) return;
     if (p.wheelFlip && !pinch && !this.fullscreen) {
       this.apply(flipAction({ kind: a }));
     } else if (a === 'in' && this.magnified && !wheelCanToggleFullscreen(p)) {
@@ -574,6 +569,45 @@ export class Controller {
       this.host.boardsGesture();
     } else {
       this.apply({ kind: a });
+    }
+  }
+
+  private padFlipTo(dir: 1 | -1): void {
+    const f = this.padFlip;
+    if (!f) return;
+    const m = this.m;
+    const r = padCommit(f, dir, this.host.workCount());
+    this.padFlip = null;
+    m.posT = r.to;
+    if (r.bump) this.host.edgeBump();
+    else if (!this.reduced) {
+      const v = padLaunch(this.pad.vx, dir);
+      if (Math.abs(v) > Math.abs(m.posV) || Math.sign(m.posV) !== dir) m.posV = v;
+    }
+    this.navMove = true;
+    this.host.ui.axis = null;
+    this.dragEndAt = performance.now();
+    this.kick();
+  }
+
+  private padLift(): void {
+    const g = this.pad, f = this.padFlip;
+    const vx = g.vx;
+    const dir = g.settle();
+    if (!f) return;
+    if (f.free) {
+      const m = this.m;
+      const u = stageUnit(this.vw, this.vh);
+      const px = this.magnified ? magDragSpan(u, this.vw) : 29 * u * (1 - 0.42 * clamp(m.zoom, 0, 1));
+      this.padFlip = null;
+      m.posT = this.reduced ? padSnap(f, m.posT, this.host.workCount()) : padFling(m.posT, vx, px, this.host.workCount());
+      this.host.ui.axis = null;
+      this.dragEndAt = performance.now();
+      this.kick();
+    } else if (dir) {
+      this.padFlipTo(dir);
+    } else {
+      this.padSettle();
     }
   }
 

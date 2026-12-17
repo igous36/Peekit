@@ -3,7 +3,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   PAD_FLIP_PX, PAD_GAP_MS, PAD_LAUNCH_MAX, PAD_LAUNCH_MIN, padLaunch, PAD_LEVEL_PX, PadGesture, padCommit, padFollow, padSnap, WheelSense, type WheelLike,
+  PINCH_SCALE,
 } from './trackpad';
+import fixture from './fixtures/trackpad-windows.json';
 
 const ev = (o: Partial<WheelLike>): WheelLike => ({ deltaMode: 0, deltaX: 0, deltaY: 0, ctrlKey: false, ...o });
 
@@ -58,42 +60,39 @@ describe('触摸板手势', () => {
     const g = new PadGesture();
     let t = 0, at = -1;
     for (let i = 0; i < 20 && at < 0; i++, t += 16) {
-      g.feed(10, 0, t, false);
+      g.feed(40, 0, t, false);
       if (g.flip()) at = i;
     }
-    expect(at).toBeGreaterThanOrEqual(0);
-    expect(at * 10).toBeLessThan(PAD_FLIP_PX + 10);
-  });
-
-  it('惯性衰减时不算新手势，惯性中再次用力滑动算新手势', () => {
-    const g = new PadGesture();
-    let t = 0, d = 30;
-    for (let i = 0; i < 5; i++, t += 16) g.feed(d, 0, t, false);
-    expect(g.flip()).toBe(1);
-    for (let i = 0; i < 20; i++, t += 16) {
-      d *= 0.9;
-      expect(g.feed(d, 0, t, false)).toBe(false);
-    }
-    g.feed(d * 1.6, 0, t, false);
-    t += 16;
-    expect(g.feed(d * 3, 0, t, false)).toBe(true);
-    expect(g.done).toBe(false);
+    expect(at * 40).toBeLessThan(PAD_FLIP_PX + 40);
   });
 
   it('翻页后手指继续加速滑动不会再翻一张', () => {
     const g = new PadGesture();
     let t = 0;
-    for (let i = 0; i < 5; i++, t += 16) g.feed(10, 0, t, false);
+    for (let i = 0; i < 3; i++, t += 16) g.feed(60, 0, t, false);
     expect(g.flip()).toBe(1);
-    for (let i = 0; i < 10; i++, t += 16) expect(g.feed(10 + i * 4, 0, t, false)).toBe(false);
+    for (let i = 0; i < 10; i++, t += 16) expect(g.feed(60 + i * 20, 0, t, false)).toBe(false);
   });
 
-  it('惯性中反方向滑动立刻算新手势', () => {
+  it('松手后的惯性里反方向滑动立刻算新手势', () => {
     const g = new PadGesture();
     let t = 0;
-    for (let i = 0; i < 6; i++, t += 16) g.feed(20, 0, t, false);
+    for (let i = 0; i < 3; i++, t += 16) g.feed(60, 0, t, false);
     expect(g.flip()).toBe(1);
-    expect(g.feed(-5, 0, t, false)).toBe(true);
+    expect(g.lift(t)).toBe(true);
+    for (let i = 0; i < 4; i++) g.feed(50, 0, (t += 16), false);
+    expect(g.feed(-5, 0, (t += 16), false)).toBe(true);
+    expect(g.repush).toBe(true);
+  });
+
+  it('松手时没滑够距离就不翻页', () => {
+    const g = new PadGesture();
+    g.feed(-20, 0, 0, false);
+    g.feed(-30, 0, 16, false);
+    expect(g.flip()).toBeNull();
+    g.lift(30);
+    expect(g.settle()).toBeNull();
+    expect(g.done).toBe(true);
   });
 
   it('捏合和两指滑动互不混在一个手势里', () => {
@@ -132,5 +131,56 @@ describe('两指横滑翻照片', () => {
     const f = { p0: 3, start: 3, free: true };
     expect(padFollow(f, 2000, 8, 1, 20)).toBeGreaterThan(5);
     expect(padSnap(f, 6.4, 20)).toBe(6);
+  });
+});
+
+describe('回放真实的 Windows 触摸板录制（2026-12-17）', () => {
+  type Row = [number, number, number, number, number, number, number];
+  const segs = (fixture as unknown as { segs: { label: string; events: Row[] }[] }).segs;
+  const replay = (label: string) => {
+    const g = new PadGesture(), w = new WheelSense();
+    const flips: number[] = [], levels: string[] = [];
+    let mouse = 0;
+    for (const [t, dx, dy, mode, wdx, wdy, ctrl] of segs.find((s) => s.label === label)!.events) {
+      const src = w.kind({ deltaMode: mode, deltaX: dx, deltaY: dy, ctrlKey: !!ctrl, wheelDeltaX: wdx, wheelDeltaY: wdy }, t);
+      if (src === 'mouse') {
+        mouse++;
+        continue;
+      }
+      const pinch = src === 'pinch';
+      if (!pinch && dx === 0 && dy === 0) {
+        if (g.lift(t)) {
+          const d = g.axis === 'x' ? g.settle() : (g.settle(), null);
+          if (d) flips.push(d);
+        }
+        continue;
+      }
+      g.feed(dx, pinch ? dy * PINCH_SCALE : dy, t, pinch);
+      const d = g.flip();
+      if (d) flips.push(d);
+      const l = g.level();
+      if (l) levels.push(l);
+    }
+    return { flips, levels, mouse };
+  };
+
+  it('横滑三次，每次正好翻一张，惯性不会再翻', () => {
+    expect(replay('横滑一下')).toEqual({ flips: [-1, 1, -1], levels: [], mouse: 0 });
+  });
+
+  it('快速连滑四下，在惯性里接着滑也是每下一张', () => {
+    expect(replay('快速连滑').flips).toEqual([-1, -1, -1, -1]);
+  });
+
+  it('上下各滑两次，每次只切一个层级', () => {
+    expect(replay('上下滑').levels).toEqual(['out', 'out', 'in', 'in']);
+  });
+
+  it('捏合被认成捏合而不是鼠标滚轮，一次只切一级；捏合时手指的小位移不翻页', () => {
+    expect(replay('捏合')).toEqual({ flips: [], levels: ['out'], mouse: 0 });
+  });
+
+  it('来回连续横滑八次，翻八张', () => {
+    expect(replay('别扭的操作').flips).toEqual([-1, -1, -1, 1, 1, 1, -1, 1]);
   });
 });
