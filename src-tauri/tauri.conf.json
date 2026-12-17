@@ -48,7 +48,12 @@
     ],
     "windows": {
       "wix": { "language": "zh-CN" },
-      "nsis": { "languages": ["SimpChinese", "English"] }
+      "nsis": {
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": true,
+        "sidebarImage": "nsis/sidebar.bmp",
+        "installerHooks": "nsis/hooks.nsh"
+      }
     }
   },
   "plugins": {
