@@ -1,10 +1,10 @@
 // DOM helpers with cached style writes
 
 import {
-  ArrowRightLeft, ArrowUpRight, CalendarDays, CaretsFromAxisDashedVertical, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2,
-  Combine, Contrast, FlipVertical2, LocateFixed, Lock, MousePointerClick, PictureInPicture2, Ratio, RotateCw, ScanSearch, Copy, Download, Droplet, Eraser, Files, Folder, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
+  ArrowDownWideNarrow, ArrowRightLeft, ArrowUpRight, CalendarDays, CaretsFromAxisDashedVertical, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2,
+  Combine, Contrast, FlipVertical2, LocateFixed, Lock, MousePointerClick, PictureInPicture2, Ratio, RotateCw, ScanSearch, Copy, Download, Droplet, Eraser, Files, Folder, FolderInput, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
   LayoutPanelLeft, Maximize2, Menu, Minus, Moon, MousePointer2, MoveDown, MoveHorizontal, MoveUpRight, Palette, PenLine, Pencil, Pin, Plus, Redo2, Rows2, Scan, Search,
-  Settings, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, X, Zap,
+  Settings, Shuffle, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, X, Zap,
   type IconNode,
 } from 'lucide';
 
@@ -114,6 +114,9 @@ export const ICON_HINT_LIFT = HandGrab;
 export const ICON_THEME_LIGHT = Sun;
 export const ICON_THEME_SYSTEM = Contrast;
 export const ICON_THEME_DARK = Moon;
+export const ICON_SORT = ArrowDownWideNarrow;
+export const ICON_SHUFFLE = Shuffle;
+export const ICON_MOVE_TO = FolderInput;
 
 export class Styled<E extends HTMLElement = HTMLElement> {
   private last: Record<string, string> = {};

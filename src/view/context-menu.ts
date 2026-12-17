@@ -5,6 +5,7 @@ import { el, svgIcon, type Icon } from './dom';
 export interface CtxAction {
   label: string;
   icon?: Icon;
+  dot?: string;
   danger?: boolean;
   disabled?: boolean;
   trail?: string;
@@ -113,7 +114,8 @@ export class ContextMenu {
   }
 
   private item(a: CtxAction): HTMLElement {
-    const children: Node[] = [el('span', { class: 'menu-lead' }, a.icon ? [svgIcon(a.icon, 16)] : [])];
+    const lead = a.dot ? [el('span', { class: 'dot', style: `background:${a.dot}` })] : a.icon ? [svgIcon(a.icon, 16)] : [];
+    const children: Node[] = [el('span', { class: 'menu-lead' }, lead)];
     children.push(el('span', { class: 'menu-label' }, [a.label]));
     if (a.trail) children.push(el('span', { class: 'menu-count' }, [a.trail]));
     const b = el('button', {

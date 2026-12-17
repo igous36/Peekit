@@ -52,6 +52,7 @@ export interface InfoHandlers {
   seriesDrag?: (e: PointerEvent, chip: HTMLElement) => void;
   rate?: (n: number) => void;
   compare?: () => void;
+  openInTimeline?: () => void;
 }
 
 interface Chip {
@@ -156,12 +157,16 @@ export class InfoPanel {
       this.stars.root,
     ]);
     const count = el('span', { class: 'info-pos' });
-    const dragHint = el('span', { 'data-i18n': 'info.dragDown' });
+    const dragHint = el('span', { class: 'info-drag', 'data-i18n': 'info.dragDown' });
     this.dragHint = new Styled(dragHint);
+    const open = el('button', { type: 'button', class: 'info-open' }, [
+      el('span', { 'data-i18n': 'wall.openInTimeline' }), el('kbd', { 'data-i18n': 'wall.keyEnter' }),
+    ]);
+    open.addEventListener('click', () => this.handlers.openInTimeline?.());
     this.viewBlock = el('div', { class: 'info-view' }, [
       slide,
       el('div', { class: 'divider' }),
-      el('div', { class: 'info-foot' }, [count, dragHint]),
+      el('div', { class: 'info-foot' }, [count, dragHint, open]),
     ]);
     this.slide = new Styled(slide);
     this.dot = new Styled(dot);
