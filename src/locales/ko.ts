@@ -163,6 +163,7 @@ export const ko: Record<MessageKey, string> = {
   'update.installing': '업데이트 설치 중…',
   'update.restarting': '업데이트를 설치하는 중입니다. 완료되면 Peekit이 자동으로 다시 열립니다',
   'update.failed': '업데이트 실패: {msg}',
+  'library.readFailed': '라이브러리를 읽을 수 없습니다. 파일과 앱 버전을 확인하세요. 데이터는 변경되지 않았습니다.',
   'update.retry': '다시 시도',
   'update.menuFailed': '업데이트 실패, 클릭하여 다시 시도',
   'update.toast': 'Peekit {version}이(가) 출시되었습니다',

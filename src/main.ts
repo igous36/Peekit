@@ -8,11 +8,10 @@ import './styles.css';
 
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { applyTokens, tokensApplied } from './tokens';
-import { initI18n } from './i18n';
+import { initI18n, t } from './i18n';
 import { sampleLibrary } from './data/sample';
 import { applyToSample } from './data/library';
-import { createLibraryStore, type StoredData } from './data/persist';
-import { loadSets, parseSets } from './data/sets';
+import { createLibraryStore, openLibrary } from './data/persist';
 import { LibraryService } from './data/service';
 import { parseBoards } from './data/boards';
 import { BoardStore } from './data/board-store';
@@ -49,18 +48,24 @@ async function boot(): Promise<void> {
     window.addEventListener('unhandledrejection', (e) => logError(`未处理的 Promise 拒绝 ${String(e.reason)}`));
   }
   const store = createLibraryStore();
-  let stored: StoredData = { sets: null, legacy: null, boards: null };
+  let stored;
   try {
-    stored = await store.load();
-  } catch (err) {
-    console.error('读取作品库失败，从空库开始', err);
+    stored = await openLibrary(store);
+  } catch (error) {
+    logError(`读取作品库失败：${String(error)}`);
+    const message = document.createElement('p');
+    message.setAttribute('role', 'alert');
+    message.textContent = t('library.readFailed');
+    const retry = document.createElement('button');
+    retry.textContent = t('update.retry');
+    retry.onclick = () => location.reload();
+    mount.replaceChildren(message, retry);
+    return;
   }
-  const data = loadSets(stored.sets, stored.legacy);
-  const service = new LibraryService(data, store, desktop);
-  if (!parseSets(stored.sets)) store.save(data);
+  const service = new LibraryService(stored.sets, store, desktop);
   const boards = new BoardStore(parseBoards(stored.boards), store);
 
-  const sampleSetId = data.sets[0].id;
+  const sampleSetId = stored.sets.sets[0].id;
   const loadLibrary = async (): Promise<Library> => {
     if (desktop) return (await service.rescan()).lib;
     if (service.current.id !== sampleSetId) return { works: [], series: [] };
@@ -78,15 +83,7 @@ async function boot(): Promise<void> {
     (window as unknown as { app: App }).app = app;
   }
 
-  if (desktop && loading) {
-    try {
-      const r = await service.rescan();
-      app.setLibrary(r.lib, r.lib.works.length - 1);
-    } catch (err) {
-      console.error('扫描作品失败', err);
-      app.setLibrary({ works: [], series: service.saved.series }, 0);
-    }
-  }
+  if (desktop && loading) await app.reloadCurrent(true);
 }
 
 void boot();

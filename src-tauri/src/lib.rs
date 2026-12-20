@@ -3,6 +3,7 @@
 mod ai;
 mod artikit;
 mod asset_scope;
+mod atomic;
 mod color;
 mod dates;
 mod raw;

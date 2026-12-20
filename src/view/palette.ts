@@ -111,6 +111,9 @@ export class Palette {
     this.source = null;
     this.prepared = null;
     this.group = null;
+    this.results = [];
+    this.options = [];
+    this.rows = [];
     this.list.replaceChildren();
     const back = this.returnFocus;
     this.returnFocus = null;
@@ -133,27 +136,27 @@ export class Palette {
   }
 
   private requestGroup(src: PaletteSource, q: string): void {
+    // IME input can fire twice for the same edit. Keep the pending timer.
+    if (this.group?.query === q) return;
     window.clearTimeout(this.groupTimer);
     const spec = q ? src.extra : src.initialGroup;
     if (!spec) {
       this.group = null;
       return;
     }
-    if (this.group?.query === q) return;
-    this.group = { query: q, heading: spec.heading, data: null };
+    const request = { query: q, heading: spec.heading, data: null };
+    this.group = request;
     const fetch = async () => {
-      let data: PaletteGroup | null = null;
+      let result: PaletteGroup | null;
       try {
-        data = q ? await src.extra!.run(q) : await src.initialGroup!.load();
-      } catch {
-        data = null;
+        result = q ? await src.extra!.run(q) : await src.initialGroup!.load();
+      } catch (error) {
+        result = { heading: spec.heading, note: t('ai.failed', { error: String(error) }), items: [] };
       }
-      if (this.source !== src || this.group?.query !== q) return;
-      if (!data?.items.length) {
-        this.group = null;
-      } else {
-        this.group.data = data;
-      }
+      // After A → B → A, the first A is stale even though the query matches.
+      if (this.group !== request) return;
+      if (result?.items.length || result?.note) this.group.data = result;
+      else this.group = null;
       this.renderList(!!q, true);
     };
     if (q) this.groupTimer = window.setTimeout(() => void fetch(), GROUP_DELAY);
@@ -189,12 +192,12 @@ export class Palette {
     nodes.push(...rows);
     const g = this.group;
     if (g) {
-      const data = g.data;
+      const groupResult = g.data;
       nodes.push(el('div', { class: 'palette-group', role: 'presentation' }, [
-        el('span', { class: 'palette-group-title' }, [data?.heading ?? g.heading]),
-        el('span', { class: 'palette-group-note' }, [data ? data.note ?? '' : t('ai.searching')]),
+        el('span', { class: 'palette-group-title' }, [groupResult?.heading ?? g.heading]),
+        el('span', { class: 'palette-group-note' }, [groupResult ? groupResult.note ?? '' : t('ai.searching')]),
       ]));
-      for (const it of data?.items ?? []) {
+      for (const it of groupResult?.items ?? []) {
         const r = this.row(it, options.length, id);
         options.push(it);
         rows.push(r);

@@ -163,6 +163,7 @@ export const zhTW: Record<MessageKey, string> = {
   'update.installing': '正在安裝更新…',
   'update.restarting': '正在安裝更新，裝好後 Peekit 會自動重新開啟',
   'update.failed': '更新失敗：{msg}',
+  'library.readFailed': '無法讀取作品庫，請檢查檔案和應用程式版本。已保留原始資料。',
   'update.retry': '重試',
   'update.menuFailed': '更新失敗，按一下重試',
   'update.toast': 'Peekit {version} 已發布',

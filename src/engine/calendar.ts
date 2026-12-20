@@ -144,8 +144,8 @@ export function yearGrid(year: number, firstDay = 1): { cells: GridCell[]; cols:
 export function firstDayOfWeek(locale: string): number {
   try {
     const loc = new Intl.Locale(locale) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
-    const info = loc.getWeekInfo?.() ?? loc.weekInfo;
-    if (info && info.firstDay >= 1 && info.firstDay <= 7) return info.firstDay;
+    const weekInfo = loc.getWeekInfo?.() ?? loc.weekInfo;
+    if (weekInfo && weekInfo.firstDay >= 1 && weekInfo.firstDay <= 7) return weekInfo.firstDay;
   } catch {
   }
   return 1;

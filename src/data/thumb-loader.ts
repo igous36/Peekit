@@ -15,8 +15,7 @@ export class ThumbLoader {
   private cur = 0;
   private priority: readonly number[] = [];
   private reach = 0;
-  private inflight = new Set<string>();
-  private failed = new Set<string>();
+  private inflight = new Set<Work>();
 
   constructor(
     private request: (w: Work) => Promise<ThumbResult>,
@@ -38,7 +37,7 @@ export class ThumbLoader {
   }
 
   private wanted(w: Work | undefined): w is Work {
-    return !!w && !!w.path && !w.thumb && !w.broken && !this.inflight.has(w.id) && !this.failed.has(w.id);
+    return !!w && !!w.path && !w.thumb && !w.broken && !this.inflight.has(w);
   }
 
   private next(): Work | null {
@@ -68,7 +67,7 @@ export class ThumbLoader {
     while (this.inflight.size < this.concurrency) {
       const w = this.next();
       if (!w) return;
-      this.inflight.add(w.id);
+      this.inflight.add(w);
       this.request(w)
         .then((r) => {
           w.thumb = r.url;
@@ -76,11 +75,10 @@ export class ThumbLoader {
         })
         .catch((err) => {
           console.warn('缩略图生成失败', w.path, err);
-          this.failed.add(w.id);
           w.broken = true;
         })
         .finally(() => {
-          this.inflight.delete(w.id);
+          this.inflight.delete(w);
           this.onSettled(w);
           this.pump();
         });

@@ -163,6 +163,7 @@ export const ja: Record<MessageKey, string> = {
   'update.installing': 'アップデートをインストール中…',
   'update.restarting': 'アップデートをインストールしています。完了すると Peekit が自動で再起動します',
   'update.failed': 'アップデートに失敗しました：{msg}',
+  'library.readFailed': 'ライブラリを読み込めません。ファイルとアプリのバージョンを確認してください。データは変更されていません。',
   'update.retry': '再試行',
   'update.menuFailed': 'アップデートに失敗しました。クリックで再試行',
   'update.toast': 'Peekit {version} が公開されました',

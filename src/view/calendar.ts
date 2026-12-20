@@ -313,16 +313,16 @@ export class CalendarView {
 
   private seriesCard(stats: YearStats): HTMLElement {
     const top = stats.series.slice(0, 5);
-    const max = top[0]?.count ?? 1;
+    const max = Math.max(1, top[0]?.count ?? 0);
     const rows = top.map((s) => {
-      const info = this.host.series(s.id);
+      const series = this.host.series(s.id);
       const dot = el('i', { class: 'dot' });
-      dot.style.background = info.color;
+      dot.style.background = series.color;
       const fill = el('span', { class: 'cal-series-fill' });
       fill.style.width = `${Math.round((s.count / max) * 100)}%`;
-      fill.style.background = info.color;
+      fill.style.background = series.color;
       return el('div', { class: 'cal-series' }, [
-        el('span', { class: 'cal-series-name' }, [dot, el('span', {}, [info.name])]),
+        el('span', { class: 'cal-series-name' }, [dot, el('span', {}, [series.name])]),
         el('span', { class: 'cal-series-track' }, [fill]),
         el('span', { class: 'cal-series-n' }, [t('pill.count', { n: s.count })]),
       ]);

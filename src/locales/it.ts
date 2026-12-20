@@ -163,6 +163,7 @@ export const it: Record<MessageKey, string> = {
   'update.installing': 'Installazione dell’aggiornamento…',
   'update.restarting': 'Installazione dell’aggiornamento in corso. Al termine Peekit si riaprirà da solo',
   'update.failed': 'Aggiornamento non riuscito: {msg}',
+  'library.readFailed': 'Impossibile leggere la libreria. Controlla il file e la versione dell’app. I dati sono invariati.',
   'update.retry': 'Riprova',
   'update.menuFailed': 'Aggiornamento non riuscito, fai clic per riprovare',
   'update.toast': 'È disponibile Peekit {version}',

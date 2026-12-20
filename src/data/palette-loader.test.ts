@@ -76,3 +76,19 @@ describe('SVG 也取主题色（2026-11-18）', () => {
     expect(calls[1]).toEqual([fallbackPalette(svg), false]);
   });
 });
+
+it('samples a late thumbnail and cancels pending work on an empty selection', () => {
+  vi.useFakeTimers();
+  try {
+    const loader = new PaletteLoader(vi.fn());
+    const item = { ...work('a', '#abcd12'), path: 'a.png' };
+    loader.request(item);
+    item.thumb = 'data:,';
+    loader.request(item);
+    expect(vi.getTimerCount()).toBe(1);
+    loader.request(undefined);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

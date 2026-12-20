@@ -28,6 +28,7 @@ moxcms = "0.8"
 kamadak-exif = "0.6"
 # 缩略图用有损 WebP（image 自带的 WebP 编码器只有无损）
 webp = "0.3"
+tempfile = "3"
 walkdir = "2"
 rayon = "1"
 tauri-plugin-opener = "2"

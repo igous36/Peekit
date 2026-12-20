@@ -18,6 +18,7 @@ export interface ScanOutcome {
 
 export class LibraryService {
   private frozen = false;
+  private scanRevision = 0;
 
   constructor(
     readonly data: SavedSets,
@@ -60,25 +61,36 @@ export class LibraryService {
     this.persist();
   }
 
-  async rescan(): Promise<ScanOutcome> {
-    const set = this.current;
-    const r = await scanSources(set.library.sources, knownMeta(set.library));
-    const m = mergeScan(set.library, r.items);
-    set.count = m.lib.works.length;
-    this.persist();
-    return { ...m, missing: r.missing };
+  rescan(): Promise<ScanOutcome> {
+    return this.scan(this.current, []);
   }
 
   async import(add: Source[], targetSetId: string): Promise<ScanOutcome> {
-    setCurrent(this.data, targetSetId);
-    addSources(this.saved, add);
-    const back = restoreRemoved(this.saved, add);
-    const r = await this.rescan();
-    if (back.length) {
-      const have = new Set(r.lib.works.map((w) => w.id));
-      r.added = [...r.added, ...back.filter((id) => have.has(id))];
+    const target = this.sets.find(set => set.id === targetSetId);
+    if (!target) throw new Error('Unknown preview set');
+    return this.scan(target, add);
+  }
+
+  private async scan(target: PreviewSet, additions: Source[]): Promise<ScanOutcome> {
+    const revision = ++this.scanRevision;
+    // Stage the source list only. Keep the live library and selection intact on I/O failure.
+    const draft = { ...target.library, sources: [...target.library.sources] };
+    addSources(draft, additions);
+    const result = await scanSources(draft.sources, knownMeta(target.library));
+    if (this.frozen || revision !== this.scanRevision || !this.sets.includes(target)) {
+      throw new Error('Scan superseded');
     }
-    return r;
+    const restored = additions.length ? restoreRemoved(target.library, additions) : [];
+    target.library.sources = draft.sources;
+    const merged = mergeScan(target.library, result.items);
+    if (restored.length) {
+      const visible = new Set(merged.lib.works.map(work => work.id));
+      for (const id of restored) if (visible.has(id)) merged.added.push(id);
+    }
+    target.count = merged.lib.works.length;
+    setCurrent(this.data, target.id);
+    this.persist();
+    return { ...merged, missing: result.missing };
   }
 
   removeWorks(ids: readonly string[], lib: Library): void {
@@ -125,7 +137,10 @@ export class LibraryService {
 
   switchTo(id: string): boolean {
     const changed = setCurrent(this.data, id);
-    if (changed) this.persist();
+    if (changed) {
+      this.scanRevision++;
+      this.persist();
+    }
     return changed;
   }
 

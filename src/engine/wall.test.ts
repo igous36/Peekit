@@ -215,3 +215,18 @@ describe('spring timing', () => {
     expect(springAt(spring.settleStandard, 48 * dt)).toBeCloseTo(x, 1);
   });
 });
+
+it('matches a full scan of uneven columns including exact viewport edges', () => {
+  const items = Array.from({ length: 5000 }, (_, i) => 4999 - i);
+  const layout = wallLayout([{ kind: 'all', key: 'all', items }], i => i % 9 / 3, 1260, 3);
+  for (const index of [0, 11, 2000, 4999]) {
+    const box = layout.boxes.get(index)!;
+    for (const top of [box.y, box.y + box.h, box.y + box.h + 1]) {
+      const expected = items.filter(i => {
+        const b = layout.boxes.get(i)!;
+        return b.y + b.h >= top && b.y <= top + 600;
+      });
+      expect(visibleItems(layout, top + 50, 500, 50)).toEqual(expected);
+    }
+  }
+});

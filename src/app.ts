@@ -1077,10 +1077,10 @@ export class App {
   }
 
   private photoOf(w: Work): PhotoSource {
-    const info = w.path ? this.service.fileInfo(w.id) : { mtime: 0, size: 0 };
+    const fileMeta = w.path ? this.service.fileInfo(w.id) : { mtime: 0, size: 0 };
     return {
       path: w.path, ref: w.path ? undefined : w.id, shapes: w.path ? undefined : w.shapes,
-      title: displayTitle(w), pw: w.width ?? 800, ph: w.height ?? 1000, mtime: info.mtime, size: info.size,
+      title: displayTitle(w), pw: w.width ?? 800, ph: w.height ?? 1000, mtime: fileMeta.mtime, size: fileMeta.size,
       color: w.bg,
     };
   }
@@ -1450,6 +1450,8 @@ export class App {
       this.ui.touched = false;
       this.toast.show(r.added.length ? t('import.done', { n: r.added.length }) : t('import.none'));
     } catch (err) {
+      if (token !== this.loadToken) return;
+      this.loading = false;
       this.toast.show(t('import.failed', { msg: String(err) }));
     } finally {
       this.importing = false;
@@ -1471,10 +1473,10 @@ export class App {
     this.switcher.update(this.service.current.name);
   }
 
-  private async reloadCurrent(): Promise<void> {
+  async reloadCurrent(initial = false): Promise<void> {
     const token = ++this.loadToken;
     if (this.controller.magnified) this.controller.magnify(false);
-    this.setLibrary({ works: [], series: [] }, 0);
+    if (!initial) this.setLibrary({ works: [], series: [] }, 0);
     this.loading = true;
     this.updateSetChip();
     this.controller.kick();
@@ -1484,7 +1486,7 @@ export class App {
       this.setLibrary(lib, lib.works.length - 1);
     } catch (err) {
       if (token !== this.loadToken) return;
-      this.loading = false;
+      this.setLibrary({ works: [], series: this.service.saved.series }, 0);
       this.toast.show(t('import.failed', { msg: String(err) }));
     }
   }
@@ -1538,7 +1540,7 @@ export class App {
       this.setLibrary(r.lib, Math.max(0, focus), true);
       this.toast.show(added || removed ? t('refresh.done', { added, removed }) : t('refresh.none'));
     } catch (err) {
-      this.toast.show(t('toast.actionFailed', { msg: String(err) }));
+      if (token === this.loadToken) this.toast.show(t('toast.actionFailed', { msg: String(err) }));
     } finally {
       this.importing = false;
       this.updateSetChip();

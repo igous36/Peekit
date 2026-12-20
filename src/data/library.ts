@@ -149,8 +149,7 @@ export function mergeScan(
   items: readonly ScanItem[],
   makeId: () => string = newSeriesId,
 ): { lib: Library; added: string[] } {
-  const seriesIds = () => new Set(saved.series.map((s) => s.id));
-  let ids = seriesIds();
+  const ids = new Set(saved.series.map(s => s.id));
   const added: string[] = [];
   const works: Work[] = [];
   const migrated = new Set<string>();
@@ -173,12 +172,12 @@ export function mergeScan(
         const name = (it.folderName || t('series.unnamed')).slice(0, SERIES_NAME_MAX);
         sid = ensureSeries(saved, makeId(), name, nextSeriesColor(saved.series));
         saved.folderSeries[it.folder] = sid;
-        ids = seriesIds();
+        ids.add(sid);
       }
     }
     if (!sid) {
       sid = ensureSeries(saved, UNSORTED_ID, t('series.unassigned'), UNASSIGNED_COLOR);
-      ids = seriesIds();
+      ids.add(sid);
     }
 
     const changed = !!prev && (prev.mtime !== it.mtime || prev.size !== it.size);

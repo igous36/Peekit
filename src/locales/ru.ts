@@ -163,6 +163,7 @@ export const ru: Record<MessageKey, string> = {
   'update.installing': 'Установка обновления…',
   'update.restarting': 'Устанавливается обновление. Peekit откроется снова, когда всё будет готово',
   'update.failed': 'Не удалось обновить: {msg}',
+  'library.readFailed': 'Не удалось прочитать библиотеку. Проверьте файл и версию приложения. Данные не изменены.',
   'update.retry': 'Повторить',
   'update.menuFailed': 'Не удалось обновить, нажмите, чтобы повторить',
   'update.toast': 'Вышел Peekit {version}',

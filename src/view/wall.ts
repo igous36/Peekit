@@ -880,7 +880,7 @@ export class WallView {
       const r = clampRating(w.rating);
       return r ? t('wall.stars', { n: r }) : t('wall.unrated');
     }
-    if (o === 'random') return `${(this.L?.order.indexOf(i) ?? 0) + 1} / ${this.works.length}`;
+    if (o === 'random') return `${(this.L?.positions.get(i) ?? 0) + 1} / ${this.works.length}`;
     return yearMonth(monthKey(w.date));
   }
 
@@ -1451,7 +1451,7 @@ export class WallView {
     const from = this.focus ?? this.hover;
     if (from === null || !L.boxes.has(from)) {
       const vis = visibleItems(L, this.scroll + 70, this.vh - 160, 0);
-      const first = vis.length ? vis.reduce((a, b) => (L.order.indexOf(a) < L.order.indexOf(b) ? a : b)) : L.order[0];
+      const first = vis[0] ?? L.order[0];
       if (first !== undefined) this.setFocus(first);
       return;
     }

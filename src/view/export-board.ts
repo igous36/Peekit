@@ -192,11 +192,8 @@ export async function renderBoard(
     for (let i = 0; i < items.length; i++) {
       for (let j = i; j < i + LOADS; j++) start(j);
       const img = await loads[i];
-      loads[i] = undefined;
-      if (ctl.cancelled) {
-        img?.close();
-        throw new Error('cancelled');
-      }
+      // Keep this image in the cleanup list until drawing succeeds.
+      if (ctl.cancelled) throw new Error('cancelled');
       const it = items[i];
       const x = plan.ox + it.x * k, y = plan.oy + it.y * k, w = it.w * k, h = it.h * k, r = RADIUS * k;
       const gc = groupColor(board, it.group);
@@ -229,6 +226,7 @@ export async function renderBoard(
         g.fillRect(x, y, w, h);
       }
       g.restore();
+      loads[i] = undefined;
       img?.close();
       const lw = 1.5 * u;
       g.strokeStyle = rgba(gc, 0.88);

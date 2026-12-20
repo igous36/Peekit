@@ -90,3 +90,18 @@ describe('缩略图队列', () => {
     expect(order.slice(0, 2)).toEqual([900, 950]);
   });
 });
+
+it('allows a repaired file at the same path after a rescan', async () => {
+  let attempts = 0;
+  const loader = new ThumbLoader(async () => {
+    if (++attempts === 1) throw new Error('offline');
+    return { url: 'ready', color: null };
+  }, () => {});
+  const original = work(1), repaired = work(1);
+  loader.update([original], 0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  loader.update([repaired], 0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(original.broken).toBe(true);
+  expect(repaired.thumb).toBe('ready');
+});

@@ -54,6 +54,7 @@ const sample = (url: string) => sampleImage(url);
 export class PaletteLoader {
   private cache = new Map<string, string[]>();
   private want: string | null = null;
+  private revision = 0;
   private settled = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -63,14 +64,22 @@ export class PaletteLoader {
   ) {}
 
   request(w: Work | undefined, moving = false): void {
-    if (!w) return;
-    const same = this.want === w.id;
+    if (!w) {
+      clearTimeout(this.timer);
+      this.want = null;
+      this.revision++;
+      return;
+    }
+    // The first render often precedes thumbnail generation. A fallback must not mask a later thumbnail.
+    const key = w.id + '\0' + (w.thumb ?? '');
+    const same = this.want === key;
     if (same && (moving || this.settled)) return;
     if (!same) {
-      this.want = w.id;
+      this.want = key;
+      this.revision++;
       this.settled = false;
       clearTimeout(this.timer);
-      const hit = this.cache.get(w.id);
+      const hit = this.cache.get(key);
       this.onPalette(hit ?? fallbackPalette(w), moving);
       if (hit) {
         this.settled = true;
@@ -82,21 +91,22 @@ export class PaletteLoader {
     const url = w.thumb && w.path && !w.broken ? w.thumb : null;
     if (!url) {
       const colors = fallbackPalette(w);
-      this.store(w.id, colors);
+      this.store(key, colors);
       if (same) this.onPalette(colors, false);
       return;
     }
+    const revision = this.revision;
     const svg = imageKind(w.path!) === 'svg';
     this.timer = setTimeout(() => {
       void (svg ? sampleSvg(url) : sample(url))
         .then((px) => {
-          this.onPixels?.(w, px);
+          if (revision === this.revision) this.onPixels?.(w, px);
           return pickPalette(px, 3);
         })
         .catch(() => fallbackPalette(w))
         .then((colors) => {
-          this.store(w.id, colors);
-          if (this.want === w.id) this.onPalette(colors, false);
+          this.store(key, colors);
+          if (revision === this.revision) this.onPalette(colors, false);
         });
     }, DWELL_MS);
   }

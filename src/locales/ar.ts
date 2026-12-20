@@ -163,6 +163,7 @@ export const ar: Record<MessageKey, string> = {
   'update.installing': 'جارٍ تثبيت التحديث…',
   'update.restarting': 'جارٍ تثبيت التحديث، وسيُعاد فتح Peekit تلقائيًا بعد الانتهاء',
   'update.failed': 'تعذّر التحديث: {msg}',
+  'library.readFailed': 'تعذّرت قراءة المكتبة. تحقّق من الملف وإصدار التطبيق. لم تتغيّر بياناتك.',
   'update.retry': 'إعادة المحاولة',
   'update.menuFailed': 'تعذّر التحديث، انقر لإعادة المحاولة',
   'update.toast': 'صدر Peekit {version}',
