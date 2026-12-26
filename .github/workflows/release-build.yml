@@ -1,0 +1,41 @@
+name: Peekit Windows release build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      PEEKIT_BUILD_NUMBER: ${{ github.run_number }}
+      CARGO_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Install Rust
+        run: rustup update stable --no-self-update
+      - run: npm ci
+      - run: npm test
+      - name: Build unsigned Windows installers
+        run: npm exec -- tauri build
+      - name: Record build identity
+        shell: pwsh
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          [ordered]@{
+            version = $pkg.version
+            build = [int]$env:PEEKIT_BUILD_NUMBER
+            commit = "${{ github.sha }}"
+            run_id = "${{ github.run_id }}"
+          } | ConvertTo-Json | Set-Content -Encoding utf8 build-info.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Peekit-Windows-Build-${{ github.run_number }}
+          path: |
+            src-tauri/target/release/bundle/nsis/Peekit_*_x64-setup.exe
+            src-tauri/target/release/bundle/msi/Peekit_*_x64_zh-CN.msi
+            build-info.json
+          if-no-files-found: error

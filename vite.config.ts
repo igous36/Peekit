@@ -10,6 +10,7 @@ export default defineConfig({
   clearScreen: false,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_BUILD_NUMBER__: JSON.stringify(process.env.PEEKIT_BUILD_NUMBER ?? ""),
   },
   server: {
     port: 1420,

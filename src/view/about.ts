@@ -102,7 +102,8 @@ export class AboutDialog {
     this.setUpdate(this.update);
     const v = await this.handlers.version().catch(() => '');
     const arch = archLabel();
-    this.versionEl.textContent = ['Peekit', v, arch].filter(Boolean).join(' ');
+    const build = __APP_BUILD_NUMBER__ ? "(Build " + __APP_BUILD_NUMBER__ + ")" : '';
+    this.versionEl.textContent = ['Peekit', v, build, arch].filter(Boolean).join(' ');
   }
 
   close(): void {
