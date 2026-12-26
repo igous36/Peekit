@@ -16,7 +16,6 @@ export class ThumbLoader {
   private priority: readonly number[] = [];
   private reach = 0;
   private inflight = new Set<string>();
-  private failed = new Set<string>();
 
   constructor(
     private request: (w: Work) => Promise<ThumbResult>,
@@ -38,7 +37,7 @@ export class ThumbLoader {
   }
 
   private wanted(w: Work | undefined): w is Work {
-    return !!w && !!w.path && !w.thumb && !w.broken && !this.inflight.has(w.id) && !this.failed.has(w.id);
+    return !!w && !!w.path && !w.thumb && !w.broken && !this.inflight.has(w.id);
   }
 
   private next(): Work | null {
@@ -68,6 +67,7 @@ export class ThumbLoader {
     while (this.inflight.size < this.concurrency) {
       const w = this.next();
       if (!w) return;
+      const works = this.works;
       this.inflight.add(w.id);
       this.request(w)
         .then((r) => {
@@ -76,12 +76,13 @@ export class ThumbLoader {
         })
         .catch((err) => {
           console.warn('缩略图生成失败', w.path, err);
-          this.failed.add(w.id);
           w.broken = true;
         })
         .finally(() => {
           this.inflight.delete(w.id);
-          this.onSettled(w);
+          // 换库或重扫时同路径可能已经指向新对象，重新检查曾被旧请求占用的下标。
+          if (works !== this.works) this.reach = 0;
+          if (works === this.works || this.works.includes(w)) this.onSettled(w);
           this.pump();
         });
     }

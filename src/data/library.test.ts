@@ -120,6 +120,17 @@ describe('合并扫描结果', () => {
     mergeScan(saved, [item('a.png', { date: '2020.01.01', ts: 5, width: 300, height: 200 })]);
     expect(knownMeta(saved)['a.png']).toEqual({ mtime: 1_700_000_000_000, size: 100, ts: 5, width: 300, height: 200, date: '2020.01.01' });
   });
+
+  it('同路径替换文件后带回新的缩略图版本，不沿用旧图底色', () => {
+    const saved = emptySaved();
+    const { lib } = mergeScan(saved, [item('a.png')]);
+    lib.works[0].bg = '#123456';
+    updateSaved(saved, lib);
+    const next = mergeScan(saved, [item('a.png', { mtime: 42, size: 250 })]).lib.works[0];
+    expect(next).toMatchObject({ mtime: 42, size: 250 });
+    expect(next.bg).not.toBe('#123456');
+    expect(saved.works['a.png'].color).toBeUndefined();
+  });
 });
 
 describe('导入来源', () => {

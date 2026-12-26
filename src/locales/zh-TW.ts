@@ -513,7 +513,6 @@ export const zhTW: Record<MessageKey, string> = {
   'wall.fewer': '減少欄數',
   'wall.more': '增加欄數',
   'wall.arrange': '排列',
-  'wall.zoomNote': '也可以按住 Ctrl 捲動滾輪，或在觸控板上雙指捏合',
   'wall.peek': '預覽',
   'wall.keySpace': '空白鍵',
   'wall.keyEnter': 'Enter',

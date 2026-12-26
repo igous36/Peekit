@@ -211,7 +211,7 @@ export class App {
   private lastPage: ThumbPage | null = null;
   private pageKey: { series: readonly number[]; cur: number; caps: ThumbCaps; sel: number | null } | null = null;
   private saveTimer = 0;
-  private thumbRetries = new Map<string, number>();
+  private thumbRetries = new WeakMap<Work, { count: number; pending: boolean }>();
   private reveal = { left: false, right: false, bottom: false };
   private boards: BoardStore;
   private boardView: BoardView;
@@ -624,6 +624,7 @@ export class App {
       },
       thumb: (w) => (w.broken ? undefined : w.thumb),
       big: (w) => (w.broken ? undefined : this.hiRes && this.hiRes.id === w.id ? this.hiRes.url : w.thumb),
+      artError: (id, original, src) => this.onArtError(id, original, src),
       wantThumbs: (center, list) => this.thumbs?.update(this.lib.works, center, list),
       stageRect: (i) => this.stageRectOf(i),
       peekChanged: (i) => this.wallPeekChanged(i),
@@ -703,7 +704,7 @@ export class App {
     if (this.service.desktop) {
       this.thumbs = new ThumbLoader(
         async (w) => {
-          const { mtime, size } = this.service.fileInfo(w.id);
+          const { mtime = 0, size = 0 } = w;
           try {
             const r = await makeThumbnail(w.path!, mtime, size);
             return { url: assetUrl(r.path), color: r.color };
@@ -848,6 +849,8 @@ export class App {
   }
 
   private wallClosed(handoff: boolean): void {
+    // 交接动画结束后 isOpen 才变为 false，此时需要再启动时间轴的缩略图请求。
+    this.controller.kick();
     if (!this.root.classList.contains('is-wall')) return;
     this.root.classList.remove('is-wall', 'is-wall-peek');
     this.hud.setWall(false);
@@ -859,7 +862,6 @@ export class App {
     }
     const a = document.activeElement;
     if (!a || a === document.body || this.wall.root.contains(a)) this.stage.section.focus({ preventScroll: true });
-    this.controller.kick();
   }
 
   private rateWorks(list: Work[], n: number): void {
@@ -919,7 +921,8 @@ export class App {
     const move = (id: string, name: string, snap: UndoSnapshot): void => {
       let n = 0;
       for (const w of list) {
-        if (w.series === id) continue;
+        // 新建系列时第一幅已经移入，以操作前的归属计算数量和撤销。
+        if (snap.seriesOf.get(w.id) === id) continue;
         w.series = id;
         n++;
       }
@@ -1326,10 +1329,13 @@ export class App {
 
   setLibrary(lib: Library, focus: number, keepCamera = false, keepUndo = false): void {
     if (!keepUndo) this.undo = null;
+    // 新视图排好前暂停旧列表的预取，尤其是切换预览集时的空库阶段。
+    this.thumbs?.update([], 0);
+    this.loaderCur = -1;
     const prev = new Map(this.full.works.map((w) => [w.id, w]));
     for (const w of lib.works) {
       const old = prev.get(w.id);
-      if (old?.thumb && !old.broken) {
+      if (old?.thumb && !old.broken && old.mtime === w.mtime && old.size === w.size) {
         w.thumb = old.thumb;
         w.bg = old.bg;
       }
@@ -1437,6 +1443,14 @@ export class App {
       const keep = switching ? undefined : this.lib.works[this.controller.targetIndex()]?.id;
       const r = await this.service.import(sources, targetSetId);
       if (token !== this.loadToken) return;
+      if (!r) {
+        this.toast.show(t('import.none'));
+        return;
+      }
+      if (switching) {
+        this.flushSave();
+        this.service.switchTo(targetSetId);
+      }
       if (this.filtering) {
         this.ratingMin = 0;
         this.colorFilter = null;
@@ -1628,19 +1642,26 @@ export class App {
 
   private onArtError(id: string, original: boolean, src = ''): void {
     if (original) {
-      if (this.hiRes?.id === id) this.hiRes = null;
+      if (this.hiRes?.id === id && (!src || this.hiRes.url === src)) this.hiRes = null;
       if (this.animState.has(src)) this.animState.set(src, 'failed');
       this.controller.kick();
       return;
     }
     const w = this.lib.works.find((x) => x.id === id);
-    if (!w) return;
-    const n = this.thumbRetries.get(id) ?? 0;
+    if (!w || w.broken || (src && src !== w.thumb)) return;
+    // 时间轴、瀑布卡片和预览可能同时报告同一张缩略图失败。
+    const retry = this.thumbRetries.get(w) ?? { count: 0, pending: false };
+    if (retry.pending) return;
+    const n = retry.count;
     if (w.thumb && n < THUMB_RETRY_MS.length) {
-      this.thumbRetries.set(id, n + 1);
-      const base = w.thumb.split('?')[0];
+      this.thumbRetries.set(w, retry);
+      retry.pending = true;
+      const failed = w.thumb;
       window.setTimeout(() => {
-        w.thumb = `${base}?retry=${n + 1}`;
+        retry.pending = false;
+        if (w.thumb !== failed || w.broken) return;
+        retry.count++;
+        w.thumb = `${failed.split('?')[0]}?retry=${retry.count}`;
         this.controller.kick();
       }, THUMB_RETRY_MS[n]);
       return;
@@ -1931,6 +1952,7 @@ export class App {
     this.saveTimer = 0;
     this.labelsVersion++;
     this.persist();
+    if (this.wall.isOpen) this.wall.refresh(true);
     this.render();
     if (hadFocus) this.info.editButton.focus({ preventScroll: true });
     this.controller.kick();
@@ -2768,6 +2790,7 @@ export class App {
   private afterRemoval(focus: number): void {
     const hadFocus = !this.wall.isOpen && this.root.contains(document.activeElement) && document.activeElement !== this.stage.section;
     this.showView(focus, true);
+    if (this.wall.isOpen) this.wall.refresh(true);
     this.render();
     if (hadFocus) this.stage.section.focus({ preventScroll: true });
   }

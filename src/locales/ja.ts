@@ -513,7 +513,6 @@ export const ja: Record<MessageKey, string> = {
   'wall.fewer': '列を減らす',
   'wall.more': '列を増やす',
   'wall.arrange': '並べ替え',
-  'wall.zoomNote': 'Ctrl を押しながらホイール、またはトラックパッドのピンチでも変更できます',
   'wall.peek': 'プレビュー',
   'wall.keySpace': 'Space',
   'wall.keyEnter': 'Enter',

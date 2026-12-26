@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_WALL, WALL_LEVELS, WALL_TOP, anchorScroll, centerItem, parseWallSettings, railAt, railMarks, railScroll, railSegments,
-  railThumb, rangeBetween, rubberScroll, shuffled, springAt, springSettle, stepLevel, visibleItems, wallColumns, wallGroups,
+  railThumb, rangeBetween, rubberScroll, shuffled, springAt, springFrame, springSettle, stepLevel, visibleItems, wallColumns, wallGroups,
   wallLayout, wallNeighbor, type WallWork,
 } from './wall';
 import { spring } from '../tokens';
@@ -78,6 +78,11 @@ describe('wall groups', () => {
     expect(a).not.toEqual(c);
     expect([...a].sort((x, y) => x - y)).toEqual(Array.from({ length: 20 }, (_, i) => i));
   });
+
+  it('非法评分归入未评分，不能让作品从布局中消失', () => {
+    const bad = [NaN, Infinity, -1, 6].map((rating) => ({ date: '', series: 'a', rating }));
+    expect(wallGroups(bad, 'rating', false, 1)).toMatchObject([{ rating: 0, items: [0, 1, 2, 3] }]);
+  });
 });
 
 describe('wall layout', () => {
@@ -136,6 +141,25 @@ describe('wall layout', () => {
     expect(wallNeighbor(l, top, 'ArrowLeft')).toBeNull();
     expect(l.boxes.get(wallNeighbor(l, top, 'ArrowRight')!)!.col).toBe(1);
     expect(rangeBetween(l, 4, 1)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('861 幅的多列视口查询与逐个检查一致，包含跨过上边界的高图和列高相近的图', () => {
+    const many = Array.from({ length: 861 }, (_, i) => works[i % works.length]);
+    for (const order of ['time', 'timeDesc', 'series', 'rating', 'random'] as const) {
+      const g = wallGroups(many, order, order === 'timeDesc', 73);
+      const l = wallLayout(g, (i) => [2.8, 0.4, 1.001, 1, 1.002, 0.78][i % 6], 1493, 3);
+      expect(l.boxes.size).toBe(many.length);
+      const last = l.boxes.get(l.order[l.order.length - 1])!;
+      for (const y of [-40, 0, 92, 357, 1000, l.height / 2, last.y, last.y + last.h, l.height]) {
+        for (const margin of [0, 540]) {
+          const expected = l.order.filter((i) => {
+            const b = l.boxes.get(i)!;
+            return b.y + b.h >= y - margin && b.y <= y + 900 + margin;
+          });
+          expect(visibleItems(l, y, 900, margin)).toEqual(expected);
+        }
+      }
+    }
   });
 });
 
@@ -196,6 +220,16 @@ describe('scroll and rail', () => {
 });
 
 describe('spring timing', () => {
+  it('切换排列时最后一帧直接归位，不依赖滚动后再渲染', () => {
+    for (const s of [spring.settleStandard, spring.magnify, spring.reducedMotion]) {
+      const end = springSettle(s, 0.004);
+      expect(springFrame(s, -0.01)).toEqual({ progress: 0, done: false });
+      expect(springFrame(s, end / 2)).toEqual({ progress: springAt(s, end / 2), done: false });
+      expect(springFrame(s, end)).toEqual({ progress: 1, done: true });
+      expect(springFrame(s, end + 1 / 60)).toEqual({ progress: 1, done: true });
+    }
+  });
+
   it('starts at 0 and settles at 1', () => {
     for (const s of [spring.settleStandard, spring.magnify, spring.reducedMotion, [100, 40] as const, [100, 20] as const]) {
       expect(springAt(s, 0)).toBe(0);

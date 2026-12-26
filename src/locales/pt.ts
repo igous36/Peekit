@@ -513,7 +513,6 @@ export const pt: Record<MessageKey, string> = {
   'wall.fewer': 'Menos colunas',
   'wall.more': 'Mais colunas',
   'wall.arrange': 'Organizar',
-  'wall.zoomNote': 'Também pode segurar Ctrl e rolar, ou fazer pinça no touchpad',
   'wall.peek': 'Pré-visualizar',
   'wall.keySpace': 'Espaço',
   'wall.keyEnter': 'Enter',

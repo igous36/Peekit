@@ -513,7 +513,6 @@ export const ru: Record<MessageKey, string> = {
   'wall.fewer': 'Меньше столбцов',
   'wall.more': 'Больше столбцов',
   'wall.arrange': 'Порядок',
-  'wall.zoomNote': 'Также можно прокручивать колесо с Ctrl или сводить пальцы на тачпаде',
   'wall.peek': 'Просмотр',
   'wall.keySpace': 'Пробел',
   'wall.keyEnter': 'Enter',

@@ -1,12 +1,46 @@
 // Tests for the thumbnail queue
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ThumbLoader } from './thumb-loader';
 import type { Work } from './types';
 
 const work = (i: number): Work => ({ id: `p${i}`, path: `p${i}`, title: `t${i}`, date: '', series: 's', bg: '#000' });
 
 describe('缩略图队列', () => {
+  it('重扫后同路径的新对象不被旧请求跳过，也不继承失败状态', async () => {
+    const old = work(0), fresh = work(0);
+    const settled: Work[] = [];
+    let fail!: (reason: Error) => void;
+    const pending = new Promise<never>((_, reject) => { fail = reject; });
+    const loader = new ThumbLoader(
+      async (w) => w === old ? pending : { url: 'new', color: null },
+      (w) => settled.push(w), 2,
+    );
+    loader.update([old], 0);
+    loader.update([fresh], 0);
+    expect(loader.busy).toBe(1);
+    fail(new Error('旧文件已替换'));
+    await vi.waitFor(() => expect(loader.busy).toBe(0));
+    expect(old.broken).toBe(true);
+    expect(fresh.thumb).toBe('new');
+    expect(settled).toEqual([fresh]);
+  });
+
+  it('861 幅中优先生成随机视口里的图，队列清空前无需再次触发滚动', async () => {
+    const works = Array.from({ length: 861 }, (_, i) => work(i));
+    const priority = [860, 54, 231, 789, 332, 8, 127, 116];
+    const order: string[] = [];
+    const loader = new ThumbLoader(async (w) => {
+      order.push(w.id);
+      return { url: 'url:' + w.id, color: null };
+    }, () => {});
+    loader.update(works, 430, priority);
+    await vi.waitFor(() => expect(loader.busy).toBe(0));
+    expect(order.slice(0, priority.length)).toEqual(priority.map((i) => works[i].id));
+    expect(new Set(order).size).toBe(works.length);
+    expect(works.every((w) => w.thumb)).toBe(true);
+  });
+
   it('离当前作品越近越先生成，最多同时 3 张，最后全部生成完', async () => {
     const works = Array.from({ length: 10 }, (_, i) => work(i));
     const order: string[] = [];

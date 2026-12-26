@@ -10,7 +10,7 @@ import { WheelSense } from '../engine/trackpad';
 import type { Spring } from '../engine/springs';
 import {
   DEFAULT_WALL, WALL_LEVELS, anchorScroll, centerItem, easeIn, lerp, maxScrollOf, orderStep, parseWallSettings, railMarks,
-  railScroll, railSegments, railThumb, rangeBetween, rippleDelay, rubberScroll, springAt, springSettle, stepLevel, visibleItems,
+  railScroll, railSegments, railThumb, rangeBetween, rippleDelay, rubberScroll, springFrame, springSettle, stepLevel, visibleItems,
   wallColumns, wallGroups, wallLayout, wallNeighbor,
   type WallArrow, type WallBox, type WallGroup, type WallLayout, type WallOrder, type WallSettings,
 } from '../engine/wall';
@@ -43,6 +43,7 @@ export interface WallHost {
   seriesOf(w: Work): { name: string; color: string };
   thumb(w: Work): string | undefined;
   big(w: Work): string | undefined;
+  artError(id: string, original: boolean, src: string): void;
   wantThumbs(center: number, list: readonly number[]): void;
   stageRect(i: number): Rect | null;
   peekChanged(i: number | null): void;
@@ -140,6 +141,7 @@ export class WallView {
   private inner: HTMLElement;
   private rail: HTMLElement;
   private railTrack: HTMLElement;
+  private railHeight = 0;
   private railMarksEl: HTMLElement;
   private railLabs: HTMLElement;
   private railThumbEl: Styled;
@@ -158,7 +160,6 @@ export class WallView {
   private settings = loadSettings();
   private seed = Math.floor(Math.random() * 1e9);
   private works: readonly Work[] = [];
-  private groups: WallGroup[] = [];
   private L: WallLayout | null = null;
   private vw = window.innerWidth;
   private vh = window.innerHeight;
@@ -197,6 +198,10 @@ export class WallView {
   private bubbleTimer = 0;
   private meterTimer = 0;
   private reflowTimer = 0;
+  private ratingReflowDue = false;
+  private resizeTimer = 0;
+  private exitTimer = 0;
+  private hintTimer = 0;
   private wantKey = '';
   private wheel = new WheelSense();
   private zoomAcc = 0;
@@ -296,11 +301,10 @@ export class WallView {
     }, true);
     document.addEventListener('keydown', this.onKey);
     document.addEventListener('keyup', this.onKeyUp);
-    let rt = 0;
     window.addEventListener('resize', () => {
       if (this.phase !== 'open') return;
-      window.clearTimeout(rt);
-      rt = window.setTimeout(() => this.onResize(), 90);
+      window.clearTimeout(this.resizeTimer);
+      this.resizeTimer = window.setTimeout(() => this.onResize(), 90);
     });
   }
 
@@ -338,7 +342,6 @@ export class WallView {
     this.focus = null;
     this.hover = null;
     this.keyed = false;
-    this.anims.clear();
     this.relayout(false, null);
     const b = this.L!.boxes.get(this.origin)!;
     this.scroll = this.scrollT = clamp(b.y + b.h / 2 - this.vh / 2 + 6, 0, maxScrollOf(this.L!, this.vh));
@@ -366,11 +369,10 @@ export class WallView {
     if (!this.settings.seen) {
       this.settings.seen = true;
       this.save();
-      window.setTimeout(() => {
+      this.hintTimer = window.setTimeout(() => {
         if (this.phase === 'open' && this.peek === null) this.host.toast(t('wall.firstHint'));
       }, 700);
     }
-    this.kick();
   }
 
   leave(): void {
@@ -395,6 +397,9 @@ export class WallView {
     const src = fromPeek && this.peek !== null ? this.peekRect() : box ? this.slotRect(box) : null;
     const visible = !!src && (fromPeek || (src.y + src.h > 40 && src.y < this.vh - 20));
     this.phase = 'leaving';
+    this.scrollT = this.scroll;
+    this.sv = 0;
+    this.anims.clear();
     this.root.classList.add('is-leaving');
     this.clearSel(true);
     this.hideBubble(0);
@@ -435,7 +440,7 @@ export class WallView {
       this.peekEl.classList.add('is-fading');
     }
     this.kick();
-    window.setTimeout(() => this.finishExit(i), flyMs);
+    this.exitTimer = window.setTimeout(() => this.finishExit(i), flyMs);
   }
 
   private flyTo: { i: number; rect: Rect } | null = null;
@@ -444,7 +449,7 @@ export class WallView {
     if (this.phase !== 'leaving') return;
     this.host.exited(i);
     this.root.classList.add('is-handoff');
-    window.setTimeout(() => this.closeNow(), 260);
+    this.exitTimer = window.setTimeout(() => this.closeNow(), 260);
   }
 
   closeNow(): void {
@@ -452,27 +457,41 @@ export class WallView {
     const hadPeek = this.peek !== null;
     this.phase = 'closed';
     this.arrange.close(false);
+    window.clearTimeout(this.exitTimer);
+    window.clearTimeout(this.resizeTimer);
+    window.clearTimeout(this.reflowTimer);
+    this.ratingReflowDue = false;
+    window.clearTimeout(this.hintTimer);
+    window.clearTimeout(this.meterTimer);
+    this.meter.classList.remove('is-shown');
     window.cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.last = 0;
     this.root.hidden = true;
     this.root.classList.remove('is-handoff', 'is-leaving', 'has-peek', 'has-sel', 'is-grab', 'is-keyed');
     this.peek = null;
-    this.peekAnim = null;
-    this.peekEl.classList.remove('is-shown', 'is-fading');
-    this.peekEl.replaceChildren();
-    this.peekKey = '';
+    this.spaceHeld = false;
+    this.finishClosePeek();
+    this.peekEl.classList.remove('is-fading');
     this.scrim.classList.remove('is-shown');
     this.hint.classList.remove('is-shown');
     this.flyTo = null;
+    this.L = null;
+    this.works = [];
     this.anims.clear();
     for (const c of this.cards.values()) this.release(c);
     this.cards.clear();
+    // 保留节点池，但关闭视图后不让离屏卡片继续持有已解码的图片。
+    for (const c of this.pool) {
+      c.canvas.replaceChildren();
+      c.key = '';
+    }
     for (const h of this.heads) h.remove();
     this.heads = [];
     this.headKey = '';
     this.sel.clear();
     this.railDrag = null;
+    this.rail.classList.remove('is-drag');
     this.dragging = false;
     this.hideBubble(0);
     if (hadPeek) this.host.peekChanged(null);
@@ -483,34 +502,42 @@ export class WallView {
     if (this.phase !== 'open') return;
     const works = this.host.works();
     if (force || works !== this.works) {
-      const keep = this.L ? centerItem(this.L, this.scroll, this.vh) : null;
+      if (this.closing !== null) this.finishClosePeek();
+      const keep = this.peek ?? this.centerIndex();
+      const oldBox = keep !== null ? this.L?.boxes.get(keep) : undefined;
+      const oldScroll = this.scroll;
       const keepId = keep !== null ? this.works[keep]?.id : undefined;
       const peekId = this.peek !== null ? this.works[this.peek]?.id : undefined;
+      const originId = this.works[this.origin]?.id;
       this.works = works;
       if (!works.length) {
         this.closeNow();
         return;
       }
-      this.groups = [];
-      const ids = new Set(works.map((w) => w.id));
-      for (const id of [...this.sel]) if (!ids.has(id)) this.sel.delete(id);
+      this.headKey = '';
+      const indices = new Map(works.map((w, i) => [w.id, i]));
+      this.origin = indices.get(originId) ?? Math.min(this.origin, works.length - 1);
+      for (const id of this.sel) if (!indices.has(id)) this.sel.delete(id);
+      if (this.anchor && !indices.has(this.anchor)) this.anchor = null;
       for (const c of this.cards.values()) this.release(c);
       this.cards.clear();
-      this.anims.clear();
       this.hover = this.focus = null;
-      const at = keepId ? works.findIndex((w) => w.id === keepId) : -1;
+      const at = keepId ? indices.get(keepId) : undefined;
       this.relayout(false, null);
-      if (at >= 0 && this.L) {
+      if (at !== undefined && oldBox && this.L) {
         const b = this.L.boxes.get(at)!;
-        this.scroll = this.scrollT = clamp(b.y + b.h / 2 - this.vh / 2, 0, maxScrollOf(this.L, this.vh));
+        this.scroll = this.scrollT = anchorScroll(oldBox, oldScroll, b, maxScrollOf(this.L, this.vh));
       }
       if (this.peek !== null) {
-        const pi = peekId ? works.findIndex((w) => w.id === peekId) : -1;
-        if (pi >= 0) this.peek = pi;
-        else this.closePeek(true);
+        const pi = peekId ? indices.get(peekId) : undefined;
+        if (pi !== undefined) {
+          this.peek = pi;
+          this.host.peekChanged(pi);
+          this.paintPeek(false);
+          this.renderHint();
+        } else this.closePeek(true);
       }
       this.syncSel();
-      this.kick();
       return;
     }
     for (const c of this.cards.values()) this.paintCard(c);
@@ -521,10 +548,10 @@ export class WallView {
     for (const c of this.cards.values()) this.paintCard(c);
     if (this.settings.order !== 'rating') return;
     window.clearTimeout(this.reflowTimer);
+    this.ratingReflowDue = false;
     this.reflowTimer = window.setTimeout(() => {
-      if (this.phase !== 'open') return;
-      this.groups = [];
-      this.relayout(true, this.peek ?? this.target() ?? this.centerIndex());
+      this.ratingReflowDue = true;
+      this.kick();
     }, RATE_REFLOW_MS);
   }
 
@@ -539,14 +566,15 @@ export class WallView {
     return this.L ? centerItem(this.L, this.scroll, this.vh) : null;
   }
 
-  private relayout(animate: boolean, anchor: number | null): void {
+  private relayout(animate: boolean, anchor: number | null, fallbackScroll = this.scroll): void {
+    window.clearTimeout(this.reflowTimer);
+    this.ratingReflowDue = false;
     const works = this.works;
-    if (!this.groups.length) {
-      this.groups = wallGroups(works, this.settings.order, this.settings.monthHeads, this.seed);
-    }
+    // 分组里的下标只对本次布局的作品列表有效，切换预览集后不能复用。
+    const groups = wallGroups(works, this.settings.order, this.settings.monthHeads, this.seed);
     const old = this.L, oldScroll = this.scroll;
     const width = this.root.clientWidth || this.vw;
-    this.L = wallLayout(this.groups, (i) => {
+    this.L = wallLayout(groups, (i) => {
       const w = works[i];
       return w.width && w.height ? w.width / w.height : NaN;
     }, width, this.settings.level);
@@ -554,27 +582,34 @@ export class WallView {
     if (old && anchor !== null && old.boxes.get(anchor) && this.L.boxes.get(anchor)) {
       this.scroll = this.scrollT = anchorScroll(old.boxes.get(anchor)!, oldScroll, this.L.boxes.get(anchor)!, max);
     } else {
-      this.scroll = this.scrollT = clamp(this.scroll, 0, max);
+      this.scroll = this.scrollT = clamp(fallbackScroll, 0, max);
     }
     this.sv = 0;
+    this.anims.clear();
     if (animate && old && !this.reduced) {
       const t0 = now();
-      for (const i of new Set([...visibleItems(old, oldScroll, this.vh, 200), ...visibleItems(this.L, this.scroll, this.vh, 200)])) {
+      const before = new Set(visibleItems(old, oldScroll, this.vh, 200));
+      for (const i of visibleItems(this.L, this.scroll, this.vh, 200)) {
         const q = old.boxes.get(i);
-        if (!q) continue;
+        // 屏外作品沿用入场动效，避免随机排列时从几万像素外飞入。
+        if (!q || !before.has(i)) {
+          this.anims.set(i, { kind: 'enter', t0, delay: 0, s: spring.settleStandard });
+          continue;
+        }
         this.anims.set(i, { kind: 'move', t0, delay: 0, s: spring.settleStandard, r0: TILE_R, from: { x: q.x, y: q.y - oldScroll + this.scroll, w: q.w, h: q.h } });
       }
     }
-    this.buildHeads(animate);
-    this.buildRail();
+    this.buildHeads(groups, animate);
+    this.buildRail(groups);
     this.count.text(t('pill.count', { n: works.length }));
     this.arrangeLabel.text(t(`wall.order.${this.settings.order}`));
     this.wantKey = '';
+    this.kick();
   }
 
-  private buildHeads(animate: boolean): void {
+  private buildHeads(groups: readonly WallGroup[], animate: boolean): void {
     const L = this.L!;
-    const key = `${this.groups.map((g) => `${g.key}:${g.items.length}`).join('|')}@${L.width}:${L.cols}`;
+    const key = `${groups.map((g) => `${g.key}:${g.items.length}`).join('|')}@${L.width}:${L.cols}`;
     if (key === this.headKey && this.heads.length === L.heads.length) {
       L.heads.forEach((h, k) => (this.heads[k].style.transform = `translate(${h.x}px, ${h.y}px)`));
       return;
@@ -582,7 +617,7 @@ export class WallView {
     this.headKey = key;
     for (const h of this.heads) h.remove();
     this.heads = L.heads.map((h) => {
-      const g = this.groups[h.group];
+      const g = groups[h.group];
       const kids: (Node | string)[] = [];
       if (g.kind === 'series') {
         const s = this.host.seriesOf(this.works[g.items[0]]);
@@ -601,32 +636,33 @@ export class WallView {
     });
   }
 
-  private buildRail(): void {
+  private buildRail(groups: readonly WallGroup[]): void {
     const L = this.L!;
     const H = this.railTrack.clientHeight || Math.max(0, this.vh - 92 - 22);
+    this.railHeight = H;
     const o = this.settings.order;
     const segs: HTMLElement[] = [];
     if (o === 'series' || o === 'rating') {
-      for (const s of railSegments(L, this.groups, H, this.vh)) {
-        const g = this.groups[s.group];
+      for (const s of railSegments(L, groups, H, this.vh)) {
+        const g = groups[s.group];
         const color = g.kind === 'series'
           ? this.host.seriesOf(this.works[g.items[0]]).color
           : g.rating ? `color-mix(in srgb, var(--color-accent) ${40 + g.rating * 12}%, var(--color-tick))` : 'var(--color-tick-other)';
         const gap = s.group > 0 ? 2 : 0;
         const node = el('i', { class: 'wall-rail-seg' });
         node.style.top = `${s.from + gap}px`;
-        node.style.height = `${Math.max(2, s.to - s.from - gap - (s.group < this.groups.length - 1 ? 2 : 0))}px`;
+        node.style.height = `${Math.max(2, s.to - s.from - gap - (s.group < groups.length - 1 ? 2 : 0))}px`;
         node.style.background = color;
         segs.push(node);
       }
     }
-    const marks = railMarks(L, this.groups, this.works, o, H, this.vh);
+    const marks = railMarks(L, groups, this.works, o, H, this.vh);
     this.marks = [];
     const labs: HTMLElement[] = [];
     for (const m of marks) {
       let node: HTMLElement;
       if (m.kind === 'group') {
-        const g = this.groups[m.group!];
+        const g = groups[m.group!];
         const kids: (Node | string)[] = [];
         if (g.kind === 'series') {
           const s = this.host.seriesOf(this.works[g.items[0]]);
@@ -653,13 +689,15 @@ export class WallView {
   }
 
   private onResize(): void {
+    if (this.phase !== 'open') return;
+    const anchor = this.peek ?? this.centerIndex();
     this.vw = window.innerWidth;
     this.vh = window.innerHeight;
-    this.relayout(true, this.peek ?? this.centerIndex());
+    this.relayout(true, anchor);
     if (this.peek !== null && this.peekAnim) {
       this.peekAnim = { from: this.peekRect(), to: null, t0: now() - 5000, r0: ART_R, r1: ART_R };
     }
-    this.kick();
+    if (this.arrange.isOpen) this.buildArrange();
   }
 
   kick(): void {
@@ -668,6 +706,10 @@ export class WallView {
   }
 
   private frame = (ts: number): void => {
+    // 定时器只唤醒帧循环，分组、滚动位置和卡片坐标在同一帧更新。
+    if (this.ratingReflowDue && this.phase === 'open') {
+      this.relayout(true, this.target() ?? this.centerIndex());
+    }
     this.raf = 0;
     if (this.phase === 'closed') return;
     const dt = this.last ? Math.min(1 / 30, Math.max(0.001, (ts - this.last) / 1000)) : 1 / 60;
@@ -698,8 +740,12 @@ export class WallView {
     const L = this.L;
     if (!L) return false;
     this.inner.style.transform = `translate3d(0, ${-Math.round(this.scroll * 100) / 100}px, 0)`;
-    const want = new Set(visibleItems(L, this.scroll, this.vh, this.vh * MOUNT_MARGIN));
-    for (const i of this.anims.keys()) want.add(i);
+    const mounted = visibleItems(L, this.scroll, this.vh, this.vh * MOUNT_MARGIN);
+    const want = new Set(mounted);
+    for (const i of this.anims.keys()) {
+      if (this.phase === 'leaving') want.add(i);
+      else if (!want.has(i)) this.anims.delete(i);
+    }
     for (const [i, c] of this.cards) {
       if (!want.has(i)) {
         this.release(c);
@@ -717,9 +763,10 @@ export class WallView {
       }
       if (this.placeCard(c, b, tnow)) animating = true;
     }
-    this.updateRail();
+    const center = centerItem(L, this.scroll, this.vh, mounted);
+    this.updateRail(center);
     if (this.renderPeek(tnow)) animating = true;
-    this.requestThumbs();
+    if (center !== null) this.requestThumbs(center, mounted);
     return animating;
   }
 
@@ -740,8 +787,7 @@ export class WallView {
         if (!live) o = 0;
       } else {
         const s = this.sp(a.s);
-        const p = tt <= 0 ? 0 : springAt(s, tt);
-        const done = tt > springSettle(s, 0.004);
+        const { progress: p, done } = springFrame(s, tt);
         if (a.kind === 'enter') {
           const k = clamp(p, 0, 1.2);
           o = clamp(k * 1.25, 0, 1);
@@ -762,6 +808,7 @@ export class WallView {
         }
         if (done && this.phase !== 'leaving') {
           this.anims.delete(c.i);
+          z = '';
           c.node.classList.remove('is-fly');
         } else live = !done || this.phase === 'leaving';
       }
@@ -801,6 +848,7 @@ export class WallView {
   }
 
   private release(c: Card): void {
+    window.clearTimeout(Number(c.node.dataset.bump ?? 0));
     c.node.remove();
     c.node.classList.remove('is-sel', 'is-focus', 'is-peeked', 'is-fly', 'is-bump');
     c.pos.set('opacity', '');
@@ -815,12 +863,14 @@ export class WallView {
     const key = artKey(w, src);
     if (key !== c.key) {
       c.key = key;
-      fillArt(c.canvas, w, src);
+      fillArt(c.canvas, w, src, () => {
+        if (src && c.key === key && this.works[c.i] === w) this.host.artError(w.id, false, src);
+      });
     }
     const s = this.host.seriesOf(w);
     const title = displayTitle(w);
     const r = clampRating(w.rating);
-    const capKey = `${title}|${s.color}|${r}|${w.date}`;
+    const capKey = `${lang()}|${title}|${s.color}|${r}|${w.date}`;
     if (capKey !== c.capKey) {
       c.capKey = capKey;
       c.dot.set('background', s.color);
@@ -830,12 +880,10 @@ export class WallView {
     }
   }
 
-  private requestThumbs(): void {
+  private requestThumbs(center: number, vis: number[]): void {
     const L = this.L;
-    if (!L) return;
-    const vis = visibleItems(L, this.scroll, this.vh, this.vh * 0.5);
-    const c = centerItem(L, this.scroll, this.vh) ?? 0;
-    const key = `${vis.length}:${vis[0]}:${vis[vis.length - 1]}:${c}:${this.peek}`;
+    if (!L || this.phase !== 'open') return;
+    const key = `${vis.join(',')}:${center}:${this.peek}`;
     if (key === this.wantKey) return;
     this.wantKey = key;
     const cy = this.scroll + this.vh / 2;
@@ -844,12 +892,12 @@ export class WallView {
       return Math.abs(pa.y + pa.h / 2 - cy) - Math.abs(pb.y + pb.h / 2 - cy);
     });
     if (this.peek !== null) list.unshift(this.peek);
-    this.host.wantThumbs(c, list);
+    this.host.wantThumbs(center, list);
   }
 
-  private updateRail(): void {
+  private updateRail(i: number | null): void {
     const L = this.L!;
-    const H = this.railTrack.clientHeight;
+    const H = this.railHeight;
     const g = railThumb(H, this.vh, L.height, this.scroll);
     this.railThumbEl.set('height', `${g.size}px`);
     this.railThumbEl.set('transform', `translateY(${Math.round(g.top * 10) / 10}px)`);
@@ -858,7 +906,6 @@ export class WallView {
     if (!this.bubbleOn) return;
     const c = g.top + g.size / 2;
     this.railBubble.style.top = `${c}px`;
-    const i = this.centerIndex();
     const text = i === null ? '' : this.bubbleText(i);
     if (this.railBubble.dataset.t !== text) {
       this.railBubble.dataset.t = text;
@@ -946,13 +993,13 @@ export class WallView {
     };
     this.rail.addEventListener('pointerup', up);
     this.rail.addEventListener('pointercancel', up);
+    this.rail.addEventListener('lostpointercapture', up);
     thumb.addEventListener('pointerenter', () => {
       if (this.phase === 'open') this.showBubble();
     });
     thumb.addEventListener('pointerleave', () => {
       if (!this.railDrag) this.hideBubble(250);
     });
-    this.rail.addEventListener('wheel', this.onWheel, { passive: false });
   }
 
   private bindPointer(): void {
@@ -1013,6 +1060,7 @@ export class WallView {
     };
     root.addEventListener('pointerup', up);
     root.addEventListener('pointercancel', up);
+    root.addEventListener('lostpointercapture', up);
     root.addEventListener('pointerleave', () => {
       this.hover = null;
     });
@@ -1059,7 +1107,6 @@ export class WallView {
     this.relayout(true, anchor);
     this.showMeter();
     if (this.arrange.isOpen) this.buildArrange();
-    this.kick();
   }
 
   private showMeter(): void {
@@ -1077,20 +1124,15 @@ export class WallView {
     if (o === 'random' && this.settings.order === 'random') this.seed = Math.floor(Math.random() * 1e9);
     this.settings.order = o;
     this.save();
-    this.groups = [];
     const anchor = o === 'time' || o === 'timeDesc' ? this.centerIndex() : null;
-    if (anchor === null) this.scroll = this.scrollT = 0;
-    this.relayout(true, anchor);
-    this.kick();
+    this.relayout(true, anchor, 0);
   }
 
   private setMonthHeads(on: boolean): void {
     if (on === this.settings.monthHeads) return;
     this.settings.monthHeads = on;
     this.save();
-    this.groups = [];
     this.relayout(true, this.centerIndex());
-    this.kick();
   }
 
   private buildArrange(): void {
@@ -1142,7 +1184,6 @@ export class WallView {
       el('div', { class: 'menu-divider', role: 'separator' }),
       month,
       cols,
-      el('p', { class: 'wall-arrange-note' }, [t('wall.zoomNote')]),
     );
     if (focusRole) {
       const again = [...this.arrangePanel.querySelectorAll<HTMLElement>('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === focusRole);
@@ -1209,10 +1250,10 @@ export class WallView {
     if (!list.length) return;
     this.host.rate(list, n);
     const ids = new Set(list.map((w) => w.id));
-    for (const c of this.cards.values()) {
-      if (!ids.has(this.works[c.i]?.id ?? '')) continue;
-      c.node.classList.remove('is-bump');
-      void c.node.offsetWidth;
+    const affected = [...this.cards.values()].filter((c) => ids.has(this.works[c.i].id));
+    for (const c of affected) c.node.classList.remove('is-bump');
+    if (affected.length) void this.inner.offsetWidth;
+    for (const c of affected) {
       c.node.classList.add('is-bump');
       window.clearTimeout(Number(c.node.dataset.bump ?? 0));
       c.node.dataset.bump = String(window.setTimeout(() => c.node.classList.remove('is-bump'), 1400));
@@ -1264,7 +1305,7 @@ export class WallView {
   private peekProgress(tnow: number): number {
     const a = this.peekAnim;
     if (!a) return 1;
-    return springAt(this.sp(spring.magnify), (tnow - a.t0) / 1000);
+    return springFrame(this.sp(spring.magnify), (tnow - a.t0) / 1000).progress;
   }
 
   private peekTarget(i: number): Rect {
@@ -1287,6 +1328,7 @@ export class WallView {
     const b = this.L.boxes.get(i);
     if (!b) return;
     this.arrange.close(false);
+    if (this.closing !== null) this.finishClosePeek();
     this.peek = i;
     this.peekKey = '';
     this.peekAnim = { from: this.slotRect(b), to: null, t0: now(), r0: TILE_R, r1: ART_R };
@@ -1312,20 +1354,26 @@ export class WallView {
     this.hint.classList.remove('is-shown');
     this.host.peekChanged(null);
     const b = this.L?.boxes.get(i);
+    this.closing = i;
     if (instant || !b) {
-      this.peekAnim = null;
-      this.peekEl.classList.remove('is-shown');
-      this.peekEl.replaceChildren();
-      this.cards.get(i)?.node.classList.remove('is-peeked');
+      this.finishClosePeek();
       return;
     }
     while (this.peekEl.children.length > 1) this.peekEl.firstElementChild!.remove();
     this.peekAnim = { from, to: null, t0: now(), r0: ART_R, r1: TILE_R };
-    this.closing = i;
     this.kick();
   }
 
   private closing: number | null = null;
+
+  private finishClosePeek(): void {
+    if (this.closing !== null) this.cards.get(this.closing)?.node.classList.remove('is-peeked');
+    this.closing = null;
+    this.peekAnim = null;
+    this.peekEl.classList.remove('is-shown');
+    this.peekEl.replaceChildren();
+    this.peekKey = '';
+  }
 
   private stepPeek(dir: 1 | -1): void {
     const L = this.L;
@@ -1357,26 +1405,29 @@ export class WallView {
     const same = this.peekKey.startsWith(`${w.id}|`);
     this.peekKey = key;
     const layer = el('div', { class: 'wall-peek-art art-canvas' });
-    fillArt(layer, w, src);
+    const original = src !== w.thumb;
+    fillArt(layer, w, src, () => {
+      if (src && this.peekEl.lastElementChild === layer) this.host.artError(w.id, original, src);
+    });
     const old = this.peekEl.lastElementChild as HTMLElement | null;
     this.peekEl.append(layer);
     if (!old) return;
+    // 连续翻图时，过期的加载和动画回调不能移除后来的图片。
+    const dropPrevious = () => {
+      if (this.peekEl.lastElementChild !== layer) return;
+      while (layer.previousElementSibling) layer.previousElementSibling.remove();
+    };
     if (same && !fresh) {
       const img = layer.querySelector('img');
-      const drop = () => {
-        for (const x of [...this.peekEl.children]) if (x !== layer) x.remove();
-      };
-      if (img && !img.complete) img.addEventListener('load', drop, { once: true });
-      else drop();
+      if (img && !img.complete) img.addEventListener('load', dropPrevious, { once: true });
+      else dropPrevious();
       return;
     }
     const an = layer.animate(
       [{ opacity: 0, transform: `translateX(${dir * 36}px)` }, { opacity: 1, transform: 'none' }],
       { duration: this.reduced ? 1 : 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
     );
-    an.onfinish = () => {
-      for (const x of [...this.peekEl.children]) if (x !== layer) x.remove();
-    };
+    an.onfinish = dropPrevious;
   }
 
   private renderPeek(tnow: number): boolean {
@@ -1390,7 +1441,7 @@ export class WallView {
       : this.peekTarget(this.peek ?? 0));
     const s = this.sp(spring.magnify);
     const tt = (tnow - a.t0) / 1000;
-    const p = springAt(s, tt);
+    const { progress: p, done } = springFrame(s, tt);
     const x = lerp(a.from.x, target.x, p), y = lerp(a.from.y, target.y, p);
     const w = Math.max(1, lerp(a.from.w, target.w, p)), h = Math.max(1, lerp(a.from.h, target.h, p));
     const st = this.peekEl.style;
@@ -1398,13 +1449,8 @@ export class WallView {
     st.width = `${Math.round(w * 10) / 10}px`;
     st.height = `${Math.round(h * 10) / 10}px`;
     st.setProperty('--wall-r', `${lerp(a.r0, a.r1, clamp(p, 0, 1))}px`);
-    const done = tt > springSettle(s, 0.004);
     if (done && this.closing !== null && this.peek === null) {
-      this.cards.get(this.closing)?.node.classList.remove('is-peeked');
-      this.closing = null;
-      this.peekAnim = null;
-      this.peekEl.classList.remove('is-shown');
-      this.peekEl.replaceChildren();
+      this.finishClosePeek();
       return false;
     }
     if (done && a.to && this.phase === 'open') {
@@ -1451,7 +1497,7 @@ export class WallView {
     const from = this.focus ?? this.hover;
     if (from === null || !L.boxes.has(from)) {
       const vis = visibleItems(L, this.scroll + 70, this.vh - 160, 0);
-      const first = vis.length ? vis.reduce((a, b) => (L.order.indexOf(a) < L.order.indexOf(b) ? a : b)) : L.order[0];
+      const first = vis[0] ?? L.order[0];
       if (first !== undefined) this.setFocus(first);
       return;
     }

@@ -513,7 +513,6 @@ export const it: Record<MessageKey, string> = {
   'wall.fewer': 'Meno colonne',
   'wall.more': 'Più colonne',
   'wall.arrange': 'Disposizione',
-  'wall.zoomNote': 'Puoi anche tenere premuto Ctrl e scorrere, o pizzicare sul touchpad',
   'wall.peek': 'Anteprima',
   'wall.keySpace': 'Spazio',
   'wall.keyEnter': 'Invio',

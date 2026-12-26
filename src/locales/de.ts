@@ -513,7 +513,6 @@ export const de: Record<MessageKey, string> = {
   'wall.fewer': 'Weniger Spalten',
   'wall.more': 'Mehr Spalten',
   'wall.arrange': 'Anordnen',
-  'wall.zoomNote': 'Auch mit gedrückter Strg-Taste und Mausrad oder durch Zusammenziehen auf dem Touchpad',
   'wall.peek': 'Vorschau',
   'wall.keySpace': 'Leertaste',
   'wall.keyEnter': 'Eingabe',

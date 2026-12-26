@@ -513,7 +513,6 @@ export const ko: Record<MessageKey, string> = {
   'wall.fewer': '열 줄이기',
   'wall.more': '열 늘리기',
   'wall.arrange': '정렬',
-  'wall.zoomNote': 'Ctrl을 누른 채 휠을 돌리거나 트랙패드에서 핀치해도 됩니다',
   'wall.peek': '미리 보기',
   'wall.keySpace': 'Space',
   'wall.keyEnter': 'Enter',

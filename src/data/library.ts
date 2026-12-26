@@ -185,6 +185,7 @@ export function mergeScan(
     const swatches = changed ? undefined : unpackSwatches(prev?.swatches);
     saved.works[it.path] = {
       ...prev,
+      color: changed ? undefined : prev?.color,
       swatches: swatches ? packSwatches(swatches) : undefined,
       series: sid,
       mtime: it.mtime,
@@ -197,12 +198,14 @@ export function mergeScan(
     const w: Work = {
       id: it.path,
       path: it.path,
+      mtime: it.mtime,
+      size: it.size,
       title: it.title,
       fileName: it.fileName,
       date: it.date ?? formatLocalDate(it.mtime),
       ts: it.ts,
       series: sid,
-      bg: prev?.color ?? color['color-chip'],
+      bg: saved.works[it.path].color ?? color['color-chip'],
       width: it.width,
       height: it.height,
     };

@@ -61,24 +61,31 @@ export class LibraryService {
   }
 
   async rescan(): Promise<ScanOutcome> {
-    const set = this.current;
-    const r = await scanSources(set.library.sources, knownMeta(set.library));
+    return this.scan(this.current, []);
+  }
+
+  // 扫描期间界面和自动保存仍属于原预览集。调用方确认结果仍有效后再切换。
+  async import(add: Source[], targetSetId: string): Promise<ScanOutcome | null> {
+    const target = this.sets.find((s) => s.id === targetSetId);
+    if (!target) return null;
+    const result = await this.scan(target, add);
+    return this.sets.includes(target) ? result : null;
+  }
+
+  private async scan(set: PreviewSet, add: Source[]): Promise<ScanOutcome> {
+    const staged = { ...set.library, sources: [...set.library.sources] };
+    if (add.length) addSources(staged, add);
+    const r = await scanSources(staged.sources, knownMeta(set.library));
+    if (add.length) addSources(set.library, add);
+    const back = add.length ? restoreRemoved(set.library, add) : [];
     const m = mergeScan(set.library, r.items);
+    if (back.length) {
+      const have = new Set(m.lib.works.map((w) => w.id));
+      m.added = m.added.concat(back.filter((id) => have.has(id)));
+    }
     set.count = m.lib.works.length;
     this.persist();
     return { ...m, missing: r.missing };
-  }
-
-  async import(add: Source[], targetSetId: string): Promise<ScanOutcome> {
-    setCurrent(this.data, targetSetId);
-    addSources(this.saved, add);
-    const back = restoreRemoved(this.saved, add);
-    const r = await this.rescan();
-    if (back.length) {
-      const have = new Set(r.lib.works.map((w) => w.id));
-      r.added = [...r.added, ...back.filter((id) => have.has(id))];
-    }
-    return r;
   }
 
   removeWorks(ids: readonly string[], lib: Library): void {

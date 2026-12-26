@@ -26,6 +26,8 @@ export interface Work {
   bg: string;
   shapes?: Shape[];
   path?: string;
+  mtime?: number;
+  size?: number;
   fileName?: string;
   raw?: string;
   width?: number;

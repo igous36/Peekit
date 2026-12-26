@@ -6003,13 +6003,6 @@ html.is-native-alpha .ref {
   font: 400 13px/1 var(--font-family-mono);
 }
 
-.wall-arrange-note {
-  margin: 0;
-  padding: 2px 14px 8px;
-  font: var(--font-caption);
-  color: var(--color-text-secondary);
-}
-
 .wall-count {
   margin-left: 4px;
   font: 400 12px/1 var(--font-family-mono);

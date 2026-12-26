@@ -2,6 +2,7 @@
 
 import { clamp } from './math';
 import { monthKey } from './months';
+import { clampRating, MAX_RATING } from './rating';
 import type { Spring } from './springs';
 
 export type WallOrder = 'time' | 'timeDesc' | 'series' | 'rating' | 'random';
@@ -19,6 +20,7 @@ export const WALL_WIDEST = 0.42;
 export const WALL_MAX_COLS = 12;
 export const RAIL_MIN_THUMB = 36;
 export const RAIL_LABEL_GAP = 24;
+const COLUMN_TOLERANCE = 1;
 
 export interface WallSettings {
   order: WallOrder;
@@ -113,15 +115,10 @@ export function wallGroups(
     return keys.map((id) => ({ key: `s:${id}`, kind: 'series' as const, series: id, items: by.get(id)! }));
   }
   if (order === 'rating') {
-    const out: WallGroup[] = [];
-    for (const r of [5, 4, 3, 2, 1, 0]) {
-      const items: number[] = [];
-      works.forEach((w, i) => {
-        if (clamp(Math.round(w.rating ?? 0), 0, 5) === r) items.push(i);
-      });
-      if (items.length) out.push({ key: `r:${r}`, kind: 'rating', rating: r, items });
-    }
-    return out;
+    const byRating = Array.from({ length: MAX_RATING + 1 }, (): number[] => []);
+    works.forEach((w, i) => byRating[clampRating(w.rating)].push(i));
+    return byRating.map((items, rating): WallGroup => ({ key: `r:${rating}`, kind: 'rating', rating, items }))
+      .filter((g) => g.items.length).reverse();
   }
   const list = Array.from({ length: n }, (_, i) => (order === 'timeDesc' ? n - 1 - i : i));
   if (!monthHeads) return [{ key: 'all', kind: 'all', items: list }];
@@ -190,7 +187,7 @@ export function wallLayout(
     const ch = new Array<number>(cols).fill(y);
     for (const i of g.items) {
       let c = 0;
-      for (let k = 1; k < cols; k++) if (ch[k] < ch[c] - 1) c = k;
+      for (let k = 1; k < cols; k++) if (ch[k] < ch[c] - COLUMN_TOLERANCE) c = k;
       const h = colW * boxRatio(aspectOf(i));
       boxes.set(i, { x: padX + c * (colW + gap), y: ch[c], w: colW, h, col: c });
       order.push(i);
@@ -223,17 +220,28 @@ export function rubberScroll(s: number, maxScroll: number, viewH: number): numbe
 export function visibleItems(l: WallLayout, scroll: number, viewH: number, margin = 0): number[] {
   const top = scroll - margin, bot = scroll + viewH + margin;
   const out: number[] = [];
-  for (const i of l.order) {
+  // 最短列优先，列高相差 1px 以内时靠左。二分时多留这 1px 和一张最高卡片，
+  // 跳过上方整段，边界再用实际卡片高度判断。
+  const start = top - l.colW * WALL_TALLEST - COLUMN_TOLERANCE;
+  let lo = 0, hi = l.order.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (l.boxes.get(l.order[mid])!.y < start) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let k = lo; k < l.order.length; k++) {
+    const i = l.order[k];
     const b = l.boxes.get(i)!;
+    if (b.y > bot + COLUMN_TOLERANCE) break;
     if (b.y + b.h >= top && b.y <= bot) out.push(i);
   }
   return out;
 }
 
-export function centerItem(l: WallLayout, scroll: number, viewH: number): number | null {
+export function centerItem(l: WallLayout, scroll: number, viewH: number, items: readonly number[] = l.order): number | null {
   const cy = scroll + viewH / 2, cx = l.width / 2;
   let best: number | null = null, bd = Infinity;
-  for (const i of l.order) {
+  for (const i of items) {
     const b = l.boxes.get(i)!;
     const d = Math.abs(b.y + b.h / 2 - cy) + Math.abs(b.x + b.w / 2 - cx) * 0.3;
     if (d < bd) {
@@ -322,7 +330,7 @@ export function railMarks(
   viewH: number,
 ): RailMark[] {
   const at = (y: number) => railAt(y + viewH * 0.12, trackH, viewH, l.height);
-  const top = (items: readonly number[]) => Math.min(...items.map((i) => l.boxes.get(i)?.y ?? Infinity));
+  const top = (items: readonly number[]) => l.boxes.get(items[0])!.y;
   const raw: (RailMark & { pri: number })[] = [];
   if (order === 'series' || order === 'rating') {
     groups.forEach((g, gi) => {
@@ -333,17 +341,15 @@ export function railMarks(
       raw.push({ at: (a + b) / 2, kind: 'group', group: gi, pri: 2 });
     });
   } else if (order === 'time' || order === 'timeDesc') {
-    const months = new Map<string, number[]>();
+    const months = new Map<string, number>();
     for (const i of l.order) {
       const m = monthKey(works[i].date);
       if (!m) continue;
-      const list = months.get(m);
-      if (list) list.push(i);
-      else months.set(m, [i]);
+      months.set(m, Math.min(months.get(m) ?? Infinity, l.boxes.get(i)!.y));
     }
     let run = -Infinity, first = true;
-    for (const [m, items] of months) {
-      const y = Math.max(run, top(items));
+    for (const [m, firstY] of months) {
+      const y = Math.max(run, firstY);
       run = y;
       const month = Number(m.slice(5, 7)), year = m.slice(0, 4);
       const isYear = first || (order === 'time' ? month === 1 : month === 12);
@@ -366,7 +372,7 @@ export function railSegments(
   viewH: number,
 ): { from: number; to: number; group: number }[] {
   const at = (y: number) => railAt(y + viewH * 0.12, trackH, viewH, l.height);
-  const starts = groups.map((g) => (g.items.length ? Math.min(...g.items.map((i) => l.boxes.get(i)?.y ?? Infinity)) : Infinity));
+  const starts = groups.map((g) => l.boxes.get(g.items[0])?.y ?? Infinity);
   return groups.map((_, gi) => ({
     from: gi === 0 ? 0 : at(starts[gi]),
     to: gi === groups.length - 1 ? trackH : at(starts[gi + 1]),
@@ -399,6 +405,12 @@ export function springSettle(s: Spring, eps = 0.002): number {
 }
 
 export const easeIn = (t: number): number => clamp(t, 0, 1) ** 2;
+
+// 最后一帧必须精确落在目标位置，不能把弹簧的相对误差留给下一次输入。
+export function springFrame(s: Spring, seconds: number): { progress: number; done: boolean } {
+  const done = seconds >= springSettle(s, 0.004);
+  return { progress: done ? 1 : springAt(s, seconds), done };
+}
 
 export function rippleDelay(dist: number): number {
   return 50 + Math.min(380, dist * 0.42);

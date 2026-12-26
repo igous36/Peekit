@@ -513,7 +513,6 @@ export const ar: Record<MessageKey, string> = {
   'wall.fewer': 'أعمدة أقل',
   'wall.more': 'أعمدة أكثر',
   'wall.arrange': 'الترتيب',
-  'wall.zoomNote': 'يمكنك أيضًا الضغط على Ctrl مع التمرير، أو القرص على لوحة اللمس',
   'wall.peek': 'معاينة',
   'wall.keySpace': 'مسافة',
   'wall.keyEnter': 'Enter',
