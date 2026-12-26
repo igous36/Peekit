@@ -4,8 +4,8 @@
 
 # Peekit（画师本地图像浏览器 & 情绪板）
 
-**为画师定制的本地全能桌面图像浏览器：时间轴浏览、情绪板、置顶参考小窗、画面自检、创作日历与离线 AI 搜索。**<br/>
-Local-first image viewer, moodboard, reference overlay & portfolio exporter crafted for illustrators
+**为画师定制的本地全能桌面图像浏览器：时间轴与瀑布浏览、情绪板、置顶参考小窗、画面自检、创作日历与离线 AI 搜索。**<br/>
+Local-first image viewer, gallery wall, moodboard, reference overlay & portfolio exporter crafted for illustrators
 
 [![release](https://img.shields.io/github/v/release/igous36/Peekit?include_prereleases&label=release&style=flat-square&color=blue)](../../releases)
 [![downloads](https://img.shields.io/github/downloads/igous36/Peekit/total?label=downloads&style=flat-square&color=informational)](../../releases)
@@ -24,7 +24,8 @@ Local-first image viewer, moodboard, reference overlay & portfolio exporter craf
 
 | 模块 | 核心亮点 |
 | --- | --- |
-| **时间轴与系列浏览** | 弹簧物理与惯性吸附、卡片原比例一致视觉分量；向下拉远看全系列、向上/滚轮丝滑进入深色全屏 |
+| **时间轴与系列浏览** | 弹簧物理与惯性吸附、卡片原比例一致视觉分量；支持鼠标和触摸板手势，向下拉远看全系列、向上/滚轮进入深色全屏 |
+| **瀑布浏览** | 多列作品墙、可调列数、时间/系列/评分/随机排序；快速预览、多选、批量评分及整理，与时间轴无缝切换 |
 | **情绪板（参考板）** | 拖起图像即放即建、贴边自动对齐与成组、右键紧凑排列/合并分组；内置便签、箭头、直线、四档画笔与吸色 |
 | **置顶参考小窗** | 任意作品或整块情绪板弹出置顶叠在绘画软件上方；支持半透明调节、鼠标穿透、翻转、旋转、灰度与锁定 |
 | **画面自检 & 前后对比** | 全视图一键水平翻转 / 灰度 / 模糊检查；支持与重绘版配对，同步缩放进行并排、分割线与叠加对比 |
@@ -41,12 +42,21 @@ Local-first image viewer, moodboard, reference overlay & portfolio exporter craf
 - 向下拖动（或按 `↓`）拉远镜头，查看同系列的全部作品。
 - 向上拖动或滚轮放大单幅作品，继续放大（或双击 / `F11`）进入深色背景全屏，滚轮以光标为中心缩放，可拖动平移。
 - 卡片按作品原比例显示，竖幅、方幅、横幅视觉分量一致。
+- 支持触摸板拖动、滑动与捏合，针对翻页和惯性滚动进行了适配。
+
+### 瀑布浏览
+- 点击左上角 Peekit 字标或按 `W` 切换到瀑布视图；支持大批量作品的多列布局和缩略图按需加载。
+- 滚轮或触摸板滚动浏览，`Ctrl+滚轮` 或触摸板捏合调整列数，也可在排列菜单中直接调整。
+- 支持按时间正序 / 倒序、系列、评分或随机排列；时间排序下可显示月份标题。
+- 单击作品或按空格预览，方向键切换作品；预览时按 `Enter` 返回时间轴并定位当前作品。按 `W` 返回时间轴，`Esc` 可逐级收起预览或取消选择。
+- `Ctrl` 单击多选、`Shift` 单击范围选择，`Ctrl+A` 选择当前浏览列表；支持批量评分、加入情绪板、移至系列、导出或从预览集移除。
 
 ### 情绪板
 - 按住图像将其拎起，放到已有情绪板上即加入，放到空白方格上即新建。
 - 照片靠近时自动**贴边对齐**，相接的照片组成同个分组；可拖边缩放、滚轮原位放大、双击全屏，右键可将选区、分组或整块板**紧凑排列**，或合并多个分组。
 - 支持便签、箭头、直线、画笔和局部橡皮擦，四档笔刷，撤销 / 重做（`Ctrl+Z` / `Ctrl+Y`），可从照片中取色。
 - 拖动信息卡上的系列标签可整组加入；在系列视图中再向下一次，直接跳到当前作品所在的情绪板。
+- 支持情绪板水平翻转、灰度和模糊自检；右键单张图片可弹出置顶参考小窗、在浏览视图中定位，或通过本地 AI 搜索相似作品并加入情绪板。
 
 ### 评分与筛选
 - 一至五星评分（数字键 `1`–`5`），可按星级或颜色（11 个色系或任意自选色）筛选。
@@ -56,16 +66,16 @@ Local-first image viewer, moodboard, reference overlay & portfolio exporter craf
 ### 自检与参考小窗
 - **水平翻转（`H`）、灰度（`G`）、模糊（`B`）**，常规视图、放大和全屏下均可使用。
 - **前后对比**：将作品与另一幅（如重绘版）配对，支持并排、分割线和叠加三种方式，缩放同步。
-- **置顶小窗**：将任意作品或情绪板叠在绘画软件上方；支持**半透明**（`Alt+滚轮` 调节）、**鼠标穿透**（`Alt+T` 恢复）、水平/垂直翻转、旋转、灰度、实际大小/适应窗口和锁定；右键可单独置顶单张图片或在浏览视图中定位。
+- **置顶小窗**：将任意作品或情绪板叠在绘画软件上方；支持**半透明**（`Alt+滚轮` 调节）、**鼠标穿透**（`T` 开启、`Alt+T` 恢复）、水平/垂直翻转、旋转、灰度、实际大小/适应窗口和锁定；右键可单独置顶单张图片或在浏览视图中定位。
 
 ### 创作日历、导出与 AI 搜索
 - **创作日历**：热力图、每月作品数、年度色彩和最长连续天数，可导出为图片。
 - **导出**：全部作品、筛选结果或任意系列可导出为**长图、网格、拼贴或 PDF 作品集**；情绪板按画布原样导出。
-- **AI 搜索（可选）**：自然语言描述搜图（支持全部界面语言）与**以图找相似**，结果可直接筛选时间轴；在偏好设置中按需下载或删除本地 SigLIP 2 模型。
+- **AI 搜索（可选）**：自然语言描述搜图（支持全部界面语言）与**以图找相似**，结果可直接筛选时间轴；情绪板照片也可作为相似搜索的参考图，将匹配作品添加到板中。在偏好设置中按需下载或删除本地 SigLIP 2 模型。
 
 ### 作品库与定制项
 - 支持导入单图或整个文件夹（菜单/拖放），启动时或按 `F5` 自动重扫；同名 RAW + JPG 自动合并视为一件作品。
-- 多作品集独立管理，支持新建、重命名、复制、删除，`Ctrl` / `Shift` 多选后右键合并；日期依次取自 EXIF、XMP 和文件修改时间，从旧到新排列。
+- 多作品集独立管理，支持新建、重命名、复制、删除，`Ctrl` / `Shift` 多选后右键合并；较长的预览集与情绪板菜单默认折叠，可按需展开。日期依次取自 EXIF、XMP 和文件修改时间，从旧到新排列。
 - 浅色 / 深色 / 跟随系统外观，内置 12 种界面语言（简繁中文、英、日、韩、法、德、俄、西、意、葡、阿），遵循系统「减少动态效果」设置，支持自定义滚轮行为。
 - **自动更新**：启动时检查 GitHub 新版本并在 `☰` 菜单提示，一键下载签名安装包并重启更新。
 - 可作为 [Artikit](https://github.com/igous36/Artikit) 家族成员联动使用，在 Artikit 主页展示 Peekit 小组件，也可完全独立运行。
@@ -77,10 +87,15 @@ Local-first image viewer, moodboard, reference overlay & portfolio exporter craf
 | 快捷键 | 作用 |
 | --- | --- |
 | `↓` / 双击 / `F11` | 拉远查看系列 / 进出深色全屏 |
+| `W` | 切换时间轴与瀑布浏览 |
+| `Ctrl + 滚轮` / 触摸板捏合 | 瀑布浏览中调整列数 |
+| 空格 / 方向键 / `Enter` | 瀑布浏览中预览 / 切换作品 / 从预览定位至时间轴 |
+| `Ctrl` / `Shift` 单击 / `Ctrl + A` | 瀑布浏览中多选 / 范围选 / 全选 |
+| `0` – `5` | 瀑布浏览中清除评分 / 单幅或批量评分 |
 | `H` / `G` / `B` | 画面自检：水平翻转 / 灰度 / 模糊 |
 | `1` – `5` | 给当前作品打 1–5 星评分 |
 | `Ctrl + K` | 打开全局命令面板 |
-| `Alt + 滚轮` / `Alt + T` | 调节参考小窗透明度 / 恢复鼠标穿透 |
+| `Alt + 滚轮` / `T` / `Alt + T` | 调节参考小窗透明度 / 开启鼠标穿透 / 恢复操作 |
 | `Ctrl + Z` / `Ctrl + Y` | 情绪板撤销 / 重做 |
 | `F5` | 重新扫描已导入文件夹 |
 
@@ -121,7 +136,7 @@ scripts           签名发布构建
 ## 本地开发
 
 <details>
-<summary>点击展开开发、测试、性能检查与签名发布命令</summary>
+<summary>点击展开开发、测试、CI 构建与签名发布命令</summary>
 
 ### 环境要求
 - Node.js 18+、Rust（stable）及 [Tauri 依赖](https://tauri.app/start/prerequisites/)（Windows：Microsoft C++ Build Tools 与 WebView2）
@@ -135,21 +150,26 @@ npm run tauri dev
 ```
 单独运行 `npm run dev` 会在浏览器中打开界面并载入内置示例数据，适合调整布局（导入功能仅桌面端可用）。
 
-### 测试与性能检查
+### 测试与构建检查
 ```bash
 npm test                                          # 前端单元测试（Vitest）
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust 单元测试
+npm run build                                    # TypeScript 类型检查与前端构建
 ```
-设置环境变量 `PEEKIT_PERF=1` 启动应用，会自动执行约一分钟的拖动、甩动和缩放，在终端输出帧时间统计后退出；`PEEKIT_PERF=board` 对 200、1,000、2,500 张照片的情绪板做同样测试。两者都不会改动已保存的作品库。
 
 ### 构建与签名发布
+
+正式发行使用 [GitHub Actions](https://github.com/igous36/Peekit/actions/workflows/release-build.yml) 中的 Windows 发行构建工作流：运行前端测试、生成 NSIS / MSI 安装包及 `build-info.json`，记录版本、构建号和提交。软件关于页和 Release 标题显示 `0.3.0 (Build 1)`，Git Tag 仍使用 `v0.3.0`，Build 编号由工作流运行次数自动分配。
+
+本地开发可运行以下命令：
 ```bash
 npm run tauri build   # 生成安装包（Windows 为 MSI / NSIS），不带更新签名
-npm run release       # 签名构建，并生成 src-tauri/target/release/bundle/latest.json
+npm run release       # 本地签名构建，并生成 src-tauri/target/release/bundle/latest.json
 ```
+正式发行应下载并校验通过 CI 的安装包，在本地使用 Tauri 更新签名密钥签名，再生成 `latest.json`（`npm run release -- --skip-build --notes RELEASE_NOTES.md`），避免重新编译不同的构建产物。
 更新签名私钥不在仓库中（默认 `~/.tauri/peekit-updater.key`，公钥在 `src-tauri/tauri.conf.json`）。私钥丢失后已安装的版本将无法更新，请妥善备份。
 
-将 NSIS 安装包、MSI 和 `latest.json` 上传到 GitHub Release 并设为最新版，应用读取 `releases/latest/download/latest.json`。同一份 `latest.json` 也要上传到 `beta` Release（`gh release upload beta latest.json --clobber`），测试版会优先检查 `releases/download/beta/latest.json`。
+将 NSIS 安装包、MSI、`latest.json`、签名文件和 `build-info.json` 上传到对应 GitHub Release，验证文件哈希及 Tag 对应的构建提交后设为最新版。应用读取 `releases/latest/download/latest.json`；确认测试通道同步时，将同一份清单更新到专用 `beta` Release（`releases/download/beta/latest.json`），旧发行资产保持不变。
 
 发布前可用旧版本设置 `PEEKIT_UPDATE_PROBE=download` 启动：检查、下载并校验更新，逐步输出到终端但不安装（`check` 仅检查，`install` 直接安装）。
 
