@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { UNASSIGNED_COLOR, color } from '../tokens';
 import { clampRating } from '../engine/rating';
 import { packSwatches, unpackSubjectSwatches, unpackSwatches } from '../engine/swatches';
+import { sanitizeOverride, type MonthShowcaseOverride } from '../engine/showcase';
 
 export const SAVE_VERSION = 2;
 export { UNSORTED_ID };
@@ -40,6 +41,7 @@ export interface SavedLibrary {
   series: Series[];
   folderSeries: Record<string, string>;
   works: Record<string, SavedWork>;
+  monthShowcase?: Record<string, MonthShowcaseOverride>;
 }
 
 export interface ScanItem {
@@ -73,7 +75,7 @@ export function parseSaved(raw: unknown): SavedLibrary | null {
   if (!Array.isArray(sources) || !sources.every(isSource)) return null;
   if (!Array.isArray(series) || !series.every(isSeries)) return null;
   if (!isObj(folderSeries) || !isObj(works)) return null;
-  return {
+  const out: SavedLibrary = {
     version: SAVE_VERSION,
     sources: sources.map((s) => ({ path: s.path, kind: s.kind })),
     series: series.map((s) => ({ id: s.id, name: s.name, color: s.color })),
@@ -83,6 +85,16 @@ export function parseSaved(raw: unknown): SavedLibrary | null {
     >,
     works: Object.fromEntries(Object.entries(works).filter(([, v]) => isObj(v))) as Record<string, SavedWork>,
   };
+  if (isObj(raw.monthShowcase)) {
+    const ms: Record<string, MonthShowcaseOverride> = {};
+    for (const [k, v] of Object.entries(raw.monthShowcase)) {
+      if (!/^\d{4}-\d{2}$/.test(k)) continue;
+      const ov = sanitizeOverride(v);
+      if (ov) ms[k] = ov;
+    }
+    if (Object.keys(ms).length) out.monthShowcase = ms;
+  }
+  return out;
 }
 
 export function formatLocalDate(ms: number): string {

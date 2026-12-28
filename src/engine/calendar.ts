@@ -38,6 +38,10 @@ export interface YearStats {
   year: number;
   total: number;
   days: Map<string, number[]>;
+  activity: Map<string, number>;
+  hasActivity: boolean;
+  totalMinutes: number;
+  maxActivity: number;
   months: number[];
   activeDays: number;
   streak: { days: number; from: string; to: string } | null;
@@ -54,8 +58,10 @@ export function yearStats(
   works: readonly Pick<Work, 'date' | 'ts' | 'series'>[],
   year: number,
   colorsOf: (i: number) => { hex: string; share: number }[] | null = () => null,
+  activityDays: ReadonlyMap<string, number> | null = null,
 ): YearStats {
   const days = new Map<string, number[]>();
+  const activity = new Map<string, number>();
   const months = new Array<number>(12).fill(0);
   const series = new Map<string, number>();
   const acc: { hex: string; w: number; sr: number; sg: number; sb: number }[] = [];
@@ -85,7 +91,20 @@ export function yearStats(
     }
   });
 
-  const keys = [...days.keys()].sort();
+  const prefix = `${year}-`;
+  let totalMinutes = 0;
+  let maxActivity = 0;
+  if (activityDays) {
+    for (const [k, mins] of activityDays) {
+      if (!k.startsWith(prefix) || mins <= 0) continue;
+      activity.set(k, mins);
+      totalMinutes += mins;
+      if (mins > maxActivity) maxActivity = mins;
+    }
+  }
+  const hasActivity = activity.size > 0;
+  const activeKeySet = new Set<string>([...days.keys(), ...activity.keys()]);
+  const keys = [...activeKeySet].sort();
   let streak: YearStats['streak'] = null;
   let runFrom = 0;
   for (let i = 0; i < keys.length; i++) {
@@ -109,9 +128,25 @@ export function yearStats(
   const colors = top.map((c) => ({ hex: c.hex, share: c.w / wsum }));
 
   return {
-    year, total, days, months, activeDays: days.size, streak, busiestMonth, busiestDay, colors,
+    year, total, days, activity, hasActivity, totalMinutes, maxActivity, months, activeDays: activeKeySet.size,
+    streak, busiestMonth, busiestDay, colors,
     series: [...series.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count),
   };
+}
+
+export function activityHeatLevel(
+  minutes: number,
+  workCount: number,
+  maxMinutes: number,
+  maxWorks: number,
+  hasActivity: boolean,
+): number {
+  if (!hasActivity) return heatLevel(workCount, maxWorks);
+  if (minutes > 0) {
+    const cap = Math.max(60, Math.min(240, maxMinutes));
+    return heatLevel(minutes, cap);
+  }
+  return workCount > 0 ? 1 : 0;
 }
 
 export function dayDiff(a: string, b: string): number {

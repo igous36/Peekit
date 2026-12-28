@@ -1,7 +1,7 @@
 // Tests for the creation calendar
 
 import { describe, it, expect } from 'vitest';
-import { dayDiff, heatLevel, workDay, yearGrid, yearStats, yearsOf } from './calendar';
+import { activityHeatLevel, dayDiff, heatLevel, workDay, yearGrid, yearStats, yearsOf } from './calendar';
 
 const w = (date: string, series = 's1') => ({ date, series, ts: 0 });
 
@@ -76,5 +76,25 @@ describe('创作年历', () => {
     expect(g.monthCols[0]).toBe(0);
     expect(yearGrid(2025, 7).cells[0].row).toBe(3);
     expect(yearGrid(2024, 1).cells).toHaveLength(366);
+  });
+
+  it('对接 Artikit 活跃数据：合并创作天数与最长连续天数', () => {
+    const works = [w('2026.03.05')];
+    const act = new Map<string, number>([
+      ['2026-03-03', 45],
+      ['2026-03-04', 120],
+      ['2026-03-05', 30],
+      ['2026-03-06', 60],
+      ['2025-12-31', 90],
+    ]);
+    const s = yearStats(works, 2026, () => null, act);
+    expect(s.total).toBe(1);
+    expect(s.hasActivity).toBe(true);
+    expect(s.activeDays).toBe(4);
+    expect(s.totalMinutes).toBe(255);
+    expect(s.streak).toEqual({ days: 4, from: '2026-03-03', to: '2026-03-06' });
+    expect(activityHeatLevel(0, 1, 120, 1, true)).toBe(1);
+    expect(activityHeatLevel(120, 0, 120, 1, true)).toBe(4);
+    expect(activityHeatLevel(0, 0, 120, 1, true)).toBe(0);
   });
 });

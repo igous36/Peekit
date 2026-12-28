@@ -7,7 +7,16 @@ use tauri::{AppHandle, Emitter, Manager};
 
 const ID: &str = "peekit";
 const MAX_FEED: usize = 512 * 1024;
+const MAX_ACTIVITY_FILE: u64 = 16 * 1024 * 1024;
 const VERBS: [&str; 3] = ["open-work", "open-board", "pin-work"];
+
+#[derive(Debug, Default, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtikitActivity {
+    pub lapsit_hours: Vec<(i64, u32)>,
+    pub lapsit_sessions: Vec<(i64, u64)>,
+    pub tickit_sessions: Vec<(i64, u64)>,
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Link {
@@ -152,6 +161,100 @@ fn publish(dir: &Path, cache: &Path, feed: &serde_json::Value, thumbs: &[ThumbSo
     write_atomic(&dir.join("feed.json"), &bytes).map_err(|e| e.to_string())
 }
 
+fn read_json_capped(path: &Path) -> Option<serde_json::Value> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_ACTIVITY_FILE {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn collect_activity(shared_root: &Path, lapsit_store: Option<&Path>) -> ArtikitActivity {
+    let mut out = ArtikitActivity::default();
+
+    // 1. Lapsit 活跃小时记录（shared/lapsit/feed.json）
+    if let Some(v) = read_json_capped(&shared_root.join("lapsit").join("feed.json")) {
+        if let Some(hours) = v.get("hours").and_then(|h| h.as_array()) {
+            for row in hours.iter().take(20_000) {
+                let Some(arr) = row.as_array() else { continue };
+                let (Some(h), Some(secs)) = (arr.first().and_then(|x| x.as_i64()), arr.get(2).and_then(|x| x.as_u64())) else {
+                    continue;
+                };
+                if secs > 0 {
+                    out.lapsit_hours.push((h, secs.min(3600) as u32));
+                }
+            }
+        }
+    }
+
+    // 2. 若没有 feed.json，则兜底读 Lapsit 本地录制 store 的 session.json
+    if out.lapsit_hours.is_empty() {
+        if let Some(store) = lapsit_store {
+            let artworks = store.join("artworks");
+            if let Ok(rd) = std::fs::read_dir(&artworks) {
+                for art in rd.flatten().take(500) {
+                    let sessions = art.path().join("sessions");
+                    let Ok(srd) = std::fs::read_dir(&sessions) else { continue };
+                    for ses in srd.flatten().take(200) {
+                        let Some(v) = read_json_capped(&ses.path().join("session.json")) else { continue };
+                        if let Some(intervals) = v.get("intervals").and_then(|x| x.as_array()) {
+                            let mut any = false;
+                            for iv in intervals {
+                                let (Some(a), Some(b)) = (
+                                    iv.get("start_ms").and_then(|x| x.as_i64()),
+                                    iv.get("end_ms").and_then(|x| x.as_i64()),
+                                ) else { continue };
+                                if b > a {
+                                    out.lapsit_sessions.push((a, (b - a) as u64));
+                                    any = true;
+                                }
+                            }
+                            if any {
+                                continue;
+                            }
+                        }
+                        let start = v.get("started_ms").and_then(|x| x.as_i64()).unwrap_or(0);
+                        let active = v.get("active_ms").and_then(|x| x.as_u64()).unwrap_or(0);
+                        if start > 0 && active > 0 {
+                            out.lapsit_sessions.push((start, active));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Tickit 专注记录（shared/tickit/tickit.json）
+    if let Some(v) = read_json_capped(&shared_root.join("tickit").join("tickit.json")) {
+        if let Some(recs) = v.get("recs").and_then(|r| r.as_array()) {
+            for rec in recs.iter().take(20_000) {
+                if rec.get("phase").and_then(|x| x.as_str()) != Some("focus") {
+                    continue;
+                }
+                let start = rec.get("start").and_then(|x| x.as_i64()).unwrap_or(0);
+                let actual = rec.get("actual").and_then(|x| x.as_u64()).unwrap_or(0);
+                if start > 0 && actual > 0 {
+                    out.tickit_sessions.push((start, actual));
+                }
+            }
+        }
+    }
+
+    out
+}
+
+#[tauri::command]
+pub async fn artikit_activity(app: AppHandle) -> ArtikitActivity {
+    let Some(shared) = root(&app).map(|r| r.join("shared")) else {
+        return ArtikitActivity::default();
+    };
+    let lapsit_store = app.path().local_data_dir().ok().map(|d| d.join("Artikit").join("Lapsit").join("store"));
+    tauri::async_runtime::spawn_blocking(move || collect_activity(&shared, lapsit_store.as_deref()))
+        .await
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +309,44 @@ mod tests {
         assert!(!dir.join("thumbs/ffffffffffffffff-384.webp").exists());
         assert!(dir.join("thumbs/keep.txt").exists());
         assert_eq!(std::fs::read_to_string(dir.join("feed.json")).unwrap(), r#"{"version":1}"#);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn collects_lapsit_and_tickit_activity() {
+        let base = std::env::temp_dir().join(format!("peekit-act-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let shared = base.join("shared");
+        std::fs::create_dir_all(shared.join("lapsit")).unwrap();
+        std::fs::create_dir_all(shared.join("tickit")).unwrap();
+        std::fs::write(
+            shared.join("lapsit/feed.json"),
+            r#"{"version":1,"hours":[[490000,0,1800],[490001,0,0],[490002,1,5000]]}"#,
+        ).unwrap();
+        std::fs::write(
+            shared.join("tickit/tickit.json"),
+            r#"{"v":2,"recs":[{"phase":"focus","start":1764000000000,"actual":1500000,"done":true},{"phase":"short","start":1764002000000,"actual":300000,"done":true}]}"#,
+        ).unwrap();
+        let act = collect_activity(&shared, None);
+        assert_eq!(act.lapsit_hours, vec![(490000, 1800), (490002, 3600)]);
+        assert_eq!(act.tickit_sessions, vec![(1764000000000, 1500000)]);
+        assert!(act.lapsit_sessions.is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn falls_back_to_local_lapsit_sessions_when_feed_absent() {
+        let base = std::env::temp_dir().join(format!("peekit-act-fb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let shared = base.join("shared");
+        let ses = base.join("store/artworks/art1/sessions/s1");
+        std::fs::create_dir_all(&ses).unwrap();
+        std::fs::write(
+            ses.join("session.json"),
+            r#"{"started_ms":1764000000000,"active_ms":900000,"intervals":[{"start_ms":1764000000000,"end_ms":1764000900000}]}"#,
+        ).unwrap();
+        let act = collect_activity(&shared, Some(&base.join("store")));
+        assert_eq!(act.lapsit_sessions, vec![(1764000000000, 900000)]);
         let _ = std::fs::remove_dir_all(&base);
     }
 }

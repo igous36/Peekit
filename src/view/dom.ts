@@ -4,7 +4,7 @@ import {
   ArrowDownWideNarrow, ArrowRightLeft, ArrowUpRight, CalendarDays, CaretsFromAxisDashedVertical, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2,
   Combine, Contrast, Eye, FlipVertical2, FolderPlus, ImagePlus, LocateFixed, Lock, LogOut, MousePointerClick, PictureInPicture2, Ratio, RefreshCw, RotateCw, ScanSearch, Copy, Download, Droplet, Eraser, Files, Folder, FolderInput, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
   LayoutPanelLeft, Maximize2, Menu, Minus, Moon, MousePointer2, MoveDown, MoveHorizontal, MoveUpRight, Palette, PenLine, Pencil, Pin, Plus, Redo2, Rows2, Scan, Search,
-  Settings, Shuffle, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, X, Zap,
+  Settings, Shuffle, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, User, X, Zap,
   type IconNode,
 } from 'lucide';
 
@@ -123,6 +123,7 @@ export const ICON_VIEW = Eye;
 export const ICON_REFRESH = RefreshCw;
 export const ICON_WALL = LayoutGrid;
 export const ICON_QUIT = LogOut;
+export const ICON_USER = User;
 
 export class Styled<E extends HTMLElement = HTMLElement> {
   private last: Record<string, string> = {};

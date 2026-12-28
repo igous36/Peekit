@@ -62,6 +62,14 @@ export async function pickFiles(): Promise<Source[]> {
   return list.map((path) => ({ path, kind: 'file' as const }));
 }
 
+export async function pickSingleImage(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const r = await open({ multiple: false, directory: false, filters: [{ name: t('dialog.images'), extensions: IMAGE_EXTS }] });
+  if (!r) return null;
+  return Array.isArray(r) ? (r[0] ?? null) : r;
+}
+
 export async function pickFolders(): Promise<Source[]> {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const r = await open({ multiple: true, directory: true });
@@ -267,6 +275,21 @@ export function publishArtikitFeed(feed: Record<string, unknown>, thumbs: { name
 export async function takeArtikitLink(): Promise<ArtikitLink | null> {
   if (!isTauri()) return null;
   return invoke<ArtikitLink | null>('take_artikit_link');
+}
+
+export interface ArtikitActivityRaw {
+  lapsitHours: [number, number][];
+  lapsitSessions: [number, number][];
+  tickitSessions: [number, number][];
+}
+
+export async function readArtikitActivity(): Promise<ArtikitActivityRaw | null> {
+  if (!isTauri()) return null;
+  try {
+    return await invoke<ArtikitActivityRaw>('artikit_activity');
+  } catch {
+    return null;
+  }
 }
 
 export function onArtikitLink(cb: (l: ArtikitLink) => void): void {

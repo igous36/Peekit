@@ -5,6 +5,7 @@ import type { LibraryStore } from './persist';
 import {
   addSources, knownMeta, markRemoved, mergeScan, restoreRemoved, updateSaved, type SavedLibrary, type Source,
 } from './library';
+import type { MonthShowcaseOverride } from '../engine/showcase';
 import {
   createSet, currentSet, deleteSet, duplicateSet, mergeSets, renameSet, setCurrent, type PreviewSet, type SavedSets,
 } from './sets';
@@ -139,5 +140,37 @@ export class LibraryService {
   fileInfo(id: string): { mtime: number; size: number } {
     const w = this.saved.works[id];
     return { mtime: w?.mtime ?? 0, size: w?.size ?? 0 };
+  }
+
+  monthShowcase(): Readonly<Record<string, MonthShowcaseOverride>> {
+    return this.saved.monthShowcase ?? {};
+  }
+
+  setMonthShowcase(key: string, override: MonthShowcaseOverride | null): void {
+    if (this.frozen) return;
+    if (!override) {
+      if (this.saved.monthShowcase) {
+        delete this.saved.monthShowcase[key];
+        if (!Object.keys(this.saved.monthShowcase).length) delete this.saved.monthShowcase;
+      }
+    } else {
+      this.saved.monthShowcase ??= {};
+      this.saved.monthShowcase[key] = override;
+    }
+    this.persist();
+  }
+
+  clearYearShowcase(year: number): void {
+    if (this.frozen || !this.saved.monthShowcase) return;
+    const prefix = `${year}-`;
+    let changed = false;
+    for (const k of Object.keys(this.saved.monthShowcase)) {
+      if (k.startsWith(prefix)) {
+        delete this.saved.monthShowcase[k];
+        changed = true;
+      }
+    }
+    if (!Object.keys(this.saved.monthShowcase).length) delete this.saved.monthShowcase;
+    if (changed) this.persist();
   }
 }

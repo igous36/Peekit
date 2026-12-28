@@ -47,13 +47,14 @@ import { Palette, type PaletteGroup } from './view/palette';
 import { AiSearch, type AiScopeItem } from './data/ai';
 import { AI_LIST, AI_MAX, pickRelevant, type AiQueryKind } from './engine/ai-pick';
 import { ConfirmDialog } from './view/confirm-dialog';
-import { CalendarView } from './view/calendar';
+import { CalendarView, type CalendarExportPayload } from './view/calendar';
 import { ExportView, type Saved as ExportSaved } from './view/export-view';
 import { loadExportImage } from './data/export-images';
 import { CompareViewer } from './view/compare';
 import { pairWorks, partnerOf, unpair } from './engine/compare';
-import { drawYearPoster } from './view/year-poster';
-import type { YearStats } from './engine/calendar';
+import { drawYearPoster, type LoadedPosterImage } from './view/year-poster';
+import { aggregateArtikitDays } from './engine/artikit-activity';
+import type { ExternalImagePick } from './view/showcase-picker';
 import type { SearchItem } from './engine/search';
 import { setThemePref } from './theme';
 import { toggleReduceTransparency, transparencyReduced } from './transparency';
@@ -76,7 +77,7 @@ import { nameFromSources } from './data/sets';
 import { GIF_ANIM_BUDGET, gifCandidates, gifMayAnimate, imageKind } from './data/formats';
 import {
   appVersion, assetUrl, classifyDropped, copyImage, diagnoseImage, logError, makeDisplay, makeThumbnail, onFileDrop, openExternal,
-  MINI_EDGE, openReferenceWindow, pickFiles, pickFolders, revealInFolder, saveExport, saveImageAs, scanSources, setWindowFullscreen, updaterDeps, updateProbeMode, logInfo,
+  MINI_EDGE, openReferenceWindow, pickFiles, pickFolders, pickSingleImage, readArtikitActivity, revealInFolder, saveExport, saveImageAs, scanSources, setWindowFullscreen, updaterDeps, updateProbeMode, logInfo,
   onArtikitLink, onBoardsSaved, onRefRequest, focusMainWindow, closeMainWindow, publishArtikitFeed, takeArtikitLink, type ArtikitLink,
 } from './data/tauri-io';
 import { buildFeed, findFeedBoard, findFeedWork } from './data/artikit-feed';
@@ -360,7 +361,6 @@ export class App {
     });
     this.calendar = new CalendarView({
       works: () => this.full.works,
-      setName: () => this.service.current.name,
       series: (id) => {
         const s = this.seriesById.get(id);
         return { name: s ? displayName(s) : t('series.unassigned'), color: s?.color ?? UNASSIGNED_COLOR };
@@ -378,12 +378,20 @@ export class App {
         this.toast.hide();
         this.persistSoon();
       },
+      activity: () => this.loadArtikitActivity(),
+      showcaseOverrides: () => this.service.monthShowcase(),
+      setShowcaseOverride: (key, ov) => this.service.setMonthShowcase(key, ov),
+      clearYearShowcase: (year) => this.service.clearYearShowcase(year),
+      thumbOf: (w) => this.thumbOfWork(w),
+      fileThumbOf: (f) => this.thumbOfFile(f),
+      pickExternalImage: () => this.pickExternalImage(),
+      pickAvatar: () => this.pickAvatar(),
       go: (w) => {
         this.closeCalendar();
         this.goToWork(w);
       },
       close: () => this.closeCalendar(),
-      exportYear: (stats, works) => void this.exportYear(stats, works),
+      exportYear: (payload) => void this.exportYear(payload),
     });
     this.exporter = new ExportView({
       all: () => this.full.works,
@@ -746,6 +754,7 @@ export class App {
       this.updateFilterChip();
       this.updateCheckChip();
       this.checkBar.relabel();
+      this.calendar.refresh();
       this.exporter.refresh();
       ctl.kick();
     });
@@ -2515,11 +2524,206 @@ export class App {
     return url;
   }
 
-  private async exportYear(stats: YearStats, works: readonly Work[]): Promise<void> {
+  private async loadArtikitActivity(): Promise<Map<string, number> | null> {
+    if (!this.service.desktop) return null;
+    try {
+      const raw = await readArtikitActivity();
+      return raw ? aggregateArtikitDays(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async thumbOfWork(w: Work): Promise<string | null> {
+    if (!w.path || w.broken) return null;
+    if (w.thumb) return w.thumb;
+    if (!this.service.desktop) return null;
+    if (imageKind(w.path) === 'svg') return assetUrl(w.path);
+    try {
+      return await this.ensureThumb(w);
+    } catch {
+      return null;
+    }
+  }
+
+  private async thumbOfFile(file: { filePath: string; mtime?: number; size?: number }): Promise<string | null> {
+    if (!file.filePath) return null;
+    if (/^(data:|blob:|https?:)/.test(file.filePath)) return file.filePath;
+    if (!this.service.desktop) return null;
+    if (imageKind(file.filePath) === 'svg') return assetUrl(file.filePath);
+    try {
+      const r = await makeThumbnail(file.filePath, file.mtime ?? 0, file.size ?? 0);
+      return assetUrl(r.path);
+    } catch {
+      return null;
+    }
+  }
+
+  private async loadNaturalImageUrl(url: string): Promise<LoadedPosterImage | null> {
+    try {
+      if (url.startsWith('data:')) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        await img.decode();
+        return { img, width: img.naturalWidth, height: img.naturalHeight, close: () => {} };
+      }
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      if (blob.type === 'image/svg+xml' || /\.svg(\?|$)/i.test(url)) {
+        const blobUrl = URL.createObjectURL(blob);
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = blobUrl;
+        try {
+          await img.decode();
+        } catch (err) {
+          URL.revokeObjectURL(blobUrl);
+          throw err;
+        }
+        return { img, width: img.naturalWidth || 1000, height: img.naturalHeight || 1000, close: () => URL.revokeObjectURL(blobUrl) };
+      }
+      const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      return { img: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close() };
+    } catch {
+      return null;
+    }
+  }
+
+  private pickWebImageFile(): Promise<File | null> {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      let done = false;
+      const finish = (file: File | null) => {
+        if (done) return;
+        done = true;
+        resolve(file);
+      };
+      input.addEventListener('change', () => finish(input.files?.[0] ?? null));
+      input.addEventListener('cancel', () => finish(null));
+      window.addEventListener('focus', () => window.setTimeout(() => finish(input.files?.[0] ?? null), 400), { once: true });
+      input.click();
+    });
+  }
+
+  private async pickExternalImage(): Promise<ExternalImagePick | null> {
+    if (this.service.desktop) {
+      try {
+        const path = await pickSingleImage();
+        if (!path) return null;
+        const scanned = await scanSources([{ path, kind: 'file' }], {});
+        const item = scanned.items[0];
+        const fileName = item?.fileName ?? path.split(/[\\/]/).pop() ?? path;
+        const mtime = item?.mtime ?? 0;
+        const size = item?.size ?? 0;
+        const thumb = imageKind(path) === 'svg' ? null : await makeThumbnail(path, mtime, size).catch(() => null);
+        return { filePath: path, fileName, mtime, size, width: item?.width, height: item?.height, color: thumb?.color ?? undefined };
+      } catch (err) {
+        this.toast.show(t('import.failed', { msg: String(err) }));
+        return null;
+      }
+    }
+    const file = await this.pickWebImageFile();
+    if (!file) return null;
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = objUrl;
+      await img.decode();
+      const nw = img.naturalWidth || 1;
+      const nh = img.naturalHeight || 1;
+      const maxEdge = 1600;
+      const scale = Math.min(1, maxEdge / Math.max(nw, nh));
+      const cw = Math.max(1, Math.round(nw * scale));
+      const ch = Math.max(1, Math.round(nh * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      ctx?.drawImage(img, 0, 0, cw, ch);
+      const dataUrl = canvas.toDataURL('image/webp', 0.88);
+      return { filePath: dataUrl, fileName: file.name, width: nw, height: nh };
+    } catch {
+      return null;
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
+  private async pickAvatar(): Promise<string | null> {
+    let loaded: LoadedPosterImage | null = null;
+    let revokeUrl = '';
+    try {
+      if (this.service.desktop) {
+        const path = await pickSingleImage();
+        if (!path) return null;
+        const scanned = await scanSources([{ path, kind: 'file' }], {});
+        const item = scanned.items[0];
+        const url = await this.thumbOfFile({ filePath: path, mtime: item?.mtime, size: item?.size });
+        if (!url) return null;
+        loaded = await this.loadNaturalImageUrl(url);
+      } else {
+        const file = await this.pickWebImageFile();
+        if (!file) return null;
+        revokeUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = revokeUrl;
+        await img.decode();
+        loaded = { img, width: img.naturalWidth, height: img.naturalHeight, close: () => {} };
+      }
+      if (!loaded || loaded.width <= 0 || loaded.height <= 0) return null;
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const g = canvas.getContext('2d');
+      if (!g) return null;
+      const scale = Math.max(size / loaded.width, size / loaded.height);
+      const sw = size / scale;
+      const sh = size / scale;
+      const sx = (loaded.width - sw) / 2;
+      const sy = (loaded.height - sh) / 2;
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(loaded.img, sx, sy, sw, sh, 0, 0, size, size);
+      const webp = canvas.toDataURL('image/webp', 0.86);
+      return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
+    } catch {
+      return null;
+    } finally {
+      loaded?.close();
+      if (revokeUrl) URL.revokeObjectURL(revokeUrl);
+    }
+  }
+
+  private async exportYear(payload: CalendarExportPayload): Promise<void> {
     try {
       this.toast.show(t('export.rendering'), true);
-      const bytes = await drawYearPoster({ stats, works, setName: this.service.current.name });
-      const name = `${stats.year} ${t('calendar.title')}.png`;
+      const bytes = await drawYearPoster({
+        stats: payload.stats,
+        works: payload.works,
+        showcase: payload.showcase,
+        profile: payload.profile,
+        modules: payload.modules,
+        series: (id) => {
+          const s = this.seriesById.get(id);
+          return { name: s ? displayName(s) : t('series.unassigned'), color: s?.color ?? UNASSIGNED_COLOR };
+        },
+        loadWorkImage: async (w) => {
+          const url = await this.thumbOfWork(w);
+          return url ? this.loadNaturalImageUrl(url) : null;
+        },
+        loadFileImage: async (f) => {
+          const url = await this.thumbOfFile(f);
+          return url ? this.loadNaturalImageUrl(url) : null;
+        },
+      });
+      const name = `${payload.stats.year} ${t('calendar.title')}.png`;
       const to = await saveExport(bytes, name);
       if (to) this.toast.show(t('toast.saved', { name: to.split(/[\\/]/).pop() ?? to }));
       else this.toast.hide();

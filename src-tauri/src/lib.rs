@@ -100,7 +100,8 @@ pub fn run() {
             ai::ai_warm,
             ai::ai_probe,
             artikit::take_artikit_link,
-            artikit::artikit_publish
+            artikit::artikit_publish,
+            artikit::artikit_activity
         ])
         .run(tauri::generate_context!())
         .expect("启动 Peekit 失败");
