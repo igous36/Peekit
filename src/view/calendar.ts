@@ -66,13 +66,13 @@ function plateNumeralSvg(month: number, right: boolean): SVGSVGElement {
 function plateDotSvg(fillColor: string | null): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', `cal-plate-dot${fillColor ? ' is-colored' : ' is-muted'}`);
-  svg.setAttribute('viewBox', '-2 -2 18 18');
-  svg.setAttribute('width', '14');
-  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '-2 -2 19 19');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
   svg.setAttribute('aria-hidden', 'true');
   const txt = document.createElementNS(SVG_NS, 'text');
   txt.setAttribute('x', '1');
-  txt.setAttribute('y', '13');
+  txt.setAttribute('y', '14');
   txt.setAttribute('paint-order', 'stroke fill');
   txt.setAttribute('stroke-linejoin', 'round');
   if (fillColor) txt.style.fill = fillColor;
@@ -500,11 +500,8 @@ export class CalendarView {
 
       const metaChildren: (HTMLElement | SVGElement)[] = [
         el('span', { class: 'cal-plate-month-row' }, labelNodes),
+        plateDotSvg(!empty && slot.accentColor ? slot.accentColor : null),
       ];
-      if (slot.count > 0) {
-        metaChildren.push(el('span', { class: 'cal-plate-count' }, [t('pill.count', { n: slot.count })]));
-      }
-      metaChildren.push(plateDotSvg(!empty && slot.accentColor ? slot.accentColor : null));
       const rail = el('div', { class: 'cal-plate-rail' }, metaChildren);
 
       const art = el('div', { class: 'cal-plate-art' });

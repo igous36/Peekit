@@ -619,8 +619,8 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
       const digitGap = 3;
       const pitch = numSize + digitGap;
       const totalNumW = numSize + pitch;
-      // Artikit '.' glyph is 0.22x em square (220/1000 UPM) -> 86px font = ~19px crisp square gem
-      const dotFontSize = Math.round(Math.min(88, Math.max(76, ART_H * 0.46)));
+      // Artikit '.' glyph is 0.22x em square (220/1000 UPM) -> ~94px font = ~21px crisp square gem
+      const dotFontSize = Math.round(Math.min(96, Math.max(82, ART_H * 0.5)));
       const dotVisual = Math.round(dotFontSize * 0.22);
 
       for (let i = 0; i < 12; i++) {
@@ -649,14 +649,8 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
           g.arc(dotX, ty + 16, 4.5, 0, Math.PI * 2);
           g.fill();
         }
-        let dotTopY = ty + 38;
-        if (slot.count > 0) {
-          text(t('pill.count', { n: slot.count }), railEdgeX, ty + 49, F(400, 17), empty ? theme.faint : theme.sub, railAlign);
-          dotTopY = ty + 60;
-        }
-
-        // Signature Artikit '.' symbol replacing both '-' and theme bar
-        const dotBaseY = dotTopY + dotVisual;
+        // Signature Artikit '.' symbol directly under the month label
+        const dotBaseY = ty + 40 + dotVisual;
         const dotColor = !empty && slot.accentColor ? slot.accentColor : theme.plateNumEmpty;
         g.save();
         g.font = `900 ${dotFontSize}px ${DISPLAY_FONT}, sans-serif`;

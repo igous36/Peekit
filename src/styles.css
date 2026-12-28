@@ -2438,23 +2438,9 @@ button:focus-visible {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
-.cal-plate-count {
-  font: 400 11px/1.2 var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.cal-plate.is-empty .cal-plate-count {
-  color: var(--color-dashed);
-}
-
 .cal-plate-dot {
   display: block;
-  margin-top: 2px;
+  margin-top: 4px;
   overflow: visible;
   flex-shrink: 0;
 }
@@ -2462,7 +2448,7 @@ button:focus-visible {
 .cal-plate-dot text {
   font-family: 'Artikit Grid Display', sans-serif;
   font-weight: 900;
-  font-size: 54px;
+  font-size: 58px;
   font-synthesis: none;
 }
 
