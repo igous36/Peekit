@@ -1921,7 +1921,6 @@ button:focus-visible {
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  flex-wrap: wrap;
 }
 
 .cal-hero-main {
@@ -1948,175 +1947,11 @@ button:focus-visible {
   color: var(--color-text-secondary);
 }
 
-.cal-profile {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding-bottom: 4px;
-  margin-left: auto;
-}
-
-.cal-profile-name {
-  width: 190px;
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-text);
-  font: 600 18px/1.2 var(--font-family-sans);
-  text-align: right;
-  outline: none;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.cal-profile-name::placeholder {
-  font: 400 14px/1.2 var(--font-family-sans);
-  color: var(--color-text-secondary);
-  opacity: 0.72;
-}
-
-.cal-profile-name:hover {
-  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
-  border-color: var(--color-input-border);
-}
-
-.cal-profile-name:focus {
-  background: var(--color-surface);
-  border-color: var(--color-text);
-}
-
-.cal-avatar-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.cal-avatar {
-  width: 56px;
-  height: 56px;
-  padding: 0;
-  border: 1.5px dashed var(--color-dashed);
-  border-radius: 50%;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  box-shadow: var(--shadow-pill);
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, transform 140ms ease;
-}
-
-.cal-avatar:hover {
-  border-color: var(--color-text);
-  color: var(--color-text);
-  transform: scale(1.03);
-}
-
-.cal-avatar.has-img {
-  border-style: solid;
-  border-color: var(--color-surface);
-}
-
-.cal-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.cal-avatar-clear {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--color-text);
-  color: var(--color-surface);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0;
-  transform: scale(0.85);
-  transition: opacity 140ms ease, transform 140ms ease;
-}
-
-.cal-avatar-wrap:hover .cal-avatar-clear,
-.cal-avatar-wrap:focus-within .cal-avatar-clear {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.cal-modules {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  margin: 20px 0 4px;
-}
-
-.cal-mod-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-surface) 52%, transparent);
-  color: var(--color-text-secondary);
-  font: 500 12px/1 var(--font-family-sans);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.cal-mod-pill:hover {
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-
-.cal-mod-pill.is-on {
-  background: var(--color-surface);
-  border-color: color-mix(in srgb, var(--color-text) 14%, transparent);
-  color: var(--color-text);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-}
-
-.cal-mod-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-dashed);
-  transition: background-color 120ms ease;
-}
-
-.cal-mod-pill.is-on .cal-mod-dot {
-  background: var(--color-text);
-}
-
-.cal-mod-pill.is-accent.is-on .cal-mod-dot {
-  background: var(--color-accent);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
-}
-
-.cal-mod-sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 2px;
-  background: color-mix(in srgb, var(--color-text) 14%, transparent);
-}
-
 .cal-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin: 16px 0 0;
+  margin: 24px 0 0;
 }
 
 .cal-stat,
@@ -2617,12 +2452,108 @@ button:focus-visible {
   color: var(--color-dashed);
 }
 
-.cal-plate-swatch {
-  width: 16px;
-  height: 4px;
-  margin-top: 1px;
-  border-radius: var(--radius-pill);
-  box-shadow: inset 0 0 0 0.75px rgba(0, 0, 0, 0.18);
+.cal-plate-dot {
+  display: block;
+  margin-top: 2px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+
+.cal-plate-dot text {
+  font-family: 'Artikit Grid Display', sans-serif;
+  font-weight: 900;
+  font-size: 54px;
+  font-synthesis: none;
+}
+
+.cal-plate-dot.is-colored text {
+  stroke: rgba(22, 22, 22, 0.18);
+  stroke-width: 1.5px;
+}
+
+:root[data-theme="dark"] .cal-plate-dot.is-colored text {
+  stroke: rgba(255, 255, 255, 0.24);
+}
+
+.cal-plate-dot.is-muted text {
+  fill: var(--color-dashed);
+  opacity: 0.52;
+  stroke: none;
+}
+
+.year-export {
+  z-index: 7;
+}
+
+.yex-canvas {
+  display: block;
+}
+
+.yex-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.yex-profile-row .export-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.yex-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.yex-avatar-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1.5px dashed var(--color-dashed);
+  border-radius: 50%;
+  background: var(--color-input-bg);
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.yex-avatar-btn:hover {
+  border-color: var(--color-text);
+  color: var(--color-text);
+}
+
+.yex-avatar-btn.has-img {
+  border-style: solid;
+  border-color: var(--color-input-border);
+}
+
+.yex-avatar-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.yex-avatar-clear {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-text);
+  color: var(--color-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
 .cal-plate-art {

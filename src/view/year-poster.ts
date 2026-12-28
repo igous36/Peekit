@@ -1,27 +1,130 @@
-// Year review poster export
+// Year review poster export & live canvas renderer
 
 import type { Work } from '../data/types';
 import { lang, langTag, t } from '../i18n';
 import { monthLabel } from '../engine/months';
 import { activityHeatLevel, firstDayOfWeek, yearGrid, type YearStats } from '../engine/calendar';
-import type { CalendarModules, CalendarProfile, ResolvedMonthShowcase } from '../engine/showcase';
+import type {
+  CalendarExportSettings, CalendarProfile, PosterSpacing, PosterThemeId, ResolvedMonthShowcase,
+} from '../engine/showcase';
 import { color, CORNER_K, cornerScale, font, sansByLang } from '../tokens';
 import { mixColors } from '../engine/barcode';
 import { PEEKIT } from './wordmark';
 import { drawShapes } from './export-render';
 
 const W = 1600;
-const P = 104;
-const BG = '#F6F5F1';
-const INK = '#161616';
-const SUB = '#6B6B68';
-const FAINT = '#A3A29E';
-const LINE = '#E3E1DB';
-const EMPTY = '#E7E5DF';
-const PLATE_EMPTY = '#EFECE5';
-const PLATE_NUM_EMPTY = '#CAC7BE';
 const DISPLAY_FONT = '"Artikit Grid Display"';
 const YEAR_FONT = '"Peekit Year Script"';
+
+export interface PosterTheme {
+  bg: string;
+  ink: string;
+  sub: string;
+  faint: string;
+  line: string;
+  empty: string;
+  plateEmpty: string;
+  plateNumEmpty: string;
+  plateDash: string;
+  frameStroke: string;
+  dotStroke: string;
+  numBusiest: string;
+  dark: boolean;
+}
+
+export const POSTER_THEMES: Record<PosterThemeId, PosterTheme> = {
+  paper: {
+    bg: '#F6F5F1',
+    ink: '#161616',
+    sub: '#6B6B68',
+    faint: '#A3A29E',
+    line: '#E3E1DB',
+    empty: '#E7E5DF',
+    plateEmpty: '#EFECE5',
+    plateNumEmpty: '#CAC7BE',
+    plateDash: '#CCC9C0',
+    frameStroke: 'rgba(22, 22, 22, 0.08)',
+    dotStroke: 'rgba(22, 22, 22, 0.18)',
+    numBusiest: '#161616',
+    dark: false,
+  },
+  white: {
+    bg: '#FFFFFF',
+    ink: '#161616',
+    sub: '#6B6B68',
+    faint: '#A3A29E',
+    line: '#E8E7E3',
+    empty: '#EFEFED',
+    plateEmpty: '#F5F5F3',
+    plateNumEmpty: '#D2D1CC',
+    plateDash: '#CECDC8',
+    frameStroke: 'rgba(22, 22, 22, 0.08)',
+    dotStroke: 'rgba(22, 22, 22, 0.18)',
+    numBusiest: '#161616',
+    dark: false,
+  },
+  gray: {
+    bg: '#E8E8E6',
+    ink: '#161616',
+    sub: '#5E5E5B',
+    faint: '#8B8B87',
+    line: '#D4D4D0',
+    empty: '#DCDCD8',
+    plateEmpty: '#DFDFDC',
+    plateNumEmpty: '#B6B6B1',
+    plateDash: '#B2B2AD',
+    frameStroke: 'rgba(22, 22, 22, 0.09)',
+    dotStroke: 'rgba(22, 22, 22, 0.2)',
+    numBusiest: '#161616',
+    dark: false,
+  },
+  ink: {
+    bg: '#161618',
+    ink: '#F2F2EF',
+    sub: '#A3A39E',
+    faint: '#6F6F6B',
+    line: '#2B2B30',
+    empty: '#242428',
+    plateEmpty: '#1F1F23',
+    plateNumEmpty: '#3E3E45',
+    plateDash: '#4A4A52',
+    frameStroke: 'rgba(255, 255, 255, 0.1)',
+    dotStroke: 'rgba(255, 255, 255, 0.22)',
+    numBusiest: '#F2D000',
+    dark: true,
+  },
+};
+
+const MARGINS: Record<PosterSpacing, number> = { 0: 68, 1: 104, 2: 148 };
+
+interface DensitySpec {
+  secPad: number;
+  titleGap: number;
+  statsH: number;
+  heatBottom: number;
+  lowerH: number;
+  colGap: number;
+  rowGap: number;
+  seriesRowH: number;
+  seriesBottom: number;
+  footH: number;
+  subGap: number;
+}
+
+const DENSITIES: Record<PosterSpacing, DensitySpec> = {
+  0: {
+    secPad: 44, titleGap: 54, statsH: 146, heatBottom: 48, lowerH: 268,
+    colGap: 32, rowGap: 14, seriesRowH: 40, seriesBottom: 34, footH: 88, subGap: 42,
+  },
+  1: {
+    secPad: 58, titleGap: 62, statsH: 158, heatBottom: 64, lowerH: 298,
+    colGap: 44, rowGap: 22, seriesRowH: 46, seriesBottom: 42, footH: 104, subGap: 54,
+  },
+  2: {
+    secPad: 76, titleGap: 76, statsH: 176, heatBottom: 82, lowerH: 332,
+    colGap: 56, rowGap: 30, seriesRowH: 54, seriesBottom: 56, footH: 120, subGap: 68,
+  },
+};
 
 export interface LoadedPosterImage {
   img: CanvasImageSource;
@@ -35,16 +138,20 @@ export interface PosterInput {
   works: readonly Work[];
   showcase: readonly ResolvedMonthShowcase[];
   profile: CalendarProfile;
-  modules: CalendarModules;
+  settings: CalendarExportSettings;
   series: (id: string) => { name: string; color: string };
-  loadWorkImage: (w: Work) => Promise<LoadedPosterImage | null>;
-  loadFileImage: (file: { filePath: string; mtime?: number; size?: number }) => Promise<LoadedPosterImage | null>;
+  loadWorkImage?: (w: Work) => Promise<LoadedPosterImage | null>;
+  loadFileImage?: (file: { filePath: string; mtime?: number; size?: number }) => Promise<LoadedPosterImage | null>;
+  /** 预览场景可传入已缓存图片，避免每次调开关重复解码 */
+  cachedPlates?: readonly (LoadedPosterImage | null)[];
+  cachedAvatar?: LoadedPosterImage | null;
 }
 
-function heatColors(): string[] {
+function heatColors(theme: PosterTheme): string[] {
   const a = color['color-accent'];
-  const mix = (k: number) => mixColors([...Array(Math.round(k * 10)).fill(a), ...Array(10 - Math.round(k * 10)).fill(BG)]) ?? a;
-  return [EMPTY, mix(0.3), mix(0.55), mix(0.8), a];
+  const base = theme.dark ? theme.empty : theme.bg;
+  const mix = (k: number) => mixColors([...Array(Math.round(k * 10)).fill(a), ...Array(10 - Math.round(k * 10)).fill(base)]) ?? a;
+  return [theme.empty, mix(0.3), mix(0.55), mix(0.8), a];
 }
 
 function formatHours(totalMinutes: number): string {
@@ -84,7 +191,6 @@ function superellipsePath(g: CanvasRenderingContext2D, x: number, y: number, w: 
   g.beginPath();
   g.moveTo(x + rEff, y);
   g.lineTo(x + w - rEff, y);
-  // Top-right corner
   for (let i = 1; i <= steps; i++) {
     const t = halfPi * (1 - i / steps);
     const dx = rEff * Math.pow(Math.max(0, Math.cos(t)), exp);
@@ -92,7 +198,6 @@ function superellipsePath(g: CanvasRenderingContext2D, x: number, y: number, w: 
     g.lineTo(x + w - rEff + dx, y + rEff - dy);
   }
   g.lineTo(x + w, y + h - rEff);
-  // Bottom-right corner
   for (let i = 1; i <= steps; i++) {
     const t = halfPi * (i / steps);
     const dx = rEff * Math.pow(Math.max(0, Math.cos(t)), exp);
@@ -100,7 +205,6 @@ function superellipsePath(g: CanvasRenderingContext2D, x: number, y: number, w: 
     g.lineTo(x + w - rEff + dx, y + h - rEff + dy);
   }
   g.lineTo(x + rEff, y + h);
-  // Bottom-left corner
   for (let i = 1; i <= steps; i++) {
     const t = halfPi * (1 - i / steps);
     const dx = rEff * Math.pow(Math.max(0, Math.cos(t)), exp);
@@ -108,7 +212,6 @@ function superellipsePath(g: CanvasRenderingContext2D, x: number, y: number, w: 
     g.lineTo(x + rEff - dx, y + h - rEff + dy);
   }
   g.lineTo(x, y + rEff);
-  // Top-left corner
   for (let i = 1; i <= steps; i++) {
     const t = halfPi * (i / steps);
     const dx = rEff * Math.pow(Math.max(0, Math.cos(t)), exp);
@@ -152,7 +255,7 @@ function fitText(g: CanvasRenderingContext2D, s: string, maxW: number): string {
   return lo ? chars.slice(0, lo).join('') + '…' : '';
 }
 
-async function loadDataImage(dataUrl: string): Promise<LoadedPosterImage | null> {
+export async function loadDataImage(dataUrl: string): Promise<LoadedPosterImage | null> {
   if (!dataUrl) return null;
   try {
     const img = new Image();
@@ -165,20 +268,26 @@ async function loadDataImage(dataUrl: string): Promise<LoadedPosterImage | null>
   }
 }
 
-export async function drawYearPoster({
-  stats, showcase, profile, modules, series, loadWorkImage, loadFileImage,
-}: PosterInput): Promise<Uint8Array> {
+export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCanvasElement> {
+  const { stats, showcase, profile, settings, series, loadWorkImage, loadFileImage, cachedPlates, cachedAvatar } = input;
+  const theme = POSTER_THEMES[settings.theme] ?? POSTER_THEMES.paper;
+  const P = MARGINS[settings.margin] ?? MARGINS[1];
+  const D = DENSITIES[settings.density] ?? DENSITIES[1];
+
   const L = lang();
   const family = sansByLang[langTag(L)] ?? font['font-family-sans'];
   const F = (weight: number, px: number) => `${weight} ${px}px ${family}`;
+  const yearFontSize = 184;
+
   try {
     await Promise.all([
       document.fonts.load(F(600, 64)),
       document.fonts.load(F(500, 24)),
       document.fonts.load(F(400, 24)),
+      document.fonts.load(`900 84px ${DISPLAY_FONT}`),
       document.fonts.load(`900 64px ${DISPLAY_FONT}`),
       document.fonts.load(`900 20px ${DISPLAY_FONT}`),
-      document.fonts.load(`400 184px ${YEAR_FONT}`, String(stats.year)),
+      document.fonts.load(`400 ${yearFontSize}px ${YEAR_FONT}`, String(stats.year)),
     ]);
   } catch {
   }
@@ -193,78 +302,97 @@ export async function drawYearPoster({
   const step = cell + gap;
   const heatH = 7 * step - gap;
 
-  // Folio Plate constants (strict 3.10:1 art frame, matching interactive CalendarView)
-  const SHOW_COL_GAP = 48;
-  const SHOW_ROW_GAP = 22;
-  const TILE_W = (inner - SHOW_COL_GAP) / 2; // 672
-  const RAIL_W = 96;
-  const ART_W = TILE_W - RAIL_W; // 576
-  const ART_H = 186;
-  const SHOW_GRID_H = 6 * ART_H + 5 * SHOW_ROW_GAP; // 1226
+  // Folio Plate constants (strict 3.10:1 art frame across all margin/density settings)
+  const SHOW_COL_GAP = D.colGap;
+  const SHOW_ROW_GAP = D.rowGap;
+  const TILE_W = (inner - SHOW_COL_GAP) / 2;
+  const RAIL_W = settings.margin === 2 ? 90 : 96;
+  const ART_W = TILE_W - RAIL_W;
+  const ART_H = Math.round(ART_W / 3.1);
+  const SHOW_GRID_H = 6 * ART_H + 5 * SHOW_ROW_GAP;
 
-  const showRow = modules.months || modules.colors;
-  const topSeries = modules.series ? stats.series.slice(0, 5) : [];
+  const showRow = settings.months || settings.colors;
+  const topSeries = settings.series ? stats.series.slice(0, 5) : [];
+
+  // Measure actual visual height of cursive year title so avatar diameter matches 1:1
+  const probe = document.createElement('canvas').getContext('2d');
+  let yearAsc = Math.round(yearFontSize * 0.884);
+  let yearDesc = Math.round(yearFontSize * 0.08);
+  let yearWidth = Math.round(yearFontSize * 2.8);
+  if (probe) {
+    probe.font = `400 ${yearFontSize}px ${YEAR_FONT}, ${family}`;
+    const ym = probe.measureText(String(stats.year));
+    if (ym.actualBoundingBoxAscent > 20) yearAsc = Math.ceil(ym.actualBoundingBoxAscent);
+    if (ym.actualBoundingBoxDescent >= 0) yearDesc = Math.ceil(ym.actualBoundingBoxDescent);
+    if (ym.width > 40) yearWidth = ym.width;
+  }
+  const yearVisualH = yearAsc + yearDesc;
 
   // Pre-compute dynamic layout coordinates
   const yTop = P;
-  const yYear = yTop + 62;
-  const ySub = yYear + 196;
-  let curY = ySub + 58;
+  const yYearTop = yTop + (settings.watermark ? 64 : 52);
+  const yYearBase = yYearTop + yearAsc;
+  const ySub = yYearTop + yearVisualH + 34;
+  let curY = ySub + D.subGap;
 
   let yRuleStats = 0, yStats = 0;
-  if (modules.stats) {
+  if (settings.stats) {
     yRuleStats = curY;
-    yStats = curY + 54;
-    curY = yStats + 148;
+    yStats = curY + Math.round(D.secPad * 0.9);
+    curY = yStats + D.statsH;
   }
 
   let yRuleHeat = 0, yHeatTitle = 0, yHeat = 0;
-  if (modules.heatmap) {
+  if (settings.heatmap) {
     yRuleHeat = curY;
-    yHeatTitle = curY + 62;
-    yHeat = yHeatTitle + 64;
-    curY = yHeat + heatH + 72;
+    yHeatTitle = curY + D.secPad;
+    yHeat = yHeatTitle + D.titleGap;
+    curY = yHeat + heatH + D.heatBottom;
   }
 
   let yRuleLower = 0, yLower = 0;
-  const lowerH = 300;
+  const lowerH = D.lowerH;
   if (showRow) {
     yRuleLower = curY;
-    yLower = curY + 64;
-    curY = yLower + lowerH + 64;
+    yLower = curY + D.secPad;
+    curY = yLower + lowerH + D.secPad;
   }
 
   let yRuleShow = 0, yShowTitle = 0, yShowGrid = 0;
-  if (modules.showcase) {
+  if (settings.showcase) {
     yRuleShow = curY;
-    yShowTitle = curY + 64;
-    yShowGrid = yShowTitle + 46;
-    curY = yShowGrid + SHOW_GRID_H + 64;
+    yShowTitle = curY + D.secPad;
+    yShowGrid = yShowTitle + Math.round(D.titleGap * 0.78);
+    curY = yShowGrid + SHOW_GRID_H + D.secPad;
   }
 
   let yRuleSeries = 0, ySeriesTitle = 0, ySeriesRows = 0;
   if (topSeries.length) {
     yRuleSeries = curY;
-    ySeriesTitle = curY + 62;
-    ySeriesRows = ySeriesTitle + 38;
-    curY = ySeriesRows + topSeries.length * 48 + 44;
+    ySeriesTitle = curY + D.secPad;
+    ySeriesRows = ySeriesTitle + Math.round(D.titleGap * 0.65);
+    curY = ySeriesRows + topSeries.length * D.seriesRowH + D.seriesBottom;
   }
 
   const yRuleFoot = curY;
-  const H = yRuleFoot + 108;
+  const H = settings.watermark ? yRuleFoot + D.footH : curY + Math.max(48, P - Math.round(D.secPad * 0.4));
 
-  // Preload images (avatar + showcase plates) before painting
-  const avatarImg = await loadDataImage(profile.avatar);
-  const plateImgs: (LoadedPosterImage | null)[] = modules.showcase
-    ? await Promise.all(showcase.map(async (slot) => {
-      if (slot.kind === 'work' && slot.work && slot.work.path) {
-        return loadWorkImage(slot.work).catch(() => null);
-      }
-      if (slot.kind === 'file' && slot.filePath) {
-        return loadFileImage({ filePath: slot.filePath, mtime: slot.mtime, size: slot.size }).catch(() => null);
-      }
-      return null;
-    }))
+  // Preload images only when caller didn't supply cached handles
+  const ownsAvatar = cachedAvatar === undefined;
+  const avatarImg = ownsAvatar ? await loadDataImage(profile.avatar) : cachedAvatar;
+  const ownsPlates = cachedPlates === undefined;
+  const plateImgs: (LoadedPosterImage | null)[] = settings.showcase
+    ? ownsPlates
+      ? await Promise.all(showcase.map(async (slot) => {
+        if (slot.kind === 'work' && slot.work && slot.work.path && loadWorkImage) {
+          return loadWorkImage(slot.work).catch(() => null);
+        }
+        if (slot.kind === 'file' && slot.filePath && loadFileImage) {
+          return loadFileImage({ filePath: slot.filePath, mtime: slot.mtime, size: slot.size }).catch(() => null);
+        }
+        return null;
+      }))
+      : [...cachedPlates]
     : [];
 
   try {
@@ -273,7 +401,7 @@ export async function drawYearPoster({
     canvas.height = H;
     const g = canvas.getContext('2d');
     if (!g) throw new Error('no 2d context');
-    g.fillStyle = BG;
+    g.fillStyle = theme.bg;
     g.fillRect(0, 0, W, H);
     g.textBaseline = 'alphabetic';
     g.imageSmoothingEnabled = true;
@@ -286,23 +414,29 @@ export async function drawYearPoster({
       g.fillText(s, x, y);
     };
     const rule = (y: number) => {
-      g.fillStyle = LINE;
+      g.fillStyle = theme.line;
       g.fillRect(P, y, inner, 2);
     };
 
-    // ── Header: handwritten PEEKIT wordmark · 创作年历 + Year + Subtitle + optional Profile ──
-    const topMarkH = 42;
-    const topMarkW = drawWordmark(g, P, yTop, topMarkH, SUB);
-    text(`·  ${t('calendar.title')}`, P + topMarkW + 14, yTop + 37, F(600, 27), SUB);
+    // ── Header: optional handwritten PEEKIT · 创作年历 + cursive Year + Subtitle + right Profile ──
+    if (settings.watermark) {
+      const topMarkH = 42;
+      const topMarkW = drawWordmark(g, P, yTop, topMarkH, theme.sub);
+      text(`·  ${t('calendar.title')}`, P + topMarkW + 14, yTop + 37, F(600, 27), theme.sub);
+    } else {
+      text(t('calendar.title'), P, yTop + 26, F(600, 26), theme.sub);
+    }
 
-    text(String(stats.year), P - 4, yYear + 158, `400 184px ${YEAR_FONT}, ${family}`, INK);
-    text(t('calendar.subtitle', { n: fmt.format(stats.total) }), P, ySub + 8, F(400, 32), SUB);
+    text(String(stats.year), P - 4, yYearBase, `400 ${yearFontSize}px ${YEAR_FONT}, ${family}`, theme.ink);
+    text(t('calendar.subtitle', { n: fmt.format(stats.total) }), P, ySub, F(400, 32), theme.sub);
 
+    // Profile on right: avatar diameter == exact visual height of the year hero title
     const profileName = profile.name.trim();
     if (avatarImg || profileName) {
-      const avSize = 96;
+      const avSize = yearVisualH;
+      const yearCenterY = yYearTop + yearVisualH / 2;
       const avCx = W - P - avSize / 2;
-      const avCy = yYear + 114;
+      const avCy = yearCenterY;
       if (avatarImg) {
         g.save();
         g.beginPath();
@@ -310,24 +444,35 @@ export async function drawYearPoster({
         g.clip();
         drawCover(g, avatarImg.img, avatarImg.width, avatarImg.height, avCx - avSize / 2, avCy - avSize / 2, avSize, avSize, 0.5, 0.5);
         g.restore();
-        g.strokeStyle = 'rgba(22, 22, 22, 0.1)';
+        g.strokeStyle = theme.frameStroke;
         g.lineWidth = 2;
         g.beginPath();
         g.arc(avCx, avCy, avSize / 2 - 1, 0, Math.PI * 2);
         g.stroke();
       }
       if (profileName) {
-        const nameX = avatarImg ? W - P - avSize - 24 : W - P;
-        g.font = F(600, 34);
-        const fitted = fitText(g, profileName, 440);
-        text(fitted, nameX, avCy + 11, F(600, 34), INK, 'right');
+        const nameRightX = avatarImg ? W - P - avSize - 28 : W - P;
+        const maxNameW = Math.max(180, nameRightX - (P + yearWidth + 44));
+        let nameSize = 46;
+        for (const sz of [46, 40, 34, 30]) {
+          g.font = F(600, sz);
+          nameSize = sz;
+          if (g.measureText(profileName).width <= maxNameW) break;
+        }
+        g.font = F(600, nameSize);
+        const fitted = fitText(g, profileName, maxNameW);
+        const nm = g.measureText(fitted);
+        const nameBaseY = nm.actualBoundingBoxAscent > 0
+          ? yearCenterY + (nm.actualBoundingBoxAscent - nm.actualBoundingBoxDescent) / 2
+          : yearCenterY + nameSize * 0.35;
+        text(fitted, nameRightX, nameBaseY, F(600, nameSize), theme.ink, 'right');
       }
     }
 
-    const levels = heatColors();
+    const levels = heatColors(theme);
 
     // ── Section 1: Stats ──
-    if (modules.stats) {
+    if (settings.stats) {
       rule(yRuleStats);
       const fmtDay = (k: string) => k.replace(/-/g, '.');
       const daysSub = stats.hasActivity && stats.totalMinutes > 0
@@ -349,32 +494,32 @@ export async function drawYearPoster({
       const colW = inner / 4;
       tiles.forEach(([v, label, sub], i) => {
         const x = P + i * colW;
-        text(v, x, yStats + 56, F(600, 64), INK);
-        text(label, x, yStats + 100, F(400, 24), SUB);
-        if (sub) text(sub, x, yStats + 132, F(400, 21), FAINT);
+        text(v, x, yStats + 54, F(600, 62), theme.ink);
+        text(label, x, yStats + 96, F(400, 24), theme.sub);
+        if (sub) text(sub, x, yStats + 126, F(400, 20), theme.faint);
         if (i > 0) {
-          g.fillStyle = LINE;
-          g.fillRect(x - 28, yStats - 6, 2, 134);
+          g.fillStyle = theme.line;
+          g.fillRect(x - 28, yStats - 4, 2, Math.min(126, D.statsH - 12));
         }
       });
     }
 
     // ── Section 2: Annual Heatmap ──
-    if (modules.heatmap) {
+    if (settings.heatmap) {
       rule(yRuleHeat);
-      text(t('calendar.heatTitle'), P, yHeatTitle, F(600, 28), INK);
+      text(t('calendar.heatTitle'), P, yHeatTitle, F(600, 28), theme.ink);
       const maxWorks = stats.busiestDay?.count ?? 0;
       const x0 = P + labelW;
       let lastCol = -9;
       grid.monthCols.forEach((col, m) => {
         if (col - lastCol < 3) return;
         lastCol = col;
-        text(monthLabel(m + 1, L), x0 + col * step, yHeat - 18, F(400, 20), FAINT);
+        text(monthLabel(m + 1, L), x0 + col * step, yHeat - 18, F(400, 20), theme.faint);
       });
       const wd = new Intl.DateTimeFormat(langTag(L), { weekday: 'short', timeZone: 'UTC' });
       for (const row of [0, 2, 4]) {
         const iso = ((first - 1 + row) % 7) + 1;
-        text(wd.format(new Date(Date.UTC(2024, 0, iso))), P, yHeat + row * step + cell * 0.75, F(400, 18), FAINT);
+        text(wd.format(new Date(Date.UTC(2024, 0, iso))), P, yHeat + row * step + cell * 0.75, F(400, 18), theme.faint);
       }
       const r = Math.max(3, cell * 0.22);
       for (const c of grid.cells) {
@@ -391,37 +536,38 @@ export async function drawYearPoster({
     // ── Section 3: Months & Colors ──
     if (showRow) {
       rule(yRuleLower);
-      const both = modules.months && modules.colors;
-      const half = (inner - 96) / 2;
+      const both = settings.months && settings.colors;
+      const colGapLower = Math.round(D.colGap * 1.9);
+      const half = (inner - colGapLower) / 2;
 
-      if (modules.months) {
+      if (settings.months) {
         const mx0 = P;
         const mw = both ? half : inner;
-        text(t('calendar.monthsTitle'), mx0, yLower, F(600, 28), INK);
+        text(t('calendar.monthsTitle'), mx0, yLower, F(600, 28), theme.ink);
         const mMax = Math.max(1, ...stats.months);
-        const barTop = yLower + 56;
-        const barBottom = yLower + lowerH - 36;
+        const barTop = yLower + 52;
+        const barBottom = yLower + lowerH - 34;
         const mStep = mw / 12;
         const bw = Math.min(both ? 28 : 42, mStep * 0.56);
         stats.months.forEach((n, m) => {
           const cx = mx0 + mStep * (m + 0.5);
           const h = Math.max(n ? 6 : 2, ((barBottom - barTop - 28) * n) / mMax);
-          g.fillStyle = n ? (m === stats.busiestMonth ? color['color-accent'] : levels[2]) : EMPTY;
+          g.fillStyle = n ? (m === stats.busiestMonth ? color['color-accent'] : levels[2]) : theme.empty;
           g.beginPath();
           g.roundRect(cx - bw / 2, barBottom - h, bw, h, Math.min(6, bw / 2));
           g.fill();
-          if (n) text(String(n), cx, barBottom - h - 10, F(500, 18), SUB, 'center');
-          text(monthLabel(m + 1, L), cx, barBottom + 30, F(400, 17), FAINT, 'center');
+          if (n) text(String(n), cx, barBottom - h - 10, F(500, 18), theme.sub, 'center');
+          text(monthLabel(m + 1, L), cx, barBottom + 28, F(400, 17), theme.faint, 'center');
         });
       }
 
-      if (modules.colors) {
-        const cx0 = both ? P + half + 96 : P;
+      if (settings.colors) {
+        const cx0 = both ? P + half + colGapLower : P;
         const cw = both ? half : inner;
-        text(t('calendar.colorsTitle'), cx0, yLower, F(600, 28), INK);
+        text(t('calendar.colorsTitle'), cx0, yLower, F(600, 28), theme.ink);
         if (stats.colors.length) {
-          const by = yLower + 56;
-          const bh = 64;
+          const by = yLower + 52;
+          const bh = 62;
           g.save();
           g.beginPath();
           g.roundRect(cx0, by, cw, bh, 14);
@@ -435,43 +581,47 @@ export async function drawYearPoster({
             x += w;
           }
           g.restore();
-          g.strokeStyle = 'rgba(0,0,0,0.08)';
+          g.strokeStyle = theme.frameStroke;
           g.lineWidth = 2;
           g.beginPath();
           g.roundRect(cx0 + 1, by + 1, cw - 2, bh - 2, 13);
           g.stroke();
           const cols = both ? 2 : 4;
+          const rowStep = Math.round((lowerH - 134) / 4);
           stats.colors.slice(0, 8).forEach((c, i) => {
             const col = i % cols;
             const row = Math.floor(i / cols);
             const x = cx0 + col * (cw / cols);
-            const y = by + bh + 44 + row * 38;
+            const y = by + bh + 42 + row * Math.max(34, rowStep);
             g.fillStyle = c.hex;
             g.beginPath();
             g.arc(x + 9, y - 7, 9, 0, Math.PI * 2);
             g.fill();
-            g.strokeStyle = 'rgba(0,0,0,0.12)';
+            g.strokeStyle = theme.dotStroke;
             g.lineWidth = 1.5;
             g.stroke();
-            text(c.hex, x + 28, y, F(500, 20), SUB);
-            text(`${Math.round(c.share * 100)}%`, x + 140, y, F(400, 20), FAINT);
+            text(c.hex, x + 28, y, F(500, 20), theme.sub);
+            text(`${Math.round(c.share * 100)}%`, x + 140, y, F(400, 20), theme.faint);
           });
         } else {
-          text(t('calendar.colorsNone'), cx0, yLower + 80, F(400, 22), FAINT);
+          text(t('calendar.colorsNone'), cx0, yLower + 80, F(400, 22), theme.faint);
         }
       }
     }
 
     // ── Section 4: Monthly Representative Showcase (Folio Plate 01–12) ──
-    if (modules.showcase) {
+    if (settings.showcase) {
       rule(yRuleShow);
-      text(t('calendar.showcaseTitle'), P, yShowTitle, F(600, 28), INK);
-      text(`${stats.year}.01-12`, W - P, yShowTitle - 2, `900 20px ${DISPLAY_FONT}, sans-serif`, FAINT, 'right');
+      text(t('calendar.showcaseTitle'), P, yShowTitle, F(600, 28), theme.ink);
+      text(`${stats.year}.01-12`, W - P, yShowTitle - 2, `900 20px ${DISPLAY_FONT}, sans-serif`, theme.faint, 'right');
 
-      const numSize = 64;
+      const numSize = Math.round(Math.min(64, Math.max(54, ART_H * 0.345)));
       const digitGap = 3;
-      const pitch = numSize + digitGap; // 67
-      const totalNumW = numSize + pitch; // 131
+      const pitch = numSize + digitGap;
+      const totalNumW = numSize + pitch;
+      // Artikit '.' glyph is 0.22x em square (220/1000 UPM) -> 86px font = ~19px crisp square gem
+      const dotFontSize = Math.round(Math.min(88, Math.max(76, ART_H * 0.46)));
+      const dotVisual = Math.round(dotFontSize * 0.22);
 
       for (let i = 0; i < 12; i++) {
         const slot = showcase[i];
@@ -485,50 +635,58 @@ export async function drawYearPoster({
         const empty = slot.kind === 'empty';
         const busiest = stats.busiestMonth === i;
 
-        // Rail metadata (top-outer corner)
+        // Rail metadata (top-outer corner): Month label + (count if >0) + Artikit '.' theme-colored gem
         const railEdgeX = right ? tx + TILE_W : tx;
         const railAlign: CanvasTextAlign = right ? 'right' : 'left';
         const mText = monthLabel(slot.month, L);
-        text(mText, railEdgeX, ty + 24, F(600, 20), empty ? FAINT : INK, railAlign);
+        text(mText, railEdgeX, ty + 23, F(600, 20), empty ? theme.faint : theme.ink, railAlign);
         if (busiest) {
           g.font = F(600, 20);
           const mw = g.measureText(mText).width;
           const dotX = right ? railEdgeX - mw - 10 : railEdgeX + mw + 10;
           g.fillStyle = color['color-accent'];
           g.beginPath();
-          g.arc(dotX, ty + 17, 4.5, 0, Math.PI * 2);
+          g.arc(dotX, ty + 16, 4.5, 0, Math.PI * 2);
           g.fill();
         }
-        const countStr = slot.count > 0 ? t('pill.count', { n: slot.count }) : '–';
-        text(countStr, railEdgeX, ty + 52, F(400, 17), empty ? FAINT : SUB, railAlign);
+        let dotTopY = ty + 38;
+        if (slot.count > 0) {
+          text(t('pill.count', { n: slot.count }), railEdgeX, ty + 49, F(400, 17), empty ? theme.faint : theme.sub, railAlign);
+          dotTopY = ty + 60;
+        }
+
+        // Signature Artikit '.' symbol replacing both '-' and theme bar
+        const dotBaseY = dotTopY + dotVisual;
+        const dotColor = !empty && slot.accentColor ? slot.accentColor : theme.plateNumEmpty;
+        g.save();
+        g.font = `900 ${dotFontSize}px ${DISPLAY_FONT}, sans-serif`;
+        g.textAlign = railAlign;
+        g.textBaseline = 'alphabetic';
         if (!empty && slot.accentColor) {
-          const swW = 24;
-          const swH = 5;
-          const swX = right ? railEdgeX - swW : railEdgeX;
-          g.fillStyle = slot.accentColor;
-          g.beginPath();
-          g.roundRect(swX, ty + 66, swW, swH, 2.5);
-          g.fill();
-          g.strokeStyle = 'rgba(22,22,22,0.22)';
-          g.lineWidth = 1.5;
-          g.stroke();
+          g.lineJoin = 'round';
+          g.lineWidth = 2.5;
+          g.strokeStyle = theme.dotStroke;
+          g.strokeText('.', railEdgeX, dotBaseY);
         }
+        g.fillStyle = dotColor;
+        g.fillText('.', railEdgeX, dotBaseY);
+        g.restore();
 
         // Artwork superellipse frame
         if (empty) {
           superellipsePath(g, artX, artY, ART_W, ART_H, 22);
-          g.fillStyle = PLATE_EMPTY;
+          g.fillStyle = theme.plateEmpty;
           g.fill();
-          g.strokeStyle = LINE;
+          g.strokeStyle = theme.line;
           g.lineWidth = 1.5;
           g.stroke();
-          g.fillStyle = '#CCC9C0';
+          g.fillStyle = theme.plateDash;
           g.fillRect(artX + ART_W / 2 - 14, artY + ART_H / 2 - 1, 28, 2);
         } else {
           g.save();
           superellipsePath(g, artX, artY, ART_W, ART_H, 22);
           g.clip();
-          g.fillStyle = slot.accentColor ?? EMPTY;
+          g.fillStyle = slot.accentColor ?? theme.empty;
           g.fillRect(artX, artY, ART_W, ART_H);
           const loaded = plateImgs[i];
           if (slot.kind === 'work' && slot.work && !slot.work.path && slot.work.shapes) {
@@ -539,7 +697,7 @@ export async function drawYearPoster({
           g.restore();
 
           superellipsePath(g, artX + 0.75, artY + 0.75, ART_W - 1.5, ART_H - 1.5, 21.5);
-          g.strokeStyle = 'rgba(22, 22, 22, 0.08)';
+          g.strokeStyle = theme.frameStroke;
           g.lineWidth = 1.5;
           g.stroke();
         }
@@ -557,11 +715,11 @@ export async function drawYearPoster({
         g.lineJoin = 'round';
         g.lineCap = 'round';
         g.miterLimit = 2;
-        g.strokeStyle = BG;
+        g.strokeStyle = theme.bg;
         g.lineWidth = 14;
         g.strokeText(digits[0], numX0, numY);
         g.strokeText(digits[1], numX1, numY);
-        g.fillStyle = empty ? PLATE_NUM_EMPTY : INK;
+        g.fillStyle = empty ? theme.plateNumEmpty : (busiest ? theme.numBusiest : theme.ink);
         g.fillText(digits[0], numX0, numY);
         g.fillText(digits[1], numX1, numY);
         g.restore();
@@ -571,7 +729,7 @@ export async function drawYearPoster({
     // ── Section 5: Top Series ──
     if (topSeries.length) {
       rule(yRuleSeries);
-      text(t('calendar.seriesTitle'), P, ySeriesTitle, F(600, 28), INK);
+      text(t('calendar.seriesTitle'), P, ySeriesTitle, F(600, 28), theme.ink);
       const maxS = topSeries[0]?.count ?? 1;
       const nameW = 280;
       const countW = 110;
@@ -579,15 +737,15 @@ export async function drawYearPoster({
       const trackW = inner - nameW - countW - 48;
       topSeries.forEach((s, idx) => {
         const info = series(s.id);
-        const cy = ySeriesRows + idx * 48 + 20;
+        const cy = ySeriesRows + idx * D.seriesRowH + Math.round(D.seriesRowH * 0.42);
         g.fillStyle = info.color;
         g.beginPath();
         g.arc(P + 7, cy - 5, 6, 0, Math.PI * 2);
         g.fill();
         g.font = F(500, 22);
         const fitted = fitText(g, info.name, nameW - 26);
-        text(fitted, P + 24, cy + 2, F(500, 22), INK);
-        g.fillStyle = EMPTY;
+        text(fitted, P + 24, cy + 2, F(500, 22), theme.ink);
+        g.fillStyle = theme.empty;
         g.beginPath();
         g.roundRect(trackX, cy - 11, trackW, 12, 6);
         g.fill();
@@ -596,35 +754,49 @@ export async function drawYearPoster({
         g.beginPath();
         g.roundRect(trackX, cy - 11, fw, 12, 6);
         g.fill();
-        text(t('pill.count', { n: s.count }), W - P, cy + 2, F(400, 20), SUB, 'right');
+        text(t('pill.count', { n: s.count }), W - P, cy + 2, F(400, 20), theme.sub, 'right');
       });
     }
 
-    // ── Footer: Made with [PEEKIT] + Artikit Display date ──
-    rule(yRuleFoot);
-    const yFoot = yRuleFoot + 62;
-    const madePrefix = 'Made with';
-    g.font = F(500, 22);
-    const madeW = g.measureText(madePrefix).width;
-    text(madePrefix, P, yFoot, F(500, 22), FAINT);
-    drawWordmark(g, P + madeW + 11, yFoot - 27, 30, SUB);
+    // ── Footer: Made with [PEEKIT] + Artikit Display date (when watermark is enabled) ──
+    if (settings.watermark) {
+      rule(yRuleFoot);
+      const yFoot = yRuleFoot + Math.round(D.footH * 0.58);
+      const madePrefix = 'Made with';
+      g.font = F(500, 22);
+      const madeW = g.measureText(madePrefix).width;
+      text(madePrefix, P, yFoot, F(500, 22), theme.faint);
+      drawWordmark(g, P + madeW + 11, yFoot - 27, 30, theme.sub);
 
-    const today = new Date();
-    const p2 = (n: number) => String(n).padStart(2, '0');
-    text(
-      `${today.getFullYear()}.${p2(today.getMonth() + 1)}.${p2(today.getDate())}`,
-      W - P,
-      yFoot,
-      `900 18px ${DISPLAY_FONT}, sans-serif`,
-      FAINT,
-      'right',
-    );
+      const today = new Date();
+      const p2 = (n: number) => String(n).padStart(2, '0');
+      text(
+        `${today.getFullYear()}.${p2(today.getMonth() + 1)}.${p2(today.getDate())}`,
+        W - P,
+        yFoot,
+        `900 18px ${DISPLAY_FONT}, sans-serif`,
+        theme.faint,
+        'right',
+      );
+    }
 
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
+    return canvas;
+  } finally {
+    if (ownsAvatar) avatarImg?.close();
+    if (ownsPlates) {
+      for (const p of plateImgs) p?.close();
+    }
+  }
+}
+
+export async function drawYearPoster(input: PosterInput): Promise<Uint8Array> {
+  const canvas = await renderYearPosterCanvas(input);
+  try {
+    const mime = input.settings.format === 'jpg' ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, mime, 0.93));
     if (!blob) throw new Error('canvas.toBlob failed');
     return new Uint8Array(await blob.arrayBuffer());
   } finally {
-    avatarImg?.close();
-    for (const p of plateImgs) p?.close();
+    canvas.width = canvas.height = 0;
   }
 }

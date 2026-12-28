@@ -47,12 +47,13 @@ import { Palette, type PaletteGroup } from './view/palette';
 import { AiSearch, type AiScopeItem } from './data/ai';
 import { AI_LIST, AI_MAX, pickRelevant, type AiQueryKind } from './engine/ai-pick';
 import { ConfirmDialog } from './view/confirm-dialog';
-import { CalendarView, type CalendarExportPayload } from './view/calendar';
+import { CalendarView } from './view/calendar';
+import { YearExportView, type YearExportSession } from './view/year-export-view';
 import { ExportView, type Saved as ExportSaved } from './view/export-view';
 import { loadExportImage } from './data/export-images';
 import { CompareViewer } from './view/compare';
 import { pairWorks, partnerOf, unpair } from './engine/compare';
-import { drawYearPoster, type LoadedPosterImage } from './view/year-poster';
+import type { LoadedPosterImage } from './view/year-poster';
 import { aggregateArtikitDays } from './engine/artikit-activity';
 import type { ExternalImagePick } from './view/showcase-picker';
 import type { SearchItem } from './engine/search';
@@ -154,6 +155,7 @@ export class App {
   private cmdPalette: Palette;
   private confirmDialog: ConfirmDialog;
   private calendar: CalendarView;
+  private yearExporter: YearExportView;
   private exporter: ExportView;
   private compare: CompareViewer;
   private usedSeries: Set<string> | null = null;
@@ -359,19 +361,21 @@ export class App {
       original: (w) => this.originalUrl(w),
       close: () => this.closeCompare(),
     });
+    const calendarColorsOf = (w: Work, ignoreBg: boolean) => {
+      if (ignoreBg) {
+        if (w.subjectSwatches !== undefined) return w.subjectSwatches;
+        if (!w.path && w.shapes) return subjectSwatchesFromShapes(w.shapes, w.bg);
+      }
+      return w.swatches ?? (!w.path && w.shapes ? swatchesFromShapes(w.shapes, w.bg) : w.bg && w.bg !== color['color-chip'] ? [{ hex: w.bg, share: 1 }] : null);
+    };
+    const calendarSeriesOf = (id: string) => {
+      const s = this.seriesById.get(id);
+      return { name: s ? displayName(s) : t('series.unassigned'), color: s?.color ?? UNASSIGNED_COLOR };
+    };
     this.calendar = new CalendarView({
       works: () => this.full.works,
-      series: (id) => {
-        const s = this.seriesById.get(id);
-        return { name: s ? displayName(s) : t('series.unassigned'), color: s?.color ?? UNASSIGNED_COLOR };
-      },
-      colorsOf: (w, ignoreBg) => {
-        if (ignoreBg) {
-          if (w.subjectSwatches !== undefined) return w.subjectSwatches;
-          if (!w.path && w.shapes) return subjectSwatchesFromShapes(w.shapes, w.bg);
-        }
-        return w.swatches ?? (!w.path && w.shapes ? swatchesFromShapes(w.shapes, w.bg) : w.bg && w.bg !== color['color-chip'] ? [{ hex: w.bg, share: 1 }] : null);
-      },
+      series: calendarSeriesOf,
+      colorsOf: calendarColorsOf,
       missingColors: (ws) => this.colorIndex.missing(ws).length,
       analyzeColors: async (ws) => {
         await this.colorIndex.fill(ws, (done, total) => this.toast.show(t('color.analyzing', { done, total }), true));
@@ -385,13 +389,29 @@ export class App {
       thumbOf: (w) => this.thumbOfWork(w),
       fileThumbOf: (f) => this.thumbOfFile(f),
       pickExternalImage: () => this.pickExternalImage(),
-      pickAvatar: () => this.pickAvatar(),
       go: (w) => {
         this.closeCalendar();
         this.goToWork(w);
       },
       close: () => this.closeCalendar(),
-      exportYear: (payload) => void this.exportYear(payload),
+      openExport: (session) => this.openYearExport(session),
+      exportOpen: () => this.yearExporter.isOpen,
+    });
+    this.yearExporter = new YearExportView({
+      series: calendarSeriesOf,
+      colorsOf: calendarColorsOf,
+      loadWorkImage: async (w) => {
+        const url = await this.thumbOfWork(w);
+        return url ? this.loadNaturalImageUrl(url) : null;
+      },
+      loadFileImage: async (f) => {
+        const url = await this.thumbOfFile(f);
+        return url ? this.loadNaturalImageUrl(url) : null;
+      },
+      pickAvatar: () => this.pickAvatar(),
+      save: (bytes, name) => saveExport(bytes, name),
+      toast: (msg, sticky) => this.toast.show(msg, sticky),
+      close: () => this.closeYearExport(),
     });
     this.exporter = new ExportView({
       all: () => this.full.works,
@@ -722,6 +742,7 @@ export class App {
       this.wall.hint,
       this.boardView.root,
       this.calendar.root,
+      this.yearExporter.root,
       this.exporter.root,
       this.compare.root,
       this.toast.root,
@@ -755,6 +776,7 @@ export class App {
       this.updateCheckChip();
       this.checkBar.relabel();
       this.calendar.refresh();
+      this.yearExporter.refresh();
       this.exporter.refresh();
       ctl.kick();
     });
@@ -860,7 +882,7 @@ export class App {
   private overlayOpen(): boolean {
     return (
       this.boardView.isOpen || this.picker.active || this.cmdPalette.isOpen || this.confirmDialog.isOpen ||
-      this.calendar.isOpen || this.exporter.isOpen || this.compare.isOpen
+      this.calendar.isOpen || this.yearExporter.isOpen || this.exporter.isOpen || this.compare.isOpen
     );
   }
 
@@ -2480,12 +2502,25 @@ export class App {
   }
 
   private closeCalendar(): void {
+    if (this.yearExporter.isOpen) this.closeYearExport();
     if (!this.calendar.isOpen) return;
     this.calendar.hide();
     this.root.classList.remove('is-calendar');
     const a = document.activeElement;
     if (!a || a === document.body) this.stage.section.focus({ preventScroll: true });
     this.controller.kick();
+  }
+
+  private openYearExport(session: YearExportSession): void {
+    if (this.yearExporter.isOpen) return;
+    this.root.classList.add('is-year-export');
+    this.yearExporter.show(session);
+  }
+
+  private closeYearExport(): void {
+    if (!this.yearExporter.isOpen) return;
+    this.yearExporter.hide();
+    this.root.classList.remove('is-year-export');
   }
 
   openExport(board?: string, picked?: readonly Work[]): void {
@@ -2698,37 +2733,6 @@ export class App {
     } finally {
       loaded?.close();
       if (revokeUrl) URL.revokeObjectURL(revokeUrl);
-    }
-  }
-
-  private async exportYear(payload: CalendarExportPayload): Promise<void> {
-    try {
-      this.toast.show(t('export.rendering'), true);
-      const bytes = await drawYearPoster({
-        stats: payload.stats,
-        works: payload.works,
-        showcase: payload.showcase,
-        profile: payload.profile,
-        modules: payload.modules,
-        series: (id) => {
-          const s = this.seriesById.get(id);
-          return { name: s ? displayName(s) : t('series.unassigned'), color: s?.color ?? UNASSIGNED_COLOR };
-        },
-        loadWorkImage: async (w) => {
-          const url = await this.thumbOfWork(w);
-          return url ? this.loadNaturalImageUrl(url) : null;
-        },
-        loadFileImage: async (f) => {
-          const url = await this.thumbOfFile(f);
-          return url ? this.loadNaturalImageUrl(url) : null;
-        },
-      });
-      const name = `${payload.stats.year} ${t('calendar.title')}.png`;
-      const to = await saveExport(bytes, name);
-      if (to) this.toast.show(t('toast.saved', { name: to.split(/[\\/]/).pop() ?? to }));
-      else this.toast.hide();
-    } catch (err) {
-      this.toast.show(t('toast.actionFailed', { msg: String(err) }));
     }
   }
 

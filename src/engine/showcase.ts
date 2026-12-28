@@ -63,8 +63,29 @@ export const DEFAULT_CALENDAR_MODULES: CalendarModules = {
   ignoreBg: true,
 };
 
+export type PosterThemeId = 'paper' | 'white' | 'gray' | 'ink';
+export type PosterSpacing = 0 | 1 | 2;
+
+export interface CalendarExportSettings extends CalendarModules {
+  theme: PosterThemeId;
+  margin: PosterSpacing;
+  density: PosterSpacing;
+  watermark: boolean;
+  format: 'png' | 'jpg';
+}
+
+export const DEFAULT_CALENDAR_EXPORT: CalendarExportSettings = {
+  ...DEFAULT_CALENDAR_MODULES,
+  theme: 'paper',
+  margin: 1,
+  density: 1,
+  watermark: true,
+  format: 'png',
+};
+
 const PROFILE_KEY = 'peekit:calendarProfile';
 const MODULES_KEY = 'peekit:calendarModules';
+const EXPORT_KEY = 'peekit:calendarExport';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 export const showcaseKey = (year: number, month: number): string => `${year}-${p2(month)}`;
@@ -251,6 +272,35 @@ export function loadCalendarModules(): CalendarModules {
 export function saveCalendarModules(m: CalendarModules): void {
   try {
     localStorage.setItem(MODULES_KEY, JSON.stringify(m));
+  } catch {
+  }
+}
+
+const VALID_THEMES: readonly PosterThemeId[] = ['paper', 'white', 'gray', 'ink'];
+const VALID_SPACINGS: readonly PosterSpacing[] = [0, 1, 2];
+
+export function loadCalendarExportSettings(): CalendarExportSettings {
+  const base = { ...DEFAULT_CALENDAR_EXPORT };
+  try {
+    const raw = JSON.parse(localStorage.getItem(EXPORT_KEY) ?? 'null');
+    if (raw && typeof raw === 'object') {
+      for (const k of Object.keys(DEFAULT_CALENDAR_MODULES) as (keyof CalendarModules)[]) {
+        if (typeof raw[k] === 'boolean') base[k] = raw[k];
+      }
+      if (VALID_THEMES.includes(raw.theme)) base.theme = raw.theme;
+      if (VALID_SPACINGS.includes(raw.margin)) base.margin = raw.margin;
+      if (VALID_SPACINGS.includes(raw.density)) base.density = raw.density;
+      if (typeof raw.watermark === 'boolean') base.watermark = raw.watermark;
+      if (raw.format === 'png' || raw.format === 'jpg') base.format = raw.format;
+    }
+  } catch {
+  }
+  return base;
+}
+
+export function saveCalendarExportSettings(s: CalendarExportSettings): void {
+  try {
+    localStorage.setItem(EXPORT_KEY, JSON.stringify(s));
   } catch {
   }
 }

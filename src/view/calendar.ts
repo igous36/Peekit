@@ -7,25 +7,18 @@ import {
   activityHeatLevel, dayKey, firstDayOfWeek, workDay, yearGrid, yearStats, yearsOf, type YearStats,
 } from '../engine/calendar';
 import {
-  loadCalendarModules, loadCalendarProfile, resolveYearShowcase, saveCalendarModules, saveCalendarProfile, showcaseKey,
-  type CalendarModules, type CalendarProfile, type MonthShowcaseOverride, type ResolvedMonthShowcase,
+  loadCalendarExportSettings, resolveYearShowcase, saveCalendarExportSettings, showcaseKey,
+  type MonthShowcaseOverride, type ResolvedMonthShowcase,
 } from '../engine/showcase';
 import { fillArt } from './art';
 import { ShowcasePicker, type ExternalImagePick } from './showcase-picker';
+import type { YearExportSession } from './year-export-view';
 import {
-  el, svgIcon, ICON_CLOSE, ICON_DOWNLOAD, ICON_NEXT, ICON_PLUS, ICON_PREV, ICON_REFRESH, ICON_USER,
+  el, svgIcon, ICON_DOWNLOAD, ICON_NEXT, ICON_PLUS, ICON_PREV, ICON_REFRESH,
 } from './dom';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const p2 = (n: number) => String(n).padStart(2, '0');
-
-export interface CalendarExportPayload {
-  stats: YearStats;
-  works: readonly Work[];
-  showcase: readonly ResolvedMonthShowcase[];
-  profile: CalendarProfile;
-  modules: CalendarModules;
-}
 
 export interface CalendarHost {
   works: () => readonly Work[];
@@ -40,10 +33,10 @@ export interface CalendarHost {
   thumbOf: (w: Work) => Promise<string | null>;
   fileThumbOf: (file: { filePath: string; mtime?: number; size?: number }) => Promise<string | null>;
   pickExternalImage: () => Promise<ExternalImagePick | null>;
-  pickAvatar: () => Promise<string | null>;
   go: (w: Work) => void;
   close: () => void;
-  exportYear: (payload: CalendarExportPayload) => void;
+  openExport: (session: YearExportSession) => void;
+  exportOpen?: () => boolean;
 }
 
 function formatHours(totalMinutes: number): string {
@@ -70,6 +63,24 @@ function plateNumeralSvg(month: number, right: boolean): SVGSVGElement {
   return svg;
 }
 
+function plateDotSvg(fillColor: string | null): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', `cal-plate-dot${fillColor ? ' is-colored' : ' is-muted'}`);
+  svg.setAttribute('viewBox', '-2 -2 18 18');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('aria-hidden', 'true');
+  const txt = document.createElementNS(SVG_NS, 'text');
+  txt.setAttribute('x', '1');
+  txt.setAttribute('y', '13');
+  txt.setAttribute('paint-order', 'stroke fill');
+  txt.setAttribute('stroke-linejoin', 'round');
+  if (fillColor) txt.style.fill = fillColor;
+  txt.textContent = '.';
+  svg.append(txt);
+  return svg;
+}
+
 export class CalendarView {
   readonly root: HTMLElement;
   private scroll: HTMLElement;
@@ -88,8 +99,7 @@ export class CalendarView {
   private showcaseSeq = 0;
   private showcaseCardEl: HTMLElement | null = null;
   private open = false;
-  private profile: CalendarProfile = loadCalendarProfile();
-  private modules: CalendarModules = loadCalendarModules();
+  private ignoreBg = loadCalendarExportSettings().ignoreBg;
   private returnFocus: HTMLElement | null = null;
 
   constructor(private host: CalendarHost) {
@@ -104,13 +114,14 @@ export class CalendarView {
     this.nextYear.addEventListener('click', () => this.stepYear(1));
     const exportBtn = el('button', { type: 'button', class: 'cal-export' }, [svgIcon(ICON_DOWNLOAD, 16), el('span', { 'data-i18n': 'calendar.export' })]);
     exportBtn.addEventListener('click', () => {
-      if (!this.stats) return;
-      this.host.exportYear({
-        stats: this.stats,
+      if (!this.stats || !this.stats.total) return;
+      this.picker.close();
+      this.host.openExport({
+        year: this.year,
         works: this.works,
         showcase: this.showcase,
-        profile: { ...this.profile },
-        modules: { ...this.modules },
+        rawActivity: this.rawActivity,
+        ignoreBg: this.ignoreBg,
       });
     });
     const bar = el('div', { class: 'board-bar cal-bar' }, [
@@ -142,7 +153,7 @@ export class CalendarView {
       this.picker.root,
     ]);
     document.addEventListener('keydown', (e) => {
-      if (!this.open || e.defaultPrevented || this.picker.isOpen) return;
+      if (!this.open || e.defaultPrevented || this.picker.isOpen || this.host.exportOpen?.()) return;
       const tg = e.target as HTMLElement | null;
       if (tg instanceof HTMLInputElement || tg?.closest?.('.menu-panel, .ctx-menu, .about-dialog, .palette, .popover')) return;
       if (e.key === 'Escape') {
@@ -216,30 +227,13 @@ export class CalendarView {
     this.build();
   }
 
-  private hasArtikitInYear(): boolean {
-    if (!this.rawActivity || !this.rawActivity.size) return false;
-    const prefix = `${this.year}-`;
-    for (const [k, v] of this.rawActivity) {
-      if (k.startsWith(prefix) && v > 0) return true;
-    }
-    return false;
-  }
-
-  private setModule<K extends keyof CalendarModules>(key: K, value: CalendarModules[K]): void {
-    this.modules = { ...this.modules, [key]: value };
-    saveCalendarModules(this.modules);
-    this.build();
-  }
-
   private build(): void {
     const works = this.works;
-    const hasArtikit = this.hasArtikitInYear();
-    const activity = hasArtikit && this.modules.useArtikit ? this.rawActivity : null;
     const stats = (this.stats = yearStats(
       works,
       this.year,
-      (i) => this.host.colorsOf(works[i], this.modules.ignoreBg),
-      activity,
+      (i) => this.host.colorsOf(works[i], this.ignoreBg),
+      this.rawActivity,
     ));
     this.showcase = resolveYearShowcase(works, this.year, this.host.showcaseOverrides());
     const i = this.years.indexOf(this.year);
@@ -255,138 +249,31 @@ export class CalendarView {
       return;
     }
 
-    const hero = this.heroBlock(stats, fmt);
-    const modulesBar = this.modulesBar(hasArtikit);
-    const blocks: HTMLElement[] = [hero, modulesBar];
+    const hero = el('div', { class: 'cal-hero' }, [
+      el('div', { class: 'cal-hero-main' }, [
+        el('p', { class: 'cal-hero-year' }, [String(this.year)]),
+        el('p', { class: 'cal-hero-sub' }, [t('calendar.subtitle', { n: fmt.format(stats.total) })]),
+      ]),
+    ]);
 
-    if (this.modules.stats) blocks.push(this.statsBlock(stats, fmt, L));
-    if (this.modules.heatmap) blocks.push(this.heatCard(stats));
-
-    const rowCards: HTMLElement[] = [];
-    if (this.modules.months) rowCards.push(this.monthsCard(stats));
-    if (this.modules.colors) rowCards.push(this.colorsCard(stats));
-    if (rowCards.length) {
-      blocks.push(el('div', { class: `cal-row${rowCards.length === 1 ? ' is-single' : ''}` }, rowCards));
-    }
-
-    if (this.modules.showcase) {
-      this.showcaseCardEl = this.showcaseCard(stats, this.showcase);
-      blocks.push(this.showcaseCardEl);
-    } else {
-      this.showcaseCardEl = null;
-    }
-
-    if (this.modules.series && stats.series.length) {
-      blocks.push(this.seriesCard(stats));
-    }
+    this.showcaseCardEl = this.showcaseCard(stats, this.showcase);
+    const blocks: HTMLElement[] = [
+      hero,
+      this.statsBlock(stats, fmt, L),
+      this.heatCard(stats),
+      el('div', { class: 'cal-row' }, [this.monthsCard(stats), this.colorsCard(stats)]),
+      this.showcaseCardEl,
+    ];
+    if (stats.series.length) blocks.push(this.seriesCard(stats));
 
     this.scroll.replaceChildren(el('div', { class: 'cal-page' }, blocks));
   }
 
   private rebuildShowcaseInPlace(): void {
-    if (!this.stats || !this.modules.showcase || !this.showcaseCardEl || !this.showcaseCardEl.parentElement) return;
+    if (!this.stats || !this.showcaseCardEl || !this.showcaseCardEl.parentElement) return;
     const next = this.showcaseCard(this.stats, this.showcase);
     this.showcaseCardEl.replaceWith(next);
     this.showcaseCardEl = next;
-  }
-
-  private heroBlock(stats: YearStats, fmt: Intl.NumberFormat): HTMLElement {
-    const main = el('div', { class: 'cal-hero-main' }, [
-      el('p', { class: 'cal-hero-year' }, [String(this.year)]),
-      el('p', { class: 'cal-hero-sub' }, [t('calendar.subtitle', { n: fmt.format(stats.total) })]),
-    ]);
-
-    const nameInput = el('input', {
-      type: 'text',
-      class: 'cal-profile-name',
-      value: this.profile.name,
-      maxlength: '40',
-      placeholder: t('calendar.profileNamePlaceholder'),
-      'aria-label': t('calendar.profileNamePlaceholder'),
-      autocomplete: 'off',
-      spellcheck: 'false',
-    });
-    nameInput.addEventListener('input', () => {
-      this.profile = { ...this.profile, name: nameInput.value.slice(0, 40) };
-      saveCalendarProfile(this.profile);
-    });
-
-    const avatarBtn = el('button', {
-      type: 'button',
-      class: 'cal-avatar',
-      title: t('calendar.profileAvatar'),
-      'aria-label': t('calendar.profileAvatar'),
-    });
-    const clearBtn = el('button', {
-      type: 'button',
-      class: 'cal-avatar-clear',
-      title: t('calendar.profileAvatarClear'),
-      'aria-label': t('calendar.profileAvatarClear'),
-    }, [svgIcon(ICON_CLOSE, 11)]);
-
-    const syncAvatar = () => {
-      const has = !!this.profile.avatar;
-      avatarBtn.classList.toggle('has-img', has);
-      clearBtn.hidden = !has;
-      if (has) {
-        const img = el('img', { src: this.profile.avatar, alt: '', draggable: 'false' });
-        avatarBtn.replaceChildren(img);
-      } else {
-        avatarBtn.replaceChildren(svgIcon(ICON_USER, 22));
-      }
-    };
-    syncAvatar();
-
-    avatarBtn.addEventListener('click', () => {
-      void this.host.pickAvatar().then((dataUrl) => {
-        if (!dataUrl) return;
-        this.profile = { ...this.profile, avatar: dataUrl };
-        saveCalendarProfile(this.profile);
-        syncAvatar();
-      });
-    });
-    clearBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.profile = { ...this.profile, avatar: '' };
-      saveCalendarProfile(this.profile);
-      syncAvatar();
-    });
-
-    const avatarWrap = el('div', { class: 'cal-avatar-wrap' }, [avatarBtn, clearBtn]);
-    const profile = el('div', { class: 'cal-profile' }, [nameInput, avatarWrap]);
-
-    return el('div', { class: 'cal-hero' }, [main, profile]);
-  }
-
-  private modulesBar(hasArtikit: boolean): HTMLElement {
-    const pill = (key: keyof CalendarModules, label: string, accent = false) => {
-      const on = this.modules[key];
-      const b = el('button', {
-        type: 'button',
-        class: `cal-mod-pill${on ? ' is-on' : ''}${accent ? ' is-accent' : ''}`,
-        role: 'switch',
-        'aria-checked': String(on),
-      }, [
-        el('span', { class: 'cal-mod-dot', 'aria-hidden': 'true' }),
-        el('span', {}, [label]),
-      ]);
-      b.addEventListener('click', () => this.setModule(key, !this.modules[key]));
-      return b;
-    };
-
-    const items: HTMLElement[] = [
-      pill('stats', t('calendar.modStats')),
-      pill('heatmap', t('calendar.heatTitle')),
-      pill('months', t('calendar.monthsTitle')),
-      pill('colors', t('calendar.colorsTitle')),
-      pill('showcase', t('calendar.showcaseTitle')),
-      pill('series', t('calendar.seriesTitle')),
-    ];
-    if (hasArtikit) {
-      items.push(el('span', { class: 'cal-mod-sep', 'aria-hidden': 'true' }));
-      items.push(pill('useArtikit', t('calendar.modArtikit'), true));
-    }
-    return el('div', { class: 'cal-modules' }, items);
   }
 
   private statsBlock(stats: YearStats, fmt: Intl.NumberFormat, L: ReturnType<typeof lang>): HTMLElement {
@@ -522,18 +409,21 @@ export class CalendarView {
   private colorsCard(stats: YearStats): HTMLElement {
     const yearWorks = [...stats.days.values()].flat().map((i) => this.works[i]);
     const missing = this.host.missingColors(yearWorks);
-    const ignoreBg = this.modules.ignoreBg;
     const toggle = el('button', {
       type: 'button',
-      class: `cal-bg-toggle${ignoreBg ? ' is-on' : ''}`,
+      class: `cal-bg-toggle${this.ignoreBg ? ' is-on' : ''}`,
       role: 'switch',
-      'aria-checked': String(ignoreBg),
+      'aria-checked': String(this.ignoreBg),
       title: t('calendar.ignoreBgHint'),
     }, [
       el('span', { class: 'cal-bg-toggle-dot', 'aria-hidden': 'true' }),
       el('span', {}, [t('calendar.ignoreBg')]),
     ]);
-    toggle.addEventListener('click', () => this.setModule('ignoreBg', !this.modules.ignoreBg));
+    toggle.addEventListener('click', () => {
+      this.ignoreBg = !this.ignoreBg;
+      saveCalendarExportSettings({ ...loadCalendarExportSettings(), ignoreBg: this.ignoreBg });
+      this.build();
+    });
     const head = el('div', { class: 'cal-card-head cal-colors-head' }, [
       el('h2', { class: 'cal-card-title' }, [t('calendar.colorsTitle')]),
       toggle,
@@ -608,15 +498,13 @@ export class CalendarView {
       const labelNodes: (Node | string)[] = [el('span', { class: 'cal-plate-month' }, [monthLabel(slot.month, L)])];
       if (busiest) labelNodes.push(el('i', { class: 'cal-plate-peak', 'aria-hidden': 'true' }));
 
-      const metaChildren: HTMLElement[] = [
+      const metaChildren: (HTMLElement | SVGElement)[] = [
         el('span', { class: 'cal-plate-month-row' }, labelNodes),
-        el('span', { class: 'cal-plate-count' }, [slot.count > 0 ? t('pill.count', { n: slot.count }) : '–']),
       ];
-      if (!empty && slot.accentColor) {
-        const sw = el('span', { class: 'cal-plate-swatch', 'aria-hidden': 'true' });
-        sw.style.background = slot.accentColor;
-        metaChildren.push(sw);
+      if (slot.count > 0) {
+        metaChildren.push(el('span', { class: 'cal-plate-count' }, [t('pill.count', { n: slot.count })]));
       }
+      metaChildren.push(plateDotSvg(!empty && slot.accentColor ? slot.accentColor : null));
       const rail = el('div', { class: 'cal-plate-rail' }, metaChildren);
 
       const art = el('div', { class: 'cal-plate-art' });
