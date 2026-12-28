@@ -1928,7 +1928,7 @@ button:focus-visible {
 }
 
 .cal-hero-year {
-  margin: 6px 0 4px;
+  margin: 6px 0 14px;
   font-family: 'Peekit Year Script', var(--font-family-sans);
   font-weight: 400;
   font-size: 98px;

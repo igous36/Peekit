@@ -332,7 +332,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
   const yTop = P;
   const yYearTop = yTop + (settings.watermark ? 64 : 52);
   const yYearBase = yYearTop + yearAsc;
-  const ySub = yYearTop + yearVisualH + 34;
+  const ySub = yYearTop + yearVisualH + 56;
   let curY = ySub + D.subGap;
 
   let yRuleStats = 0, yStats = 0;
