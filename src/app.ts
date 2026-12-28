@@ -77,7 +77,7 @@ import type { LibraryService } from './data/service';
 import { nameFromSources } from './data/sets';
 import { GIF_ANIM_BUDGET, gifCandidates, gifMayAnimate, imageKind } from './data/formats';
 import {
-  appVersion, assetUrl, classifyDropped, copyImage, diagnoseImage, logError, makeDisplay, makeThumbnail, onFileDrop, openExternal,
+  appVersion, assetUrl, classifyDropped, copyImage, diagnoseImage, listSystemFonts, logError, makeDisplay, makeThumbnail, onFileDrop, openExternal,
   MINI_EDGE, openReferenceWindow, pickFiles, pickFolders, pickSingleImage, readArtikitActivity, revealInFolder, saveExport, saveImageAs, scanSources, setWindowFullscreen, updaterDeps, updateProbeMode, logInfo,
   onArtikitLink, onBoardsSaved, onRefRequest, focusMainWindow, closeMainWindow, publishArtikitFeed, takeArtikitLink, type ArtikitLink,
 } from './data/tauri-io';
@@ -408,6 +408,7 @@ export class App {
         const url = await this.thumbOfFile(f);
         return url ? this.loadNaturalImageUrl(url) : null;
       },
+      listSystemFonts: () => listSystemFonts(),
       pickAvatar: () => this.pickAvatar(),
       save: (bytes, name) => saveExport(bytes, name),
       toast: (msg, sticky) => this.toast.show(msg, sticky),
@@ -2521,6 +2522,7 @@ export class App {
     if (!this.yearExporter.isOpen) return;
     this.yearExporter.hide();
     this.root.classList.remove('is-year-export');
+    this.calendar.refresh();
   }
 
   openExport(board?: string, picked?: readonly Work[]): void {

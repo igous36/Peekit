@@ -66,12 +66,42 @@ export const DEFAULT_CALENDAR_MODULES: CalendarModules = {
 export type PosterThemeId = 'paper' | 'white' | 'gray' | 'ink';
 export type PosterSpacing = 0 | 1 | 2;
 
+export const ARTIKIT_YEAR_SCRIPT = 'Artikit Year Script';
+export const ARTIKIT_GRID_DISPLAY = 'Artikit Grid Display';
+export const DEFAULT_UI_FONT = '__default__';
+
+export interface TypeStyle {
+  font: string; // ARTIKIT_YEAR_SCRIPT | ARTIKIT_GRID_DISPLAY | DEFAULT_UI_FONT | local font family
+  size: number; // percentage 60..140 (default 100)
+  offsetX: number; // poster px -48..+48 (default 0; mirrored inward on bilateral month plates)
+  offsetY: number; // poster px -48..+48 (default 0)
+  weight: 400 | 600 | 800; // used for local/default fonts; ignored for fixed-weight Artikit fonts
+}
+
+export const DEFAULT_YEAR_TYPE: TypeStyle = {
+  font: ARTIKIT_YEAR_SCRIPT,
+  size: 100,
+  offsetX: 0,
+  offsetY: 0,
+  weight: 600,
+};
+
+export const DEFAULT_MONTH_NUM_TYPE: TypeStyle = {
+  font: ARTIKIT_GRID_DISPLAY,
+  size: 100,
+  offsetX: 0,
+  offsetY: 0,
+  weight: 800,
+};
+
 export interface CalendarExportSettings extends CalendarModules {
   theme: PosterThemeId;
   margin: PosterSpacing;
   density: PosterSpacing;
   watermark: boolean;
   format: 'png' | 'jpg';
+  yearType: TypeStyle;
+  monthNumType: TypeStyle;
 }
 
 export const DEFAULT_CALENDAR_EXPORT: CalendarExportSettings = {
@@ -81,7 +111,29 @@ export const DEFAULT_CALENDAR_EXPORT: CalendarExportSettings = {
   density: 1,
   watermark: true,
   format: 'png',
+  yearType: { ...DEFAULT_YEAR_TYPE },
+  monthNumType: { ...DEFAULT_MONTH_NUM_TYPE },
 };
+
+export function isArtikitFont(font: string): boolean {
+  return font === ARTIKIT_YEAR_SCRIPT || font === ARTIKIT_GRID_DISPLAY;
+}
+
+export function cssFontFamily(font: string, fallback: string): string {
+  if (!font || font === DEFAULT_UI_FONT) return fallback;
+  const escaped = font.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  return `"${escaped}", ${fallback}`;
+}
+
+export function resolveTypeWeight(t: TypeStyle): number {
+  if (t.font === ARTIKIT_YEAR_SCRIPT) return 400;
+  if (t.font === ARTIKIT_GRID_DISPLAY) return 900;
+  return t.weight;
+}
+
+export function isDefaultTypeStyle(a: TypeStyle, def: TypeStyle): boolean {
+  return a.size === def.size && a.offsetX === def.offsetX && a.offsetY === def.offsetY && (isArtikitFont(a.font) || a.weight === def.weight);
+}
 
 const PROFILE_KEY = 'peekit:calendarProfile';
 const MODULES_KEY = 'peekit:calendarModules';
@@ -278,9 +330,32 @@ export function saveCalendarModules(m: CalendarModules): void {
 
 const VALID_THEMES: readonly PosterThemeId[] = ['paper', 'white', 'gray', 'ink'];
 const VALID_SPACINGS: readonly PosterSpacing[] = [0, 1, 2];
+const VALID_WEIGHTS: readonly TypeStyle['weight'][] = [400, 600, 800];
+
+const clampInt = (v: unknown, min: number, max: number, def: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : def;
+
+function sanitizeTypeStyle(raw: unknown, def: TypeStyle): TypeStyle {
+  if (!raw || typeof raw !== 'object') return { ...def };
+  const r = raw as Record<string, unknown>;
+  let font = typeof r.font === 'string' && r.font.trim() ? r.font.trim().slice(0, 120) : def.font;
+  // 旧名迁移：Peekit Year Script -> Artikit Year Script
+  if (font === 'Peekit Year Script') font = ARTIKIT_YEAR_SCRIPT;
+  return {
+    font,
+    size: clampInt(r.size, 60, 140, def.size),
+    offsetX: clampInt(r.offsetX, -48, 48, def.offsetX),
+    offsetY: clampInt(r.offsetY, -48, 48, def.offsetY),
+    weight: VALID_WEIGHTS.includes(r.weight as TypeStyle['weight']) ? (r.weight as TypeStyle['weight']) : def.weight,
+  };
+}
 
 export function loadCalendarExportSettings(): CalendarExportSettings {
-  const base = { ...DEFAULT_CALENDAR_EXPORT };
+  const base: CalendarExportSettings = {
+    ...DEFAULT_CALENDAR_EXPORT,
+    yearType: { ...DEFAULT_YEAR_TYPE },
+    monthNumType: { ...DEFAULT_MONTH_NUM_TYPE },
+  };
   try {
     const raw = JSON.parse(localStorage.getItem(EXPORT_KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
@@ -292,6 +367,8 @@ export function loadCalendarExportSettings(): CalendarExportSettings {
       if (VALID_SPACINGS.includes(raw.density)) base.density = raw.density;
       if (typeof raw.watermark === 'boolean') base.watermark = raw.watermark;
       if (raw.format === 'png' || raw.format === 'jpg') base.format = raw.format;
+      base.yearType = sanitizeTypeStyle(raw.yearType, DEFAULT_YEAR_TYPE);
+      base.monthNumType = sanitizeTypeStyle(raw.monthNumType, DEFAULT_MONTH_NUM_TYPE);
     }
   } catch {
   }

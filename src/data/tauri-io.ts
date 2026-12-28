@@ -292,6 +292,29 @@ export async function readArtikitActivity(): Promise<ArtikitActivityRaw | null> 
   }
 }
 
+let systemFontsCache: Promise<string[]> | null = null;
+
+const WEB_FALLBACK_FONTS = [
+  'Inter', 'Arial', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Impact', 'Courier New',
+  'Segoe UI', 'JetBrains Mono', 'Microsoft YaHei', 'SimSun', 'SimHei', 'KaiTi', 'FangSong',
+];
+
+export function listSystemFonts(): Promise<string[]> {
+  if (!systemFontsCache) {
+    systemFontsCache = (async () => {
+      if (isTauri()) {
+        try {
+          const list = await invoke<string[]>('list_system_fonts');
+          if (Array.isArray(list) && list.length) return list;
+        } catch {
+        }
+      }
+      return [...WEB_FALLBACK_FONTS];
+    })();
+  }
+  return systemFontsCache;
+}
+
 export function onArtikitLink(cb: (l: ArtikitLink) => void): void {
   if (!isTauri()) return;
   void import('@tauri-apps/api/event').then((m) => m.listen<ArtikitLink>('artikit:link', (e) => cb(e.payload))).catch(() => {});

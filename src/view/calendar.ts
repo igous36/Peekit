@@ -7,8 +7,9 @@ import {
   activityHeatLevel, dayKey, firstDayOfWeek, workDay, yearGrid, yearStats, yearsOf, type YearStats,
 } from '../engine/calendar';
 import {
-  loadCalendarExportSettings, resolveYearShowcase, saveCalendarExportSettings, showcaseKey,
-  type MonthShowcaseOverride, type ResolvedMonthShowcase,
+  ARTIKIT_GRID_DISPLAY, ARTIKIT_YEAR_SCRIPT, cssFontFamily, loadCalendarExportSettings,
+  resolveTypeWeight, resolveYearShowcase, saveCalendarExportSettings, showcaseKey,
+  type MonthShowcaseOverride, type ResolvedMonthShowcase, type TypeStyle,
 } from '../engine/showcase';
 import { fillArt } from './art';
 import { ShowcasePicker, type ExternalImagePick } from './showcase-picker';
@@ -44,7 +45,7 @@ function formatHours(totalMinutes: number): string {
   return Number.isInteger(h) ? String(h) : h.toFixed(1);
 }
 
-function plateNumeralSvg(month: number, right: boolean): SVGSVGElement {
+function plateNumeralSvg(month: number, right: boolean, mt: TypeStyle): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', 'cal-plate-num');
   svg.setAttribute('viewBox', '-8 -8 104 58');
@@ -58,6 +59,20 @@ function plateNumeralSvg(month: number, right: boolean): SVGSVGElement {
   txt.setAttribute('paint-order', 'stroke fill');
   txt.setAttribute('stroke-linejoin', 'round');
   txt.setAttribute('stroke-linecap', 'round');
+  const basePx = mt.font === ARTIKIT_YEAR_SCRIPT ? 52 : mt.font === ARTIKIT_GRID_DISPLAY ? 42 : 46;
+  const px = Math.round((basePx * mt.size) / 100);
+  txt.style.fontFamily = cssFontFamily(mt.font, 'var(--font-family-sans)');
+  txt.style.fontWeight = String(resolveTypeWeight(mt));
+  txt.style.fontSize = `${px}px`;
+  txt.style.letterSpacing = mt.font === ARTIKIT_GRID_DISPLAY ? '1.5px' : 'normal';
+  if (mt.font === ARTIKIT_YEAR_SCRIPT) {
+    txt.style.fontFeatureSettings = '"liga" 1, "calt" 1';
+  }
+  const dx = Math.round(mt.offsetX * 0.65);
+  const dy = Math.round(mt.offsetY * 0.65);
+  if (dx || dy) {
+    svg.style.transform = `translate(${right ? -dx : dx}px, ${dy}px)`;
+  }
   txt.textContent = p2(month);
   svg.append(txt);
   return svg;
@@ -249,9 +264,21 @@ export class CalendarView {
       return;
     }
 
+    const savedExport = loadCalendarExportSettings();
+    const yt = savedExport.yearType;
+    const yearEl = el('p', { class: 'cal-hero-year' }, [String(this.year)]);
+    const yearBasePx = yt.font === ARTIKIT_YEAR_SCRIPT ? 98 : yt.font === ARTIKIT_GRID_DISPLAY ? 76 : 88;
+    yearEl.style.fontFamily = cssFontFamily(yt.font, 'var(--font-family-sans)');
+    yearEl.style.fontWeight = String(resolveTypeWeight(yt));
+    yearEl.style.fontSize = `${Math.round((yearBasePx * yt.size) / 100)}px`;
+    yearEl.style.letterSpacing = yt.font === ARTIKIT_GRID_DISPLAY ? '0.04em' : 'normal';
+    const ydx = Math.round(yt.offsetX * 0.55);
+    const ydy = Math.round(yt.offsetY * 0.55);
+    if (ydx || ydy) yearEl.style.transform = `translate(${ydx}px, ${ydy}px)`;
+
     const hero = el('div', { class: 'cal-hero' }, [
       el('div', { class: 'cal-hero-main' }, [
-        el('p', { class: 'cal-hero-year' }, [String(this.year)]),
+        yearEl,
         el('p', { class: 'cal-hero-sub' }, [t('calendar.subtitle', { n: fmt.format(stats.total) })]),
       ]),
     ]);
@@ -550,7 +577,7 @@ export class CalendarView {
         if (hoverNodes.length) art.append(el('div', { class: 'cal-plate-hover' }, hoverNodes));
       }
 
-      const num = plateNumeralSvg(slot.month, right);
+      const num = plateNumeralSvg(slot.month, right, loadCalendarExportSettings().monthNumType);
       const plate = el('div', {
         class: classes,
         role: 'button',

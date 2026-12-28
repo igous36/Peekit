@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Work } from '../data/types';
 import {
-  defaultFocalY, pickAutoWork, resolveYearShowcase, sanitizeOverride, showcaseKey,
+  ARTIKIT_GRID_DISPLAY, ARTIKIT_YEAR_SCRIPT, cssFontFamily, DEFAULT_UI_FONT, DEFAULT_YEAR_TYPE,
+  defaultFocalY, isDefaultTypeStyle, pickAutoWork, resolveTypeWeight, resolveYearShowcase, sanitizeOverride, showcaseKey,
 } from './showcase';
 
 const mkWork = (id: string, date: string, extra: Partial<Work> = {}): Work => ({
@@ -69,5 +70,15 @@ describe('showcase engine', () => {
     expect(sanitizeOverride({ kind: 'work', workId: 'w1', focalX: 2.5, focalY: -0.2 })).toEqual({
       kind: 'work', workId: 'w1', focalX: 1, focalY: 0,
     });
+  });
+
+  it('formats font stacks and resolves fixed Artikit weights vs local weights', () => {
+    expect(cssFontFamily(DEFAULT_UI_FONT, 'Inter, sans-serif')).toBe('Inter, sans-serif');
+    expect(cssFontFamily(ARTIKIT_YEAR_SCRIPT, 'Inter')).toBe('"Artikit Year Script", Inter');
+    expect(resolveTypeWeight({ ...DEFAULT_YEAR_TYPE, font: ARTIKIT_YEAR_SCRIPT, weight: 800 })).toBe(400);
+    expect(resolveTypeWeight({ ...DEFAULT_YEAR_TYPE, font: ARTIKIT_GRID_DISPLAY, weight: 400 })).toBe(900);
+    expect(resolveTypeWeight({ ...DEFAULT_YEAR_TYPE, font: 'Georgia', weight: 800 })).toBe(800);
+    expect(isDefaultTypeStyle({ ...DEFAULT_YEAR_TYPE, font: ARTIKIT_YEAR_SCRIPT, weight: 800 }, DEFAULT_YEAR_TYPE)).toBe(true);
+    expect(isDefaultTypeStyle({ ...DEFAULT_YEAR_TYPE, offsetY: 6 }, DEFAULT_YEAR_TYPE)).toBe(false);
   });
 });

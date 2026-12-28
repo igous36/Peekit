@@ -4,8 +4,10 @@ import type { Work } from '../data/types';
 import { lang, langTag, t } from '../i18n';
 import { monthLabel } from '../engine/months';
 import { activityHeatLevel, firstDayOfWeek, yearGrid, type YearStats } from '../engine/calendar';
-import type {
-  CalendarExportSettings, CalendarProfile, PosterSpacing, PosterThemeId, ResolvedMonthShowcase,
+import {
+  ARTIKIT_GRID_DISPLAY, ARTIKIT_YEAR_SCRIPT, cssFontFamily, resolveTypeWeight,
+  type CalendarExportSettings, type CalendarProfile, type PosterSpacing, type PosterThemeId,
+  type ResolvedMonthShowcase,
 } from '../engine/showcase';
 import { color, CORNER_K, cornerScale, font, sansByLang } from '../tokens';
 import { mixColors } from '../engine/barcode';
@@ -13,8 +15,8 @@ import { PEEKIT } from './wordmark';
 import { drawShapes } from './export-render';
 
 const W = 1600;
-const DISPLAY_FONT = '"Artikit Grid Display"';
-const YEAR_FONT = '"Peekit Year Script"';
+const DISPLAY_FONT = `"${ARTIKIT_GRID_DISPLAY}"`;
+const YEAR_SCRIPT_FONT = `"${ARTIKIT_YEAR_SCRIPT}"`;
 
 export interface PosterTheme {
   bg: string;
@@ -277,17 +279,23 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
   const L = lang();
   const family = sansByLang[langTag(L)] ?? font['font-family-sans'];
   const F = (weight: number, px: number) => `${weight} ${px}px ${family}`;
-  const yearFontSize = 184;
+
+  const yt = settings.yearType;
+  const mt = settings.monthNumType;
+  const yearBasePx = yt.font === ARTIKIT_YEAR_SCRIPT ? 184 : yt.font === ARTIKIT_GRID_DISPLAY ? 140 : 168;
+  const yearFontSize = Math.round((yearBasePx * yt.size) / 100);
+  const yearWeight = resolveTypeWeight(yt);
+  const yearFamily = cssFontFamily(yt.font, family);
+  const yearCanvasFont = `${yearWeight} ${yearFontSize}px ${yearFamily}`;
 
   try {
     await Promise.all([
       document.fonts.load(F(600, 64)),
       document.fonts.load(F(500, 24)),
       document.fonts.load(F(400, 24)),
-      document.fonts.load(`900 84px ${DISPLAY_FONT}`),
-      document.fonts.load(`900 64px ${DISPLAY_FONT}`),
-      document.fonts.load(`900 20px ${DISPLAY_FONT}`),
-      document.fonts.load(`400 ${yearFontSize}px ${YEAR_FONT}`, String(stats.year)),
+      document.fonts.load(`900 94px ${DISPLAY_FONT}`, '.0123456789'),
+      document.fonts.load(`400 ${yearFontSize}px ${YEAR_SCRIPT_FONT}`, `${stats.year}0123456789`),
+      document.fonts.load(yearCanvasFont, String(stats.year)),
     ]);
   } catch {
   }
@@ -314,13 +322,13 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
   const showRow = settings.months || settings.colors;
   const topSeries = settings.series ? stats.series.slice(0, 5) : [];
 
-  // Measure actual visual height of cursive year title so avatar diameter matches 1:1
+  // Measure actual visual height of chosen year title so avatar diameter matches 1:1
   const probe = document.createElement('canvas').getContext('2d');
-  let yearAsc = Math.round(yearFontSize * 0.884);
-  let yearDesc = Math.round(yearFontSize * 0.08);
-  let yearWidth = Math.round(yearFontSize * 2.8);
+  let yearAsc = Math.round(yearFontSize * (yt.font === ARTIKIT_YEAR_SCRIPT ? 0.884 : yt.font === ARTIKIT_GRID_DISPLAY ? 0.96 : 0.74));
+  let yearDesc = Math.round(yearFontSize * (yt.font === ARTIKIT_YEAR_SCRIPT ? 0.08 : 0.02));
+  let yearWidth = Math.round(yearFontSize * 2.7);
   if (probe) {
-    probe.font = `400 ${yearFontSize}px ${YEAR_FONT}, ${family}`;
+    probe.font = yearCanvasFont;
     const ym = probe.measureText(String(stats.year));
     if (ym.actualBoundingBoxAscent > 20) yearAsc = Math.ceil(ym.actualBoundingBoxAscent);
     if (ym.actualBoundingBoxDescent >= 0) yearDesc = Math.ceil(ym.actualBoundingBoxDescent);
@@ -418,7 +426,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
       g.fillRect(P, y, inner, 2);
     };
 
-    // ── Header: optional handwritten PEEKIT · 创作年历 + cursive Year + Subtitle + right Profile ──
+    // ── Header: optional handwritten PEEKIT · 创作年历 + Year Title + Subtitle + right Profile ──
     if (settings.watermark) {
       const topMarkH = 42;
       const topMarkW = drawWordmark(g, P, yTop, topMarkH, theme.sub);
@@ -427,13 +435,28 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
       text(t('calendar.title'), P, yTop + 26, F(600, 26), theme.sub);
     }
 
-    text(String(stats.year), P - 4, yYearBase, `400 ${yearFontSize}px ${YEAR_FONT}, ${family}`, theme.ink);
+    const yearDrawX = P - 4 + yt.offsetX;
+    const yearDrawY = yYearBase + yt.offsetY;
+    if (yt.font === ARTIKIT_GRID_DISPLAY) {
+      // Square grid numerals look crisper with a modest 4px architectural gap
+      const yStr = String(stats.year);
+      const stepX = yearFontSize + Math.round(yearFontSize * 0.04);
+      g.font = yearCanvasFont;
+      g.fillStyle = theme.ink;
+      g.textAlign = 'left';
+      for (let ci = 0; ci < yStr.length; ci++) {
+        g.fillText(yStr[ci], yearDrawX + ci * stepX, yearDrawY);
+      }
+      yearWidth = stepX * yStr.length;
+    } else {
+      text(String(stats.year), yearDrawX, yearDrawY, yearCanvasFont, theme.ink);
+    }
     text(t('calendar.subtitle', { n: fmt.format(stats.total) }), P, ySub, F(400, 32), theme.sub);
 
-    // Profile on right: avatar diameter == exact visual height of the year hero title
+    // Profile on right: avatar diameter matches rendered year hero height
     const profileName = profile.name.trim();
     if (avatarImg || profileName) {
-      const avSize = yearVisualH;
+      const avSize = Math.max(92, Math.min(220, yearVisualH));
       const yearCenterY = yYearTop + yearVisualH / 2;
       const avCx = W - P - avSize / 2;
       const avCy = yearCenterY;
@@ -452,7 +475,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
       }
       if (profileName) {
         const nameRightX = avatarImg ? W - P - avSize - 28 : W - P;
-        const maxNameW = Math.max(180, nameRightX - (P + yearWidth + 44));
+        const maxNameW = Math.max(160, nameRightX - (Math.max(P, yearDrawX) + yearWidth + 36));
         let nameSize = 46;
         for (const sz of [46, 40, 34, 30]) {
           g.font = F(600, sz);
@@ -499,7 +522,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
         if (sub) text(sub, x, yStats + 126, F(400, 20), theme.faint);
         if (i > 0) {
           g.fillStyle = theme.line;
-          g.fillRect(x - 28, yStats - 4, 2, Math.min(126, D.statsH - 12));
+          g.fillRect(x - 28, yStats - 4, 2, Math.min(126, D.statsH - 16));
         }
       });
     }
@@ -613,12 +636,20 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
     if (settings.showcase) {
       rule(yRuleShow);
       text(t('calendar.showcaseTitle'), P, yShowTitle, F(600, 28), theme.ink);
-      text(`${stats.year}.01-12`, W - P, yShowTitle - 2, `900 20px ${DISPLAY_FONT}, sans-serif`, theme.faint, 'right');
+      // Date range uses Peekit's original default font
+      text(`${stats.year}.01-12`, W - P, yShowTitle, F(400, 20), theme.faint, 'right');
 
-      const numSize = Math.round(Math.min(64, Math.max(54, ART_H * 0.345)));
-      const digitGap = 3;
+      const numBaseRatio = mt.font === ARTIKIT_YEAR_SCRIPT ? 0.44 : mt.font === ARTIKIT_GRID_DISPLAY ? 0.345 : 0.37;
+      const numBase = Math.round(Math.min(mt.font === ARTIKIT_YEAR_SCRIPT ? 86 : 70, Math.max(52, ART_H * numBaseRatio)));
+      const numSize = Math.round((numBase * mt.size) / 100);
+      const numWeight = resolveTypeWeight(mt);
+      const numFamily = cssFontFamily(mt.font, family);
+      const numCanvasFont = `${numWeight} ${numSize}px ${numFamily}`;
+      const numCollar = Math.max(8, Math.round(numSize * 0.22));
+      const digitGap = Math.max(2, Math.round(numSize * 0.048));
       const pitch = numSize + digitGap;
       const totalNumW = numSize + pitch;
+
       // Artikit '.' glyph is 0.22x em square (220/1000 UPM) -> ~94px font = ~21px crisp square gem
       const dotFontSize = Math.round(Math.min(96, Math.max(82, ART_H * 0.5)));
       const dotVisual = Math.round(dotFontSize * 0.22);
@@ -635,7 +666,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
         const empty = slot.kind === 'empty';
         const busiest = stats.busiestMonth === i;
 
-        // Rail metadata (top-outer corner): Month label + (count if >0) + Artikit '.' theme-colored gem
+        // Rail metadata: localized month label + Artikit '.' theme-colored symbol
         const railEdgeX = right ? tx + TILE_W : tx;
         const railAlign: CanvasTextAlign = right ? 'right' : 'left';
         const mText = monthLabel(slot.month, L);
@@ -649,7 +680,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
           g.arc(dotX, ty + 16, 4.5, 0, Math.PI * 2);
           g.fill();
         }
-        // Signature Artikit '.' symbol directly under the month label
+
         const dotBaseY = ty + 40 + dotVisual;
         const dotColor = !empty && slot.accentColor ? slot.accentColor : theme.plateNumEmpty;
         g.save();
@@ -696,26 +727,37 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
           g.stroke();
         }
 
-        // Oversized Artikit Grid Display numeral with paper-cut collar
+        // Oversized customizable month numeral with paper-cut collar
+        // offsetX is mirrored symmetrically inward (+offsetX = deeper into artwork on both sides)
         const digits = String(slot.month).padStart(2, '0');
-        const numX0 = right ? tx + TILE_W - totalNumW : tx;
-        const numX1 = numX0 + pitch;
-        const numY = ty + ART_H;
+        const numY = ty + ART_H + mt.offsetY;
+        const fillCol = empty ? theme.plateNumEmpty : (busiest ? theme.numBusiest : theme.ink);
 
         g.save();
-        g.font = `900 ${numSize}px ${DISPLAY_FONT}, sans-serif`;
-        g.textAlign = 'left';
+        g.font = numCanvasFont;
         g.textBaseline = 'alphabetic';
         g.lineJoin = 'round';
         g.lineCap = 'round';
         g.miterLimit = 2;
         g.strokeStyle = theme.bg;
-        g.lineWidth = 14;
-        g.strokeText(digits[0], numX0, numY);
-        g.strokeText(digits[1], numX1, numY);
-        g.fillStyle = empty ? theme.plateNumEmpty : (busiest ? theme.numBusiest : theme.ink);
-        g.fillText(digits[0], numX0, numY);
-        g.fillText(digits[1], numX1, numY);
+        g.lineWidth = numCollar;
+        g.fillStyle = fillCol;
+
+        if (mt.font === ARTIKIT_GRID_DISPLAY) {
+          g.textAlign = 'left';
+          const numX0 = right ? tx + TILE_W - totalNumW - mt.offsetX : tx + mt.offsetX;
+          const numX1 = numX0 + pitch;
+          g.strokeText(digits[0], numX0, numY);
+          g.strokeText(digits[1], numX1, numY);
+          g.fillText(digits[0], numX0, numY);
+          g.fillText(digits[1], numX1, numY);
+        } else {
+          // Contiguous string preserves OpenType calt cursive joins & proportional kerning
+          const numX = right ? tx + TILE_W - mt.offsetX : tx + mt.offsetX;
+          g.textAlign = right ? 'right' : 'left';
+          g.strokeText(digits, numX, numY);
+          g.fillText(digits, numX, numY);
+        }
         g.restore();
       }
     }
@@ -752,7 +794,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
       });
     }
 
-    // ── Footer: Made with [PEEKIT] + Artikit Display date (when watermark is enabled) ──
+    // ── Footer: Made with [PEEKIT] + default-font date (when watermark is enabled) ──
     if (settings.watermark) {
       rule(yRuleFoot);
       const yFoot = yRuleFoot + Math.round(D.footH * 0.58);
@@ -768,7 +810,7 @@ export async function renderYearPosterCanvas(input: PosterInput): Promise<HTMLCa
         `${today.getFullYear()}.${p2(today.getMonth() + 1)}.${p2(today.getDate())}`,
         W - P,
         yFoot,
-        `900 18px ${DISPLAY_FONT}, sans-serif`,
+        F(400, 22),
         theme.faint,
         'right',
       );

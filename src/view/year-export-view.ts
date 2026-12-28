@@ -4,14 +4,16 @@ import type { Work } from '../data/types';
 import { t, type MessageKey } from '../i18n';
 import { yearStats, type YearStats } from '../engine/calendar';
 import {
+  DEFAULT_MONTH_NUM_TYPE, DEFAULT_YEAR_TYPE, isArtikitFont, isDefaultTypeStyle,
   loadCalendarExportSettings, loadCalendarProfile, saveCalendarExportSettings, saveCalendarProfile,
   type CalendarExportSettings, type CalendarProfile, type PosterSpacing, type PosterThemeId,
-  type ResolvedMonthShowcase,
+  type ResolvedMonthShowcase, type TypeStyle,
 } from '../engine/showcase';
 import {
   drawYearPoster, loadDataImage, POSTER_THEMES, renderYearPosterCanvas, type LoadedPosterImage,
 } from './year-poster';
-import { el, svgIcon, ICON_CLOSE, ICON_PREV, ICON_USER } from './dom';
+import { fontDisplayName, FontPicker } from './font-picker';
+import { el, svgIcon, ICON_CLOSE, ICON_NEXT, ICON_PREV, ICON_REFRESH, ICON_USER } from './dom';
 
 const THEMES: readonly PosterThemeId[] = ['paper', 'white', 'gray', 'ink'];
 const THEME_KEYS: Record<PosterThemeId, MessageKey> = {
@@ -35,6 +37,7 @@ export interface YearExportHost {
   colorsOf: (w: Work, ignoreBg: boolean) => { hex: string; share: number }[] | null;
   loadWorkImage: (w: Work) => Promise<LoadedPosterImage | null>;
   loadFileImage: (file: { filePath: string; mtime?: number; size?: number }) => Promise<LoadedPosterImage | null>;
+  listSystemFonts: () => Promise<string[]>;
   pickAvatar: () => Promise<string | null>;
   save: (bytes: Uint8Array, fileName: string) => Promise<string | null>;
   toast: (msg: string, sticky?: boolean) => void;
@@ -42,6 +45,7 @@ export interface YearExportHost {
 }
 
 const fmtNum = (n: number): string => n.toLocaleString();
+const fmtSigned = (n: number): string => (n > 0 ? `+${n}` : String(n));
 
 export class YearExportView {
   readonly root: HTMLElement;
@@ -53,11 +57,14 @@ export class YearExportView {
   private nameInput: HTMLInputElement;
   private avatarBtn: HTMLButtonElement;
   private avatarClear: HTMLButtonElement;
+  private fontPicker = new FontPicker();
   private syncers: (() => void)[] = [];
 
   private settings: CalendarExportSettings = loadCalendarExportSettings();
   private profile: CalendarProfile = loadCalendarProfile();
   private session: YearExportSession | null = null;
+  private systemFonts: string[] = [];
+  private tuneOpen: { yearType: boolean; monthNumType: boolean } = { yearType: false, monthNumType: false };
   private cachedPlates: (LoadedPosterImage | null)[] = [];
   private cachedAvatar: LoadedPosterImage | null = null;
   private open = false;
@@ -93,7 +100,7 @@ export class YearExportView {
     this.nameInput.addEventListener('input', () => {
       this.profile = { ...this.profile, name: this.nameInput.value.slice(0, 40) };
       saveCalendarProfile(this.profile);
-      this.schedulePreview(120);
+      this.schedulePreview(100);
     });
 
     this.avatarBtn = el('button', {
@@ -145,12 +152,13 @@ export class YearExportView {
       el('div', { class: 'board-drag', 'data-tauri-drag-region': '' }),
       bar,
       panel,
+      this.fontPicker.root,
     ]);
 
     document.addEventListener('keydown', (e) => {
-      if (!this.open || e.defaultPrevented || e.key !== 'Escape') return;
+      if (!this.open || e.defaultPrevented || e.key !== 'Escape' || this.fontPicker.isOpen) return;
       const tg = e.target as HTMLElement | null;
-      if (tg?.closest?.('.menu-panel, .ctx-menu, .about-dialog, .palette')) return;
+      if (tg?.closest?.('.menu-panel, .ctx-menu, .about-dialog, .palette, .popover')) return;
       e.preventDefault();
       e.stopPropagation();
       if (tg instanceof HTMLInputElement) tg.blur();
@@ -184,10 +192,16 @@ export class YearExportView {
     this.sync();
     this.preview.scrollTop = 0;
     void this.preloadAndRender();
+    if (!this.systemFonts.length) {
+      void this.host.listSystemFonts().then((list) => {
+        this.systemFonts = list;
+      }).catch(() => {});
+    }
   }
 
   hide(): void {
     if (!this.open) return;
+    this.fontPicker.close();
     this.open = false;
     this.gen++;
     window.clearTimeout(this.renderTimer);
@@ -320,11 +334,15 @@ export class YearExportView {
     }
   }
 
-  private set<K extends keyof CalendarExportSettings>(k: K, v: CalendarExportSettings[K]): void {
+  private set<K extends keyof CalendarExportSettings>(k: K, v: CalendarExportSettings[K], delay = 0): void {
     this.settings = { ...this.settings, [k]: v };
     saveCalendarExportSettings(this.settings);
     this.sync();
-    this.schedulePreview(0);
+    this.schedulePreview(delay);
+  }
+
+  private patchType(target: 'yearType' | 'monthNumType', patch: Partial<TypeStyle>, delay = 0): void {
+    this.set(target, { ...this.settings[target], ...patch }, delay);
   }
 
   private seg<T>(label: MessageKey, opts: readonly (readonly [T, MessageKey | string])[], get: () => T, set: (v: T) => void): HTMLElement {
@@ -376,6 +394,115 @@ export class YearExportView {
     return b;
   }
 
+  private fontControl(
+    target: 'yearType' | 'monthNumType',
+    labelKey: MessageKey,
+    def: TypeStyle,
+    sampleFn: () => string,
+    visible?: () => boolean,
+  ): HTMLElement {
+    const nameSpan = el('span', { class: 'yex-font-name' });
+    const chev = svgIcon(ICON_NEXT, 12);
+    chev.classList.add('yex-font-chev');
+    const pickBtn = el('button', { type: 'button', class: 'yex-font-btn' }, [nameSpan, chev]);
+    pickBtn.addEventListener('click', () => {
+      this.fontPicker.open(pickBtn, {
+        current: this.settings[target].font,
+        sample: sampleFn(),
+        systemFonts: this.systemFonts,
+        onPick: (font) => this.patchType(target, { font }),
+      });
+    });
+
+    const tuneDot = el('span', { class: 'yex-tune-dot', 'aria-hidden': 'true' });
+    const tuneBtn = el('button', {
+      type: 'button',
+      class: 'yex-tune-btn',
+      'data-i18n-title': 'calendar.fontTune',
+    }, [tuneDot, el('span', { 'data-i18n': 'calendar.fontTune' }, [t('calendar.fontTune')])]);
+    tuneBtn.addEventListener('click', () => {
+      this.tuneOpen[target] = !this.tuneOpen[target];
+      this.sync();
+    });
+
+    const header = el('div', { class: 'yex-font-head' }, [
+      el('span', { class: 'export-label', 'data-i18n': labelKey }, [t(labelKey)]),
+      tuneBtn,
+    ]);
+
+    const makeSlider = (
+      sLabel: MessageKey,
+      min: number,
+      max: number,
+      step: number,
+      get: () => number,
+      format: (v: number) => string,
+      onChange: (v: number) => void,
+    ) => {
+      const valEl = el('span', { class: 'yex-slider-val' });
+      const input = el('input', {
+        type: 'range',
+        class: 'yex-slider',
+        min: String(min),
+        max: String(max),
+        step: String(step),
+      });
+      input.addEventListener('input', () => onChange(Number(input.value)));
+      this.syncers.push(() => {
+        const v = get();
+        if (Number(input.value) !== v) input.value = String(v);
+        valEl.textContent = format(v);
+      });
+      return el('label', { class: 'yex-slider-row' }, [
+        el('span', { class: 'yex-slider-label', 'data-i18n': sLabel }, [t(sLabel)]),
+        input,
+        valEl,
+      ]);
+    };
+
+    const weights: readonly (readonly [TypeStyle['weight'], MessageKey])[] = [
+      [400, 'calendar.fontWeightRegular'],
+      [600, 'calendar.fontWeightMedium'],
+      [800, 'calendar.fontWeightBold'],
+    ];
+    const weightRow = this.row(
+      'calendar.fontWeight',
+      this.seg('calendar.fontWeight', weights, () => this.settings[target].weight, (w) => this.patchType(target, { weight: w })),
+    );
+    weightRow.classList.add('yex-weight-row');
+
+    const resetBtn = el('button', { type: 'button', class: 'yex-tune-reset' }, [
+      svgIcon(ICON_REFRESH, 12),
+      el('span', { 'data-i18n': 'calendar.fontReset' }, [t('calendar.fontReset')]),
+    ]);
+    resetBtn.addEventListener('click', () => {
+      this.patchType(target, { size: def.size, offsetX: def.offsetX, offsetY: def.offsetY, weight: def.weight });
+    });
+
+    const tuneBox = el('div', { class: 'yex-tune-box' }, [
+      makeSlider('calendar.fontSize', 60, 140, 2, () => this.settings[target].size, (v) => `${v}%`, (v) => this.patchType(target, { size: v }, 35)),
+      makeSlider('calendar.fontOffsetX', -48, 48, 2, () => this.settings[target].offsetX, (v) => `${fmtSigned(v)}px`, (v) => this.patchType(target, { offsetX: v }, 35)),
+      makeSlider('calendar.fontOffsetY', -48, 48, 2, () => this.settings[target].offsetY, (v) => `${fmtSigned(v)}px`, (v) => this.patchType(target, { offsetY: v }, 35)),
+      weightRow,
+      resetBtn,
+    ]);
+
+    const wrap = el('div', { class: 'yex-font-block' }, [header, pickBtn, tuneBox]);
+    this.syncers.push(() => {
+      const cur = this.settings[target];
+      nameSpan.textContent = fontDisplayName(cur.font);
+      const tuned = !isDefaultTypeStyle(cur, def);
+      tuneDot.hidden = !tuned;
+      tuneBtn.classList.toggle('is-open', this.tuneOpen[target]);
+      tuneBtn.setAttribute('aria-expanded', String(this.tuneOpen[target]));
+      tuneBox.hidden = !this.tuneOpen[target];
+      weightRow.hidden = isArtikitFont(cur.font);
+      resetBtn.hidden = !tuned;
+      if (visible) wrap.hidden = !visible();
+    });
+    return wrap;
+  }
+
   private controls(): HTMLElement[] {
     const dots = THEMES.map((k) => {
       const sw = el('span', { class: 'export-bg-fill' });
@@ -425,6 +552,10 @@ export class YearExportView {
       this.toggle('calendar.showcaseTitle', () => this.settings.showcase, (v) => this.set('showcase', v)),
       this.toggle('calendar.seriesTitle', () => this.settings.series, (v) => this.set('series', v)),
       this.toggle('calendar.modArtikit', () => this.settings.useArtikit, (v) => this.set('useArtikit', v), () => this.hasArtikitInYear()),
+
+      el('h2', { class: 'export-h', 'data-i18n': 'calendar.exportTypography' }, [t('calendar.exportTypography')]),
+      this.fontControl('yearType', 'calendar.fontYear', DEFAULT_YEAR_TYPE, () => String(this.session?.year ?? 2026)),
+      this.fontControl('monthNumType', 'calendar.fontMonthNum', DEFAULT_MONTH_NUM_TYPE, () => '01', () => this.settings.showcase),
 
       el('h2', { class: 'export-h', 'data-i18n': 'export.look' }, [t('export.look')]),
       this.row('export.bg', bgs),

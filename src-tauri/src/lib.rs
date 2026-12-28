@@ -5,6 +5,7 @@ mod artikit;
 mod asset_scope;
 mod color;
 mod dates;
+mod fonts;
 mod raw;
 mod ref_window;
 mod scan;
@@ -101,7 +102,8 @@ pub fn run() {
             ai::ai_probe,
             artikit::take_artikit_link,
             artikit::artikit_publish,
-            artikit::artikit_activity
+            artikit::artikit_activity,
+            fonts::list_system_fonts
         ])
         .run(tauri::generate_context!())
         .expect("启动 Peekit 失败");
