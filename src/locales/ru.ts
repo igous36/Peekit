@@ -302,6 +302,8 @@ export const ru: Record<MessageKey, string> = {
   'calendar.none': 'нет работ',
   'calendar.monthsTitle': 'По месяцам',
   'calendar.colorsTitle': 'Цвета года',
+  'calendar.ignoreBg': 'Без фона',
+  'calendar.ignoreBgHint': 'Исключить однотонный фон холста вокруг набросков и персонажей',
   'calendar.colorsPartial': 'Цвета проанализированы ещё не у всех работ, поэтому пока показаны только проанализированные.',
   'calendar.colorsNone': 'Данных о цвете пока нет',
   'calendar.analyze': 'Проанализировать оставшиеся ({n})',

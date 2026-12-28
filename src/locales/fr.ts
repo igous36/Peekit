@@ -302,6 +302,8 @@ export const fr: Record<MessageKey, string> = {
   'calendar.none': 'aucune œuvre',
   'calendar.monthsTitle': 'Par mois',
   'calendar.colorsTitle': 'Couleurs de l’année',
+  'calendar.ignoreBg': 'Ignorer le fond',
+  'calendar.ignoreBgHint': 'Exclut le fond uni du canevas autour des croquis et personnages',
   'calendar.colorsPartial': 'Les couleurs n’ont pas encore été analysées pour toutes les œuvres : seules celles déjà analysées sont affichées pour l’instant.',
   'calendar.colorsNone': 'Pas encore de données de couleur',
   'calendar.analyze': 'Analyser les {n} restantes',

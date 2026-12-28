@@ -1,7 +1,10 @@
 // Creation calendar statistics by year
 
 import type { Work } from '../data/types';
-import { colorDistance } from './swatches';
+import { colorDistance, rgbOf } from './swatches';
+
+const hex2 = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0');
+const toHex = (r: number, g: number, b: number) => `#${hex2(r)}${hex2(g)}${hex2(b)}`.toUpperCase();
 
 export interface Ymd {
   y: number;
@@ -55,7 +58,7 @@ export function yearStats(
   const days = new Map<string, number[]>();
   const months = new Array<number>(12).fill(0);
   const series = new Map<string, number>();
-  const acc: { hex: string; w: number }[] = [];
+  const acc: { hex: string; w: number; sr: number; sg: number; sb: number }[] = [];
   let total = 0;
   works.forEach((w, i) => {
     const d = workDay(w);
@@ -68,9 +71,17 @@ export function yearStats(
     months[d.m - 1]++;
     series.set(w.series, (series.get(w.series) ?? 0) + 1);
     for (const c of colorsOf(i) ?? []) {
+      const [r, g, b] = rgbOf(c.hex);
       const hit = acc.find((a) => colorDistance(a.hex, c.hex) < COLOR_MERGE);
-      if (hit) hit.w += c.share;
-      else acc.push({ hex: c.hex, w: c.share });
+      if (hit) {
+        hit.w += c.share;
+        hit.sr += r * c.share;
+        hit.sg += g * c.share;
+        hit.sb += b * c.share;
+        hit.hex = toHex(hit.sr / hit.w, hit.sg / hit.w, hit.sb / hit.w);
+      } else {
+        acc.push({ hex: c.hex, w: c.share, sr: r * c.share, sg: g * c.share, sb: b * c.share });
+      }
     }
   });
 
@@ -93,11 +104,9 @@ export function yearStats(
       busiestDay = { key, count: list.length };
     }
   }
-  const wsum = acc.reduce((a, c) => a + c.w, 0) || 1;
-  const colors = acc
-    .sort((a, b) => b.w - a.w)
-    .slice(0, MAX_COLORS)
-    .map((c) => ({ hex: c.hex, share: c.w / wsum }));
+  const top = acc.sort((a, b) => b.w - a.w).slice(0, MAX_COLORS);
+  const wsum = top.reduce((a, c) => a + c.w, 0) || 1;
+  const colors = top.map((c) => ({ hex: c.hex, share: c.w / wsum }));
 
   return {
     year, total, days, months, activeDays: days.size, streak, busiestMonth, busiestDay, colors,

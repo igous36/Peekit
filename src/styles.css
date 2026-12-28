@@ -2122,6 +2122,50 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.cal-colors-head {
+  margin-bottom: 16px;
+}
+
+.cal-bg-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: 500 12px/1 var(--font-family-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.cal-bg-toggle:hover,
+.cal-bg-toggle:focus-visible {
+  background: var(--color-chip);
+  color: var(--color-text);
+}
+
+.cal-bg-toggle.is-on {
+  border-color: var(--color-text);
+  background: var(--color-chip);
+  color: var(--color-text);
+}
+
+.cal-bg-toggle-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-dashed);
+  transition: background-color 120ms ease;
+}
+
+.cal-bg-toggle.is-on .cal-bg-toggle-dot {
+  background: var(--color-text);
+}
+
 .cal-colors-bar {
   display: flex;
   height: 48px;

@@ -302,6 +302,8 @@ export const ja: Record<MessageKey, string> = {
   'calendar.none': '作品なし',
   'calendar.monthsTitle': '月ごと',
   'calendar.colorsTitle': 'この年の色',
+  'calendar.ignoreBg': '余白を除く',
+  'calendar.ignoreBgHint': '線画や立ち絵の周囲にある単色背景を除いて集計します',
   'calendar.colorsPartial': '作品の色の分析がまだ終わっていないため、分析済みのものを先に表示しています。',
   'calendar.colorsNone': '色のデータはまだありません',
   'calendar.analyze': '残りの {n} 点を分析',

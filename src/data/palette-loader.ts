@@ -4,8 +4,8 @@ import type { Work } from './types';
 import { derivePalette, pickPalette } from '../engine/palette';
 import { imageKind } from './formats';
 
-const SIZE = 24;
-const SVG_SIZE = 32;
+const SIZE = 48;
+const SVG_SIZE = 48;
 const DWELL_MS = 140;
 const CACHE_MAX = 400;
 
@@ -49,8 +49,6 @@ export async function sampleImage(url: string, size = SIZE): Promise<Uint8Clampe
   }
 }
 
-const sample = (url: string) => sampleImage(url);
-
 export class PaletteLoader {
   private cache = new Map<string, string[]>();
   private want: string | null = null;
@@ -59,7 +57,7 @@ export class PaletteLoader {
 
   constructor(
     private onPalette: (colors: string[], fast: boolean) => void,
-    private onPixels?: (w: Work, px: Uint8ClampedArray) => void,
+    private onPixels?: (w: Work, px: Uint8ClampedArray, size: number) => void,
   ) {}
 
   request(w: Work | undefined, moving = false): void {
@@ -88,9 +86,10 @@ export class PaletteLoader {
     }
     const svg = imageKind(w.path!) === 'svg';
     this.timer = setTimeout(() => {
-      void (svg ? sampleSvg(url) : sample(url))
+      const sz = svg ? SVG_SIZE : SIZE;
+      void (svg ? sampleSvg(url, sz) : sampleImage(url, sz))
         .then((px) => {
-          this.onPixels?.(w, px);
+          this.onPixels?.(w, px, sz);
           return pickPalette(px, 3);
         })
         .catch(() => fallbackPalette(w))

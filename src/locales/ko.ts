@@ -302,6 +302,8 @@ export const ko: Record<MessageKey, string> = {
   'calendar.none': '작품 없음',
   'calendar.monthsTitle': '월별',
   'calendar.colorsTitle': '이 해의 색',
+  'calendar.ignoreBg': '여백 제외',
+  'calendar.ignoreBgHint': '선화나 스탠딩 주변의 단색 캔버스 배경을 제외하고 집계합니다',
   'calendar.colorsPartial': '작품의 색 분석이 아직 끝나지 않아, 우선 분석한 작품으로 표시합니다.',
   'calendar.colorsNone': '아직 색 데이터가 없습니다',
   'calendar.analyze': '나머지 {n}점 분석',

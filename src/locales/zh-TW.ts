@@ -302,6 +302,8 @@ export const zhTW: Record<MessageKey, string> = {
   'calendar.none': '沒有作品',
   'calendar.monthsTitle': '每個月',
   'calendar.colorsTitle': '這一年的顏色',
+  'calendar.ignoreBg': '忽略留白',
+  'calendar.ignoreBgHint': '去除線稿、立繪四周的純色畫布背景，只統計畫面主體顏色',
   'calendar.colorsPartial': '作品的顏色尚未分析完全，先按已經分析過的顯示。',
   'calendar.colorsNone': '還沒有顏色資料',
   'calendar.analyze': '分析剩下的 {n} 幅',

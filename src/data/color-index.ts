@@ -1,7 +1,7 @@
-// Backfills dominant colors for color filtering
+// Backfills dominant colors for color filtering and year calendar
 
 import type { Work } from './types';
-import type { Swatch } from '../engine/swatches';
+import type { SwatchAnalysis } from '../engine/swatches';
 
 const CONCURRENCY = 3;
 
@@ -9,10 +9,10 @@ export class ColorIndex {
   private run = 0;
   private failed = new Set<string>();
 
-  constructor(private analyze: (w: Work) => Promise<Swatch[] | null>) {}
+  constructor(private analyze: (w: Work) => Promise<SwatchAnalysis | null>) {}
 
   missing(works: readonly Work[]): Work[] {
-    return works.filter((w) => !w.swatches && !this.failed.has(w.id));
+    return works.filter((w) => (!w.swatches || w.subjectSwatches === undefined) && !this.failed.has(w.id));
   }
 
   cancel(): void {
@@ -28,15 +28,19 @@ export class ColorIndex {
     const worker = async (): Promise<void> => {
       while (id === this.run && next < todo.length) {
         const w = todo[next++];
-        let s: Swatch[] | null = null;
+        let r: SwatchAnalysis | null = null;
         try {
-          s = await this.analyze(w);
+          r = await this.analyze(w);
         } catch {
-          s = null;
+          r = null;
         }
         if (id !== this.run) return;
-        if (s && s.length) w.swatches = s;
-        else this.failed.add(w.id);
+        if (r && r.swatches.length) {
+          w.swatches = r.swatches;
+          w.subjectSwatches = r.subjectSwatches;
+        } else {
+          this.failed.add(w.id);
+        }
         done++;
         progress(done, total);
       }

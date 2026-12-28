@@ -7,9 +7,22 @@ export interface Swatch {
   share: number;
 }
 
+export interface SwatchAnalysis {
+  swatches: Swatch[];
+  subjectSwatches: Swatch[];
+}
+
 const MERGE_DIST = 48;
 export const MAX_SWATCHES = 6;
 export const MIN_SHARE = 0.04;
+
+const BORDER_OPAQUE_MIN = 0.35;
+const BORDER_MATCH_DIST = 26;
+const BORDER_MATCH_MIN = 0.55;
+const BORDER_CHROMA_MAX = 0.12;
+const BORDER_SPREAD_MAX = 7.5;
+const MIN_BG_FRACTION = 0.15;
+const MIN_FG_FRACTION = 0.05;
 
 const hex2 = (v: number) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0');
 const toHex = (c: readonly number[]) => `#${hex2(c[0])}${hex2(c[1])}${hex2(c[2])}`.toUpperCase();
@@ -19,10 +32,11 @@ export function rgbOf(hex: string): [number, number, number] {
   return [parseInt(n.slice(1, 3), 16), parseInt(n.slice(3, 5), 16), parseInt(n.slice(5, 7), 16)];
 }
 
-export function swatchesOf(px: Uint8ClampedArray | readonly number[], max = MAX_SWATCHES): Swatch[] {
+function quantizePixels(px: Uint8ClampedArray | readonly number[], max: number, skip?: Uint8Array | null): Swatch[] {
   const bins = new Map<number, { n: number; r: number; g: number; b: number }>();
   let total = 0;
-  for (let i = 0; i + 3 < px.length; i += 4) {
+  for (let i = 0, p = 0; i + 3 < px.length; i += 4, p++) {
+    if (skip && skip[p]) continue;
     if (px[i + 3] < 128) continue;
     const r = px[i], g = px[i + 1], b = px[i + 2];
     const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
@@ -65,6 +79,162 @@ export function swatchesOf(px: Uint8ClampedArray | readonly number[], max = MAX_
     .map((p) => ({ hex: toHex(p.c), share: p.n / total }))
     .filter((s) => s.share >= MIN_SHARE)
     .sort((a, b) => b.share - a.share);
+}
+
+export function swatchesOf(px: Uint8ClampedArray | readonly number[], max = MAX_SWATCHES): Swatch[] {
+  return quantizePixels(px, max);
+}
+
+export interface BorderBackdrop {
+  hex: string;
+  mask: Uint8Array;
+  borderRatio: number;
+  spread: number;
+  bgFraction: number;
+  fgFraction: number;
+}
+
+export function detectBorderBackdrop(
+  px: Uint8ClampedArray | readonly number[],
+  width?: number,
+  height?: number,
+): BorderBackdrop | null {
+  const count = Math.floor(px.length / 4);
+  if (!count) return null;
+  let w = width ?? 0;
+  let h = height ?? 0;
+  if (!w || !h) {
+    const side = Math.round(Math.sqrt(count));
+    if (side * side !== count) return null;
+    w = h = side;
+  }
+  if (w < 4 || h < 4 || w * h > count) return null;
+
+  const border: number[] = [];
+  for (let x = 0; x < w; x++) {
+    border.push(x);
+    border.push((h - 1) * w + x);
+  }
+  for (let y = 1; y < h - 1; y++) {
+    border.push(y * w);
+    border.push(y * w + w - 1);
+  }
+
+  const bins = new Map<number, { n: number; r: number; g: number; b: number }>();
+  let opaqueBorder = 0;
+  for (const idx of border) {
+    const o = idx * 4;
+    if (px[o + 3] < 128) continue;
+    opaqueBorder++;
+    const r = px[o], g = px[o + 1], b = px[o + 2];
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    const bin = bins.get(key);
+    if (bin) {
+      bin.n++;
+      bin.r += r;
+      bin.g += g;
+      bin.b += b;
+    } else {
+      bins.set(key, { n: 1, r, g, b });
+    }
+  }
+  if (opaqueBorder < border.length * BORDER_OPAQUE_MIN || !bins.size) return null;
+
+  let top = bins.values().next().value!;
+  for (const bin of bins.values()) if (bin.n > top.n) top = bin;
+  let br = top.r / top.n, bg = top.g / top.n, bb = top.b / top.n;
+
+  let sr = 0, sg = 0, sb = 0, matchCount = 0;
+  for (const idx of border) {
+    const o = idx * 4;
+    if (px[o + 3] < 128) continue;
+    if (Math.hypot(px[o] - br, px[o + 1] - bg, px[o + 2] - bb) <= BORDER_MATCH_DIST) {
+      sr += px[o];
+      sg += px[o + 1];
+      sb += px[o + 2];
+      matchCount++;
+    }
+  }
+  const borderRatio = matchCount / opaqueBorder;
+  if (borderRatio < BORDER_MATCH_MIN || !matchCount) return null;
+
+  br = sr / matchCount;
+  bg = sg / matchCount;
+  bb = sb / matchCount;
+
+  // 仅剥离低饱和画布底色（白、米白纸底、中性灰/黑底），保留大面积鲜艳纯色天空/背景
+  const chroma = (Math.max(br, bg, bb) - Math.min(br, bg, bb)) / 255;
+  if (chroma > BORDER_CHROMA_MAX) return null;
+
+  let sq = 0;
+  for (const idx of border) {
+    const o = idx * 4;
+    if (px[o + 3] < 128) continue;
+    const d = Math.hypot(px[o] - br, px[o + 1] - bg, px[o + 2] - bb);
+    if (d <= BORDER_MATCH_DIST) sq += d * d;
+  }
+  const spread = Math.sqrt(sq / matchCount);
+  if (spread > BORDER_SPREAD_MAX) return null;
+
+  const tol = Math.max(18, Math.min(26, spread * 3 + 16));
+  const n = w * h;
+  const mask = new Uint8Array(n);
+  const q = new Int32Array(n);
+  let head = 0, tail = 0;
+  const isBg = (idx: number): boolean => {
+    const o = idx * 4;
+    if (px[o + 3] < 128) return true;
+    return Math.hypot(px[o] - br, px[o + 1] - bg, px[o + 2] - bb) <= tol;
+  };
+  for (const idx of border) {
+    if (!mask[idx] && isBg(idx)) {
+      mask[idx] = 1;
+      q[tail++] = idx;
+    }
+  }
+  while (head < tail) {
+    const cur = q[head++];
+    const cx = cur % w, cy = (cur / w) | 0;
+    if (cx > 0 && !mask[cur - 1] && isBg(cur - 1)) { mask[cur - 1] = 1; q[tail++] = cur - 1; }
+    if (cx + 1 < w && !mask[cur + 1] && isBg(cur + 1)) { mask[cur + 1] = 1; q[tail++] = cur + 1; }
+    if (cy > 0 && !mask[cur - w] && isBg(cur - w)) { mask[cur - w] = 1; q[tail++] = cur - w; }
+    if (cy + 1 < h && !mask[cur + w] && isBg(cur + w)) { mask[cur + w] = 1; q[tail++] = cur + w; }
+  }
+
+  let opaqueTotal = 0, maskedOpaque = 0;
+  for (let i = 0; i < n; i++) {
+    if (px[i * 4 + 3] < 128) continue;
+    opaqueTotal++;
+    if (mask[i]) maskedOpaque++;
+  }
+  if (!opaqueTotal) return null;
+  const bgFraction = maskedOpaque / opaqueTotal;
+  if (bgFraction < MIN_BG_FRACTION) return null;
+  return { hex: toHex([br, bg, bb]), mask, borderRatio, spread, bgFraction, fgFraction: 1 - bgFraction };
+}
+
+export function subjectSwatchesOf(
+  px: Uint8ClampedArray | readonly number[],
+  width?: number,
+  height?: number,
+  max = MAX_SWATCHES,
+): Swatch[] {
+  const bg = detectBorderBackdrop(px, width, height);
+  if (!bg) return quantizePixels(px, max);
+  if (bg.fgFraction < MIN_FG_FRACTION) return [];
+  return quantizePixels(px, max, bg.mask);
+}
+
+export function analyzeSwatches(
+  px: Uint8ClampedArray | readonly number[],
+  width?: number,
+  height?: number,
+  max = MAX_SWATCHES,
+): SwatchAnalysis {
+  const swatches = quantizePixels(px, max);
+  const bg = detectBorderBackdrop(px, width, height);
+  const subjectSwatches = !bg ? swatches : bg.fgFraction < MIN_FG_FRACTION ? [] : quantizePixels(px, max, bg.mask);
+  return { swatches, subjectSwatches };
 }
 
 export type ColorFamily = 'red' | 'orange' | 'yellow' | 'green' | 'cyan' | 'blue' | 'purple' | 'pink' | 'black' | 'white' | 'gray';
@@ -161,6 +331,11 @@ export function unpackSwatches(raw: unknown): Swatch[] | undefined {
   return out.length ? out : undefined;
 }
 
+export function unpackSubjectSwatches(raw: unknown): Swatch[] | undefined {
+  if (Array.isArray(raw) && raw.length === 0) return [];
+  return unpackSwatches(raw);
+}
+
 export function swatchesFromShapes(shapes: readonly { w: number; h: number; c: string }[], bg: string): Swatch[] {
   const acc = new Map<string, number>();
   let covered = 0;
@@ -174,6 +349,30 @@ export function swatchesFromShapes(shapes: readonly { w: number; h: number; c: s
   const bgHex = normalizeHex(bg);
   if (bgHex) acc.set(bgHex, (acc.get(bgHex) ?? 0) + Math.max(0, 1 - Math.min(1, covered)));
   const total = [...acc.values()].reduce((a, b) => a + b, 0) || 1;
+  return [...acc.entries()]
+    .map(([hex, a]) => ({ hex, share: a / total }))
+    .filter((s) => s.share >= MIN_SHARE)
+    .sort((a, b) => b.share - a.share)
+    .slice(0, MAX_SWATCHES);
+}
+
+export function subjectSwatchesFromShapes(shapes: readonly { w: number; h: number; c: string }[], bg: string): Swatch[] {
+  const bgHex = normalizeHex(bg);
+  if (!bgHex) return swatchesFromShapes(shapes, bg);
+  const [r, g, b] = rgbOf(bgHex);
+  const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+  if (chroma > BORDER_CHROMA_MAX) return swatchesFromShapes(shapes, bg);
+  const acc = new Map<string, number>();
+  let covered = 0;
+  for (const s of shapes) {
+    const hex = normalizeHex(s.c);
+    if (!hex) continue;
+    const a = Math.max(0, Math.min(1, (s.w / 100) * (s.h / 100)));
+    acc.set(hex, (acc.get(hex) ?? 0) + a);
+    covered += a;
+  }
+  if (covered < MIN_FG_FRACTION) return [];
+  const total = [...acc.values()].reduce((a, x) => a + x, 0) || 1;
   return [...acc.entries()]
     .map(([hex, a]) => ({ hex, share: a / total }))
     .filter((s) => s.share >= MIN_SHARE)

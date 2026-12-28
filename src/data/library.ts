@@ -5,7 +5,7 @@ import { nextSeriesColor, newSeriesId, SERIES_NAME_MAX, UNSORTED_ID } from './se
 import { t } from '../i18n';
 import { UNASSIGNED_COLOR, color } from '../tokens';
 import { clampRating } from '../engine/rating';
-import { packSwatches, unpackSwatches } from '../engine/swatches';
+import { packSwatches, unpackSubjectSwatches, unpackSwatches } from '../engine/swatches';
 
 export const SAVE_VERSION = 2;
 export { UNSORTED_ID };
@@ -30,6 +30,7 @@ export interface SavedWork {
   removed?: boolean;
   rating?: number;
   swatches?: [string, number][];
+  subjectSwatches?: [string, number][];
   pair?: string;
 }
 
@@ -183,10 +184,12 @@ export function mergeScan(
 
     const changed = !!prev && (prev.mtime !== it.mtime || prev.size !== it.size);
     const swatches = changed ? undefined : unpackSwatches(prev?.swatches);
+    const subjectSwatches = changed ? undefined : unpackSubjectSwatches(prev?.subjectSwatches);
     saved.works[it.path] = {
       ...prev,
       color: changed ? undefined : prev?.color,
       swatches: swatches ? packSwatches(swatches) : undefined,
+      subjectSwatches: subjectSwatches !== undefined ? packSwatches(subjectSwatches) : undefined,
       series: sid,
       mtime: it.mtime,
       size: it.size,
@@ -213,6 +216,7 @@ export function mergeScan(
     const rating = clampRating(prev?.rating);
     if (rating) w.rating = rating;
     if (swatches) w.swatches = swatches;
+    if (subjectSwatches !== undefined) w.subjectSwatches = subjectSwatches;
     if (typeof prev?.pair === 'string') w.pair = prev.pair;
     if (it.raw) w.raw = it.raw;
     works.push(w);
@@ -247,6 +251,7 @@ export function updateSaved(saved: SavedLibrary, lib: Library): void {
     if (rating) next.rating = rating;
     else delete next.rating;
     if (w.swatches?.length) next.swatches = packSwatches(w.swatches);
+    if (w.subjectSwatches !== undefined) next.subjectSwatches = packSwatches(w.subjectSwatches);
     if (w.pair) next.pair = w.pair;
     else delete next.pair;
     if (w.path && w.bg !== color['color-chip']) next.color = w.bg;

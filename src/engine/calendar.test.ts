@@ -43,14 +43,14 @@ describe('创作年历', () => {
     expect(empty.busiestMonth).toBe(-1);
   });
 
-  it('这一年的颜色：按占比合起来，相近的并在一起', () => {
+  it('这一年的颜色：按占比合起来，相近的加权平均并在一起', () => {
     const works = [w('2025.01.01'), w('2025.01.02')];
     const sw = [
       [{ hex: '#3E7BD6', share: 0.6 }, { hex: '#FFFFFF', share: 0.4 }],
       [{ hex: '#4080D8', share: 0.5 }, { hex: '#D9493F', share: 0.5 }],
     ];
     const s = yearStats(works, 2025, (i) => sw[i]);
-    expect(s.colors[0].hex).toBe('#3E7BD6');
+    expect(s.colors[0].hex).toBe('#3F7DD7');
     expect(s.colors[0].share).toBeCloseTo(1.1 / 2, 5);
     expect(s.colors).toHaveLength(3);
   });

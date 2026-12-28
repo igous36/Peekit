@@ -13,7 +13,7 @@ export interface CalendarHost {
   works: () => readonly Work[];
   setName: () => string;
   series: (id: string) => { name: string; color: string };
-  colorsOf: (w: Work) => { hex: string; share: number }[] | null;
+  colorsOf: (w: Work, ignoreBg: boolean) => { hex: string; share: number }[] | null;
   missingColors: (works: readonly Work[]) => number;
   analyzeColors: (works: readonly Work[]) => Promise<void>;
   go: (w: Work) => void;
@@ -33,6 +33,7 @@ export class CalendarView {
   private stats: YearStats | null = null;
   private works: readonly Work[] = [];
   private open = false;
+  private ignoreBg = true;
   private returnFocus: HTMLElement | null = null;
 
   constructor(private host: CalendarHost) {
@@ -133,7 +134,7 @@ export class CalendarView {
 
   private build(): void {
     const works = this.works;
-    const stats = (this.stats = yearStats(works, this.year, (i) => this.host.colorsOf(works[i])));
+    const stats = (this.stats = yearStats(works, this.year, (i) => this.host.colorsOf(works[i], this.ignoreBg)));
     const i = this.years.indexOf(this.year);
     this.yearLabel.textContent = String(this.year);
     this.prevYear.disabled = i < 0 || i >= this.years.length - 1;
@@ -283,7 +284,25 @@ export class CalendarView {
   private colorsCard(stats: YearStats): HTMLElement {
     const yearWorks = [...stats.days.values()].flat().map((i) => this.works[i]);
     const missing = this.host.missingColors(yearWorks);
-    const children: HTMLElement[] = [el('h2', { class: 'cal-card-title' }, [t('calendar.colorsTitle')])];
+    const toggle = el('button', {
+      type: 'button',
+      class: `cal-bg-toggle${this.ignoreBg ? ' is-on' : ''}`,
+      role: 'switch',
+      'aria-checked': String(this.ignoreBg),
+      title: t('calendar.ignoreBgHint'),
+    }, [
+      el('span', { class: 'cal-bg-toggle-dot', 'aria-hidden': 'true' }),
+      el('span', {}, [t('calendar.ignoreBg')]),
+    ]);
+    toggle.addEventListener('click', () => {
+      this.ignoreBg = !this.ignoreBg;
+      this.build();
+    });
+    const head = el('div', { class: 'cal-card-head cal-colors-head' }, [
+      el('h2', { class: 'cal-card-title' }, [t('calendar.colorsTitle')]),
+      toggle,
+    ]);
+    const children: HTMLElement[] = [head];
     if (stats.colors.length) {
       const bar = el('div', { class: 'cal-colors-bar' });
       for (const c of stats.colors) {
@@ -298,6 +317,8 @@ export class CalendarView {
         return el('span', { class: 'cal-color' }, [dot, el('span', {}, [c.hex]), el('span', { class: 'cal-color-pct' }, [`${Math.round(c.share * 100)}%`])]);
       }));
       children.push(bar, list);
+    } else if (missing === 0) {
+      children.push(el('p', { class: 'cal-note' }, [t('calendar.colorsNone')]));
     }
     if (missing > 0) {
       const btn = el('button', { type: 'button', class: 'cal-analyze' }, [t('calendar.analyze', { n: missing })]);

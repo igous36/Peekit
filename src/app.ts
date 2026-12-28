@@ -38,7 +38,8 @@ import { clampRating, filterByRating, passes, ratingFromKey, toggleRating, viewI
 import { CHECK_KEYS, CHECK_KINDS, NO_CHECKS, anyCheck, checkFromKey, toggleCheck, type CheckKind, type CheckState } from './engine/checks';
 import { CheckBar, CHECK_ICONS } from './view/check-bar';
 import {
-  COLOR_FAMILIES, matchesColor, sameColorFilter, swatchesFromShapes, swatchesOf, type ColorFilter, type Swatch,
+  analyzeSwatches, COLOR_FAMILIES, matchesColor, sameColorFilter, subjectSwatchesFromShapes, swatchesFromShapes,
+  swatchesOf, type ColorFilter, type SwatchAnalysis,
 } from './engine/swatches';
 import { ColorIndex } from './data/color-index';
 import { sampleImage, sampleSvg } from './data/palette-loader';
@@ -267,11 +268,12 @@ export class App {
     });
     this.palette = new PaletteLoader(
       (colors) => this.hud.counter.setPalette(colors),
-      (w, px) => {
-        if (w.swatches || !w.path) return;
-        const s = swatchesOf(px);
-        if (!s.length) return;
-        w.swatches = s;
+      (w, px, size) => {
+        if ((w.swatches && w.subjectSwatches !== undefined) || !w.path) return;
+        const r = analyzeSwatches(px, size, size);
+        if (!r.swatches.length) return;
+        w.swatches = r.swatches;
+        w.subjectSwatches = r.subjectSwatches;
         this.persistSoon();
       },
     );
@@ -363,7 +365,13 @@ export class App {
         const s = this.seriesById.get(id);
         return { name: s ? displayName(s) : t('series.unassigned'), color: s?.color ?? UNASSIGNED_COLOR };
       },
-      colorsOf: (w) => w.swatches ?? (w.bg && w.bg !== color['color-chip'] ? [{ hex: w.bg, share: 1 }] : null),
+      colorsOf: (w, ignoreBg) => {
+        if (ignoreBg) {
+          if (w.subjectSwatches !== undefined) return w.subjectSwatches;
+          if (!w.path && w.shapes) return subjectSwatchesFromShapes(w.shapes, w.bg);
+        }
+        return w.swatches ?? (!w.path && w.shapes ? swatchesFromShapes(w.shapes, w.bg) : w.bg && w.bg !== color['color-chip'] ? [{ hex: w.bg, share: 1 }] : null);
+      },
       missingColors: (ws) => this.colorIndex.missing(ws).length,
       analyzeColors: async (ws) => {
         await this.colorIndex.fill(ws, (done, total) => this.toast.show(t('color.analyzing', { done, total }), true));
@@ -2117,13 +2125,16 @@ export class App {
     }
   }
 
-  private async analyzeColors(w: Work): Promise<Swatch[] | null> {
-    if (!w.path) return w.shapes ? swatchesFromShapes(w.shapes, w.bg) : null;
+  private async analyzeColors(w: Work): Promise<SwatchAnalysis | null> {
+    if (!w.path) {
+      if (!w.shapes) return null;
+      return { swatches: swatchesFromShapes(w.shapes, w.bg), subjectSwatches: subjectSwatchesFromShapes(w.shapes, w.bg) };
+    }
     if (w.broken) return null;
     const svg = imageKind(w.path) === 'svg';
     const url = await this.ensureThumb(w);
-    const px = svg ? await sampleSvg(url, 32) : await sampleImage(url, 32);
-    return swatchesOf(px);
+    const px = svg ? await sampleSvg(url, 48) : await sampleImage(url, 48);
+    return analyzeSwatches(px, 48, 48);
   }
 
   private syncAiScope(): void {

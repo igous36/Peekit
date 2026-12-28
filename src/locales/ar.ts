@@ -302,6 +302,8 @@ export const ar: Record<MessageKey, string> = {
   'calendar.none': 'لا أعمال',
   'calendar.monthsTitle': 'حسب الشهر',
   'calendar.colorsTitle': 'ألوان العام',
+  'calendar.ignoreBg': 'تجاهل الخلفية',
+  'calendar.ignoreBgHint': 'استبعاد خلفية اللوحة الموحدة حول الرسومات الخطية والشخصيات',
   'calendar.colorsPartial': 'لم تُحلَّل ألوان كل الأعمال بعد، لذا تُعرض الأعمال المحلَّلة فقط حاليًا.',
   'calendar.colorsNone': 'لا توجد بيانات ألوان بعد',
   'calendar.analyze': 'تحليل الـ {n} المتبقية',

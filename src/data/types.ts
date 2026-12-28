@@ -36,6 +36,7 @@ export interface Work {
   broken?: boolean;
   rating?: number;
   swatches?: { hex: string; share: number }[];
+  subjectSwatches?: { hex: string; share: number }[];
   pair?: string;
 }
 
