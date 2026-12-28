@@ -6,9 +6,9 @@ import { setThemePref, themePref } from '../theme';
 import { prefs, setPref, wheelCanToggleFullscreen, type Prefs } from '../prefs';
 import { toggleReduceTransparency, transparencyReduced } from '../transparency';
 import {
-  el, svgIcon, ICON_BLUR, ICON_CALENDAR, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOSE, ICON_COPY, ICON_PIN, ICON_DOWNLOAD, ICON_FLIP, ICON_GRAY,
-  ICON_INFO, ICON_MERGE, ICON_NEXT, ICON_PENCIL, ICON_PLUS, ICON_PREV, ICON_SEARCH, ICON_SETTINGS, ICON_TRASH,
-  ICON_MENU, type Icon,
+  el, svgIcon, ICON_CALENDAR, ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CLOSE, ICON_COPY, ICON_PIN, ICON_DOWNLOAD,
+  ICON_IMPORT_FILES, ICON_IMPORT_FOLDER, ICON_INFO, ICON_MERGE, ICON_NEXT, ICON_PENCIL, ICON_PLUS, ICON_PREV,
+  ICON_QUIT, ICON_REFRESH, ICON_SEARCH, ICON_SETTINGS, ICON_TRASH, ICON_VIEW, ICON_WALL, ICON_MENU, type Icon,
 } from './dom';
 import { percentOf, type UpdateState } from '../updater';
 import { showsUpdateRow, updateRowLabel } from './update-labels';
@@ -28,7 +28,20 @@ const VIEW_MS = 220;
 const FOLD_SHOW = 3;
 const FOLD_MS = 260;
 const TIP_DELAY = 250;
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const TIP_EDGE = 8;
+const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+
+export type ShortcutSpec = 'Mod+K' | 'Mod+,' | 'Quit';
+
+export function formatShortcut(spec: ShortcutSpec, mac: boolean = IS_MAC): string {
+  if (spec === 'Mod+K') return mac ? '⌘K' : 'Ctrl+K';
+  if (spec === 'Mod+,') return mac ? '⌘,' : 'Ctrl+,';
+  return mac ? '⌘Q' : 'Alt+F4';
+}
 
 export interface SetInfo {
   id: string;
@@ -38,7 +51,9 @@ export interface SetInfo {
 }
 
 export type ImportKind = 'files' | 'folder';
-type MenuView = 'main' | ImportKind | 'prefs';
+type MenuView = 'main' | ImportKind | 'prefs' | 'lang';
+
+const viewDepth = (v: MenuView): number => (v === 'main' ? 0 : v === 'lang' ? 2 : 1);
 
 type ListKind = 'sets' | 'boards';
 
@@ -82,6 +97,12 @@ export interface MenuHandlers {
   openPalette: () => void;
   openCalendar: () => void;
   openExport: () => void;
+  wallOpen: () => boolean;
+  canWall: () => boolean;
+  toggleWall: () => void;
+  inBoard: () => boolean;
+  desktop: boolean;
+  quit?: () => void;
   openBoardReference: (id: string) => void;
   deleteSets: (ids: readonly string[]) => void;
   duplicateSets: (ids: readonly string[]) => void;
@@ -101,9 +122,9 @@ export class AppMenu {
   private panel: HTMLElement;
   private dropdown: Dropdown;
   private view: MenuView = 'main';
+  private pendingView: MenuView | null = null;
   private editing: string | null = null;
   private viewFly: Flyout;
-  private langFly: Flyout;
   private themeSwitch: ThemeSwitch;
   private filterStars: StarRow;
   private tip: HTMLElement;
@@ -130,7 +151,8 @@ export class AppMenu {
     this.tip = el('div', { class: 'menu-panel menu-tip', 'aria-hidden': 'true' });
     this.root = el('div', { class: 'app-menu' }, [button, this.panel, this.tip]);
     this.dropdown = new Dropdown(this.root, button, this.panel, () => {
-      this.view = 'main';
+      this.view = this.pendingView ?? 'main';
+      this.pendingView = null;
       this.editing = null;
       this.sel = null;
       this.expanded = {
@@ -140,10 +162,12 @@ export class AppMenu {
       this.viewFly.close();
       this.rebuild();
     });
+    this.dropdown.onBack = () => this.stepBack();
     this.themeSwitch = new ThemeSwitch((p) => setThemePref(p));
     this.filterStars = new StarRow({
       label: (n) => t('rating.filterAtLeast', { n }),
       onPick: (n) => {
+        if (this.handlers.inBoard()) return;
         this.handlers.setRatingFilter(toggleRating(this.handlers.ratingFilter(), n));
         this.filterStars.set(this.handlers.ratingFilter());
       },
@@ -157,15 +181,33 @@ export class AppMenu {
       this.clearSel();
     }, true);
     this.viewFly = new Flyout(this.root, () => this.viewItems(), () => t('menu.view'));
-    this.langFly = new Flyout(this.root, () => this.langItems(), () => t('view.language'), 'menu-flyout--lang');
-    this.viewFly.child = this.langFly;
   }
 
   get isOpen(): boolean {
     return this.dropdown.isOpen;
   }
 
+  open(focusFirst = true): void {
+    this.dropdown.show(focusFirst);
+  }
+
+  toggle(focusFirst = true): void {
+    if (this.isOpen) this.dropdown.close(true);
+    else this.dropdown.show(focusFirst);
+  }
+
+  openPrefs(): void {
+    if (this.isOpen) {
+      if (this.view !== 'prefs') this.go('prefs', (x) => x.dataset.view === 'lang');
+      else this.dropdown.focusItem((x) => x.dataset.view === 'lang');
+      return;
+    }
+    this.pendingView = 'prefs';
+    this.dropdown.show(true);
+  }
+
   close(): void {
+    this.viewFly.close();
     this.dropdown.close(false);
   }
 
@@ -174,10 +216,35 @@ export class AppMenu {
     if (this.isOpen) this.viewFly.refresh();
   }
 
+  private stepBack(): boolean {
+    if (this.editing) return false;
+    if (this.view === 'lang') {
+      this.go('prefs', (x) => x.dataset.view === 'lang');
+      return true;
+    }
+    if (this.view === 'prefs') {
+      this.go('main', (x) => x.dataset.view === 'prefs');
+      return true;
+    }
+    if (this.view === 'files' || this.view === 'folder') {
+      const from = this.view;
+      this.go('main', (x) => x.dataset.view === from);
+      return true;
+    }
+    return false;
+  }
+
   private rebuild(): void {
     this.hideTip();
     const v = this.view;
-    this.panel.replaceChildren(...(v === 'main' ? this.mainView() : v === 'prefs' ? this.prefsView() : this.importView(v)));
+    const nodes = v === 'main'
+      ? this.mainView()
+      : v === 'prefs'
+        ? this.prefsView()
+        : v === 'lang'
+          ? this.langView()
+          : this.importView(v);
+    this.panel.replaceChildren(...nodes);
     const anchor = this.panel.querySelector<HTMLElement>('[data-flyout="view"]');
     if (anchor) {
       this.viewFly.attach(anchor);
@@ -188,7 +255,9 @@ export class AppMenu {
   }
 
   private go(view: MenuView, focus?: (el: HTMLElement) => boolean): void {
-    this.slide(view === 'main' ? -1 : 1, () => {
+    const dir: 1 | -1 = viewDepth(view) < viewDepth(this.view) ? -1 : 1;
+    this.viewFly.close();
+    this.slide(dir, () => {
       this.view = view;
       this.editing = null;
       this.rebuild();
@@ -200,7 +269,7 @@ export class AppMenu {
 
   private slide(dir: 1 | -1, swap: () => void): void {
     const panel = this.panel;
-    if (reducedMotion.matches) {
+    if (reducedMotion?.matches) {
       swap();
       return;
     }
@@ -227,13 +296,26 @@ export class AppMenu {
     }, VIEW_MS + 30);
   }
 
-  private item(label: string, act: () => void, opts: { icon?: Icon; trail?: Node; cls?: string; role?: string } = {}) {
+  private item(
+    label: string,
+    act: () => void,
+    opts: { icon?: Icon; lead?: boolean; trail?: Node; cls?: string; role?: string; disabled?: boolean } = {},
+  ) {
     const children: Node[] = [];
-    if (opts.icon) children.push(el('span', { class: 'menu-lead' }, [svgIcon(opts.icon, 16)]));
+    if (opts.lead !== false) {
+      children.push(el('span', { class: 'menu-lead' }, opts.icon ? [svgIcon(opts.icon, 16)] : []));
+    }
     children.push(el('span', { class: 'menu-label' }, [label]));
     if (opts.trail) children.push(opts.trail);
     const b = el('button', { type: 'button', class: `menu-item ${opts.cls ?? ''}`.trim(), role: opts.role ?? 'menuitem' }, children);
-    b.addEventListener('click', act);
+    if (opts.disabled) {
+      b.disabled = true;
+      b.setAttribute('aria-disabled', 'true');
+    }
+    b.addEventListener('click', () => {
+      if (b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+      act();
+    });
     return b;
   }
 
@@ -247,29 +329,61 @@ export class AppMenu {
 
   private mainView(): HTMLElement[] {
     const chevron = () => el('span', { class: 'menu-trail' }, [svgIcon(ICON_NEXT, 14)]);
-    const view = this.item(t('menu.view'), () => {}, { trail: chevron() });
-    view.dataset.flyout = 'view';
     const out: HTMLElement[] = [];
     const update = this.updateRow();
     if (update) out.push(update, this.divider());
     const search = this.item(t('palette.menu'), () => {
       this.dropdown.close(false);
       this.handlers.openPalette();
-    }, { icon: ICON_SEARCH, trail: el('span', { class: 'menu-kbd' }, ['Ctrl K']) });
+    }, { icon: ICON_SEARCH, trail: el('span', { class: 'menu-kbd' }, [formatShortcut('Mod+K')]) });
+
+    const importFiles = this.item(t('menu.importFilesTo'), () => this.go('files'), {
+      icon: ICON_IMPORT_FILES,
+      trail: chevron(),
+      disabled: !this.handlers.desktop,
+    });
+    importFiles.dataset.view = 'files';
+
+    const importFolder = this.item(t('menu.importFolderTo'), () => this.go('folder'), {
+      icon: ICON_IMPORT_FOLDER,
+      trail: chevron(),
+      disabled: !this.handlers.desktop,
+    });
+    importFolder.dataset.view = 'folder';
+
+    const exportBtn = this.item(t('export.menu'), () => {
+      this.dropdown.close(false);
+      this.handlers.openExport();
+    }, { icon: ICON_DOWNLOAD });
+
+    const wallOpen = this.handlers.wallOpen();
+    const wall = this.item(t(wallOpen ? 'wall.back' : 'wall.open'), () => {
+      this.dropdown.close(false);
+      this.handlers.toggleWall();
+    }, {
+      icon: ICON_WALL,
+      trail: el('span', { class: 'menu-kbd' }, [wallOpen ? 'Esc' : 'W']),
+      disabled: !wallOpen && !this.handlers.canWall(),
+    });
+
+    const calendar = this.item(t('calendar.title'), () => {
+      this.dropdown.close(false);
+      this.handlers.openCalendar();
+    }, { icon: ICON_CALENDAR });
+
+    const view = this.item(t('menu.view'), () => {}, { icon: ICON_VIEW, trail: chevron() });
+    view.dataset.flyout = 'view';
+
     out.push(
       search,
       this.divider(),
-      this.item(t('menu.importFilesTo'), () => this.go('files'), { trail: chevron() }),
-      this.item(t('menu.importFolderTo'), () => this.go('folder'), { trail: chevron() }),
+      importFiles,
+      importFolder,
+      exportBtn,
+      this.divider(),
+      wall,
+      calendar,
       view,
-      this.item(t('calendar.title'), () => {
-        this.dropdown.close(false);
-        this.handlers.openCalendar();
-      }, { icon: ICON_CALENDAR }),
-      this.item(t('export.menu'), () => {
-        this.dropdown.close(false);
-        this.handlers.openExport();
-      }, { icon: ICON_DOWNLOAD }),
       this.divider(),
       this.caption('sets.title'),
     );
@@ -289,15 +403,34 @@ export class AppMenu {
         this.handlers.newBoard();
       }, { icon: ICON_PLUS, cls: 'menu-item--new' })),
       this.divider(),
-      this.item(t('menu.prefs'), () => this.go('prefs', (x) => x.dataset.pref === 'wheelFlip'), {
-        icon: ICON_SETTINGS,
-        trail: el('span', { class: 'menu-trail' }, [svgIcon(ICON_NEXT, 14)]),
-      }),
-      this.item(t('about.menu'), () => {
-        this.dropdown.close(false);
-        this.handlers.about();
-      }, { icon: ICON_INFO }),
     );
+
+    const prefsBtn = this.item(t('menu.prefs'), () => this.go('prefs', (x) => x.dataset.view === 'lang'), {
+      icon: ICON_SETTINGS,
+      trail: el('span', { class: 'menu-trail' }, [
+        el('span', { class: 'menu-kbd' }, [formatShortcut('Mod+,')]),
+        svgIcon(ICON_NEXT, 14),
+      ]),
+    });
+    prefsBtn.dataset.view = 'prefs';
+
+    const aboutBtn = this.item(t('about.menu'), () => {
+      this.dropdown.close(false);
+      this.handlers.about();
+    }, { icon: ICON_INFO });
+
+    out.push(prefsBtn, aboutBtn);
+
+    if (this.handlers.quit) {
+      const quit = this.handlers.quit;
+      out.push(
+        this.divider(),
+        this.item(t('menu.quit'), () => {
+          this.dropdown.close(false);
+          quit();
+        }, { icon: ICON_QUIT, trail: el('span', { class: 'menu-kbd' }, [formatShortcut('Quit')]) }),
+      );
+    }
     return out;
   }
 
@@ -347,27 +480,17 @@ export class AppMenu {
   }
 
   private viewItems(): HTMLElement[] {
-    this.themeSwitch.set(themePref());
-    this.themeSwitch.relabel();
-    const scheme = el('div', { class: 'menu-switch-row', role: 'none' }, [
-      el('span', { class: 'menu-label', 'aria-hidden': 'true' }, [t('view.colorScheme')]),
-      this.themeSwitch.root,
-    ]);
-    const language = this.item(t('view.language'), () => {}, {
-      trail: el('span', { class: 'menu-trail' }, [svgIcon(ICON_NEXT, 14)]),
-    });
-    language.dataset.flyout = 'lang';
-    this.langFly.attach(language);
-    const refresh = this.item(t('view.refresh'), () => {
-      this.dropdown.close(true);
-      this.handlers.refresh();
-    }, { trail: el('span', { class: 'menu-kbd' }, ['F5']) });
+    const inBoard = this.handlers.inBoard();
     this.filterStars.set(this.handlers.ratingFilter());
-    const filter = el('div', { class: 'menu-switch-row menu-stars-row', role: 'none' }, [
+    this.filterStars.setTabbable(!inBoard);
+    const filter = el('div', {
+      class: `menu-switch-row menu-stars-row${inBoard ? ' is-disabled' : ''}`,
+      role: 'none',
+      'aria-disabled': inBoard ? 'true' : undefined,
+    }, [
       el('span', { class: 'menu-label', 'aria-hidden': 'true' }, [t('rating.filterMenu')]),
       this.filterStars.root,
     ]);
-    const icons: Record<CheckKind, Icon> = { flip: ICON_FLIP, gray: ICON_GRAY, blur: ICON_BLUR };
     const state = this.handlers.checks();
     const checks = CHECK_KINDS.map((k) => {
       const b = this.item(t(`check.${k}`), () => {
@@ -375,29 +498,36 @@ export class AppMenu {
         this.viewFly.refresh();
         this.viewFly.items().find((x) => x.dataset.check === k)?.focus({ preventScroll: true });
       }, {
-        icon: icons[k],
-        trail: el('span', { class: 'menu-trail' }, [
-          ...(state[k] ? [svgIcon(ICON_CHECK, 15)] : []),
-          el('span', { class: 'menu-kbd' }, [CHECK_KEYS[k]]),
-        ]),
+        icon: state[k] ? ICON_CHECK : undefined,
+        trail: el('span', { class: 'menu-kbd' }, [CHECK_KEYS[k]]),
         role: 'menuitemcheckbox',
       });
       b.setAttribute('aria-checked', String(state[k]));
       b.dataset.check = k;
       return b;
     });
-    return [scheme, language, this.divider(), filter, this.colorRow(), ...checks, this.divider(), refresh];
+    const refresh = this.item(t('view.refresh'), () => {
+      this.dropdown.close(true);
+      this.handlers.refresh();
+    }, {
+      icon: ICON_REFRESH,
+      trail: el('span', { class: 'menu-kbd' }, ['F5']),
+      disabled: inBoard || !this.handlers.desktop,
+    });
+    return [filter, this.colorRow(inBoard), this.divider(), this.caption('check.bar'), ...checks, this.divider(), refresh];
   }
 
-  private colorRow(): HTMLElement {
+  private colorRow(disabled: boolean): HTMLElement {
     const cur = this.handlers.colorFilter();
     const swatch = (label: string, on: boolean, fill: string, act: () => void, cls = '') => {
       const b = el('button', {
         type: 'button', class: `color-dot ${cls}`.trim(), role: 'menuitemradio', 'aria-checked': String(on),
-        'aria-label': label, title: label,
+        'aria-label': label, title: label, disabled,
       }, [el('span', { class: 'color-dot-fill' })]);
       (b.firstElementChild as HTMLElement).style.background = fill;
-      b.addEventListener('click', act);
+      b.addEventListener('click', () => {
+        if (!disabled) act();
+      });
       return b;
     };
     const dots = COLOR_FAMILIES.map((f) => {
@@ -415,14 +545,20 @@ export class AppMenu {
         this.handlers.pickColor({ x: r.right + 10, y: r.top - 8 });
       }, 'color-dot--any');
     dots.push(any);
-    return el('div', { class: 'menu-colors', role: 'none' }, [
+    return el('div', { class: `menu-colors${disabled ? ' is-disabled' : ''}`, role: 'none', 'aria-disabled': disabled ? 'true' : undefined }, [
       el('span', { class: 'menu-label menu-colors-label', 'aria-hidden': 'true' }, [t('color.filterMenu')]),
       el('div', { class: 'menu-colors-grid', role: 'group', 'aria-label': t('color.filterMenu') }, dots),
     ]);
   }
 
-  private langItems(): HTMLElement[] {
-    return LANGS.map((l) => {
+  private langView(): HTMLElement[] {
+    const title = t('view.language');
+    const back = this.item(title, () => this.go('prefs', (x) => x.dataset.view === 'lang'), {
+      icon: ICON_PREV,
+      cls: 'menu-item--back',
+    });
+    back.setAttribute('aria-label', `${t('menu.back')} - ${title}`);
+    const items = LANGS.map((l) => {
       const on = lang() === l;
       const native = LANG_NATIVE[l];
       const local = langLocalName(l);
@@ -440,10 +576,11 @@ export class AppMenu {
         if (lang() === l) return;
         setLang(l);
         this.rebuild();
-        this.langFly.items().find((x) => x.dataset.lang === l)?.focus({ preventScroll: true });
+        this.dropdown.focusItem((x) => x.dataset.lang === l);
       });
       return b;
     });
+    return [back, this.divider(), ...items];
   }
 
   private setOps: ListOps = {
@@ -515,7 +652,7 @@ export class AppMenu {
     this.rebuild();
     this.dropdown.focusItem((x) => x.dataset.fold === kind);
     const wrap = find();
-    if (!wrap || reducedMotion.matches) return;
+    if (!wrap || reducedMotion?.matches) return;
     const to = wrap.offsetHeight;
     wrap.style.height = `${from}px`;
     void wrap.offsetWidth;
@@ -652,7 +789,7 @@ export class AppMenu {
         if (commit) ops.rename(s.id, value);
         this.editing = null;
         this.rebuild();
-        this.dropdown.focusItem((x) => x.dataset.rename === s.id);
+        this.dropdown.focusItem((x) => x.dataset.set === s.id);
       });
     }
     const main = el('button', {
@@ -677,17 +814,29 @@ export class AppMenu {
       if (!s.current || !ops.skipCurrent) ops.open(s.id);
     });
     const rename = el('button', {
-      type: 'button', class: 'menu-icon', role: 'menuitem', 'aria-label': t('sets.rename', { name: s.name }),
+      type: 'button', class: 'menu-icon', tabindex: -1, 'aria-label': t('sets.rename', { name: s.name }),
       title: t('sets.rename', { name: s.name }), 'data-rename': s.id,
     }, [svgIcon(ICON_PENCIL, 15)]);
     rename.addEventListener('click', () => this.beginRename(s.id));
     const del = el('button', {
-      type: 'button', class: 'menu-icon', role: 'menuitem', 'aria-label': t('sets.delete', { name: s.name }),
+      type: 'button', class: 'menu-icon menu-icon--danger', tabindex: -1, 'aria-label': t('sets.delete', { name: s.name }),
       title: t('sets.delete', { name: s.name }), 'data-delete': s.id,
     }, [svgIcon(ICON_TRASH, 15)]);
     del.addEventListener('click', () => this.beginDelete(s, ops));
     const row = el('div', { class: `menu-set${picked ? ' is-picked' : ''}`, role: 'none' }, [main, rename, del]);
     if (picked) main.setAttribute('aria-selected', 'true');
+    const btns = [main, rename, del];
+    row.addEventListener('keydown', (e) => {
+      const rtl = document.documentElement.dir === 'rtl';
+      const step = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 1 : e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -1 : 0;
+      if (!step) return;
+      const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+      const next = idx + step;
+      if (idx < 0 || next < 0 || next >= btns.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      btns[next].focus();
+    });
     row.addEventListener('contextmenu', (e) => {
       if (picked && (this.sel?.ids.size ?? 0) >= 2) this.batchMenu(list, ops, e, main);
       else this.listMenu(s, ops, e, main);
@@ -697,11 +846,25 @@ export class AppMenu {
 
   private prefsView(): HTMLElement[] {
     const title = t('menu.prefs');
-    const back = this.item(title, () => this.go('main', (x) => x.textContent === title), {
+    const back = this.item(title, () => this.go('main', (x) => x.dataset.view === 'prefs'), {
       icon: ICON_PREV,
       cls: 'menu-item--back',
     });
-    back.setAttribute('aria-label', `${t('menu.back')}：${title}`);
+    back.setAttribute('aria-label', `${t('menu.back')} - ${title}`);
+    this.themeSwitch.set(themePref());
+    this.themeSwitch.relabel();
+    const scheme = el('div', { class: 'menu-switch-row', role: 'none' }, [
+      el('span', { class: 'menu-label', 'aria-hidden': 'true' }, [t('view.colorScheme')]),
+      this.themeSwitch.root,
+    ]);
+    const language = this.item(t('view.language'), () => this.go('lang', (x) => x.dataset.lang === lang()), {
+      lead: false,
+      trail: el('span', { class: 'menu-trail' }, [
+        el('span', { class: 'menu-trail-text' }, [LANG_NATIVE[lang()]]),
+        svgIcon(ICON_NEXT, 14),
+      ]),
+    });
+    language.dataset.view = 'lang';
     const flip = this.prefRow('wheelFlip', t('prefs.wheelFlip'), () => setPref('wheelFlip', !prefs().wheelFlip));
     const fs = this.prefRow('wheelFullscreen', t('prefs.wheelFullscreen'), () =>
       setPref('wheelFullscreen', !prefs().wheelFullscreen),
@@ -709,8 +872,9 @@ export class AppMenu {
     const auto = this.prefRow('autoUpdate', t('prefs.autoUpdate'), () => setPref('autoUpdate', !prefs().autoUpdate));
     const glass = this.prefRow('reduceTransparency', t('prefs.reduceTransparency'), () => toggleReduceTransparency());
     const rows = [
-      back, this.divider(), this.caption('prefs.wheel'), flip, fs,
-      this.divider(), this.caption('prefs.display'), glass,
+      back, this.divider(),
+      this.caption('prefs.display'), scheme, language, glass,
+      this.divider(), this.caption('prefs.wheel'), flip, fs,
       ...this.aiRows(),
       this.divider(), this.caption('prefs.update'), auto,
     ];
@@ -753,7 +917,7 @@ export class AppMenu {
     const remove = this.item(t('ai.remove'), () => {
       const size = mb(this.handlers.ai().total);
       this.handlers.confirm({ title: t('ai.removeConfirm', { size }), confirmLabel: t('ai.removeButton') }, () => this.handlers.aiRemove());
-    }, { icon: ICON_TRASH, cls: 'menu-ai-remove' });
+    }, { lead: false, cls: 'menu-ai-remove menu-item--danger' });
     this.aiMain = main;
     this.aiRemoveRow = remove;
     return [this.divider(), this.caption('prefs.ai'), main, remove];
@@ -786,7 +950,7 @@ export class AppMenu {
     main.querySelector('.menu-pref-hint')!.textContent = hint;
     main.classList.toggle('is-downloading', st.phase === 'downloading');
     (main.querySelector('.menu-ai-fill') as HTMLElement).style.width = `${pct}%`;
-    main.setAttribute('aria-label', `${label}，${value}`);
+    main.setAttribute('aria-label', `${label}, ${value}`);
     remove.hidden = st.phase !== 'ready';
     if (this.tipFor === main) this.showTip(main, true);
   }
@@ -827,8 +991,32 @@ export class AppMenu {
       const hr = this.root.getBoundingClientRect();
       const pr = this.panel.getBoundingClientRect();
       const rr = row.getBoundingClientRect();
-      this.tip.style.left = `${Math.round(pr.right + 8 - hr.left)}px`;
-      this.tip.style.top = `${Math.round(rr.top + rr.height / 2 - hr.top)}px`;
+      const tw = this.tip.offsetWidth;
+      const th = this.tip.offsetHeight;
+      const rtl = document.documentElement.dir === 'rtl';
+      let left: number;
+      let flipped: boolean;
+      if (rtl) {
+        left = pr.left - TIP_EDGE - tw;
+        if (left < TIP_EDGE) {
+          left = Math.min(window.innerWidth - TIP_EDGE - tw, pr.right + TIP_EDGE);
+          flipped = false;
+        } else {
+          flipped = true;
+        }
+      } else {
+        left = pr.right + TIP_EDGE;
+        if (left + tw > window.innerWidth - TIP_EDGE) {
+          left = Math.max(TIP_EDGE, pr.left - TIP_EDGE - tw);
+          flipped = true;
+        } else {
+          flipped = false;
+        }
+      }
+      const centerY = Math.max(TIP_EDGE + th / 2, Math.min(rr.top + rr.height / 2, window.innerHeight - TIP_EDGE - th / 2));
+      this.tip.classList.toggle('is-flipped', flipped);
+      this.tip.style.left = `${Math.round(left - hr.left)}px`;
+      this.tip.style.top = `${Math.round(centerY - hr.top)}px`;
       this.tip.classList.add('is-shown');
       this.tipFor = row;
     };
@@ -874,11 +1062,11 @@ export class AppMenu {
 
   private importView(kind: ImportKind): HTMLElement[] {
     const title = t(kind === 'files' ? 'menu.importFilesTo' : 'menu.importFolderTo');
-    const back = this.item(title, () => this.go('main', (x) => x.textContent === title), {
+    const back = this.item(title, () => this.go('main', (x) => x.dataset.view === kind), {
       icon: ICON_PREV,
       cls: 'menu-item--back',
     });
-    back.setAttribute('aria-label', `${t('menu.back')}：${title}`);
+    back.setAttribute('aria-label', `${t('menu.back')} - ${title}`);
     const pick = (target: 'new' | string) => () => {
       this.dropdown.close(true);
       this.handlers.importTo(kind, target);
@@ -894,7 +1082,7 @@ export class AppMenu {
         ...(s.current ? [el('span', { class: 'menu-tag' }, [t('sets.current')])] : []),
         el('span', { class: 'menu-count' }, [String(s.count)]),
       ]);
-      const b = this.item(s.name, pick(s.id), { trail });
+      const b = this.item(s.name, pick(s.id), { icon: s.current ? ICON_CHECK : undefined, trail });
       b.title = s.name;
       out.push(b);
     }

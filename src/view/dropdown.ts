@@ -6,6 +6,7 @@ const inCtxMenu = (t: EventTarget | null): boolean => t instanceof Element && !!
 
 export class Dropdown {
   isOpen = false;
+  onBack: (() => boolean) | null = null;
 
   constructor(
     readonly root: HTMLElement,
@@ -39,8 +40,12 @@ export class Dropdown {
   }
 
   items(): HTMLElement[] {
-    return [...this.panel.querySelectorAll<HTMLElement>('[role^="menuitem"], .menu-input')].filter(
-      (x) => !x.closest('[hidden], [inert]') && !(x as HTMLButtonElement).disabled && x.getAttribute('aria-disabled') !== 'true',
+    return [...this.panel.querySelectorAll<HTMLElement>('[role^="menuitem"], .ts-stop[aria-checked="true"], .menu-input')].filter(
+      (x) =>
+        !x.closest('[hidden], [inert]') &&
+        !(x as HTMLButtonElement).disabled &&
+        x.getAttribute('aria-disabled') !== 'true' &&
+        x.tabIndex >= 0,
     );
   }
 
@@ -69,11 +74,20 @@ export class Dropdown {
   private onKey(e: KeyboardEvent): void {
     if (e.target instanceof HTMLInputElement) return;
     const items = this.items();
-    const i = items.indexOf(document.activeElement as HTMLElement);
+    const cur = document.activeElement as HTMLElement | null;
+    const i = cur ? items.indexOf(cur) : -1;
+    const backKey = document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      this.close(true);
+      if (!this.onBack?.()) this.close(true);
+    } else if (
+      (e.key === backKey || e.key === 'Backspace') &&
+      !(e.target instanceof Element && e.target.closest('.theme-switch, .stars')) &&
+      this.onBack?.()
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const d = e.key === 'ArrowDown' ? 1 : -1;

@@ -20,7 +20,7 @@ import { Hud } from './view/hud';
 import { InfoPanel } from './view/info';
 import { Timeline } from './view/timeline';
 import { WindowControls } from './view/window-controls';
-import { AppMenu, type ImportKind, type SetInfo } from './view/menu';
+import { AppMenu, IS_MAC, type ImportKind, type SetInfo } from './view/menu';
 import { SetSwitcher } from './view/set-switcher';
 import { Magnifier } from './view/magnifier';
 import { DropOverlay, EmptyState, Toast } from './view/overlays';
@@ -76,7 +76,7 @@ import { GIF_ANIM_BUDGET, gifCandidates, gifMayAnimate, imageKind } from './data
 import {
   appVersion, assetUrl, classifyDropped, copyImage, diagnoseImage, logError, makeDisplay, makeThumbnail, onFileDrop, openExternal,
   MINI_EDGE, openReferenceWindow, pickFiles, pickFolders, revealInFolder, saveExport, saveImageAs, scanSources, setWindowFullscreen, updaterDeps, updateProbeMode, logInfo,
-  onArtikitLink, onBoardsSaved, onRefRequest, focusMainWindow, publishArtikitFeed, takeArtikitLink, type ArtikitLink,
+  onArtikitLink, onBoardsSaved, onRefRequest, focusMainWindow, closeMainWindow, publishArtikitFeed, takeArtikitLink, type ArtikitLink,
 } from './data/tauri-io';
 import { buildFeed, findFeedBoard, findFeedWork } from './data/artikit-feed';
 import type { Source } from './data/library';
@@ -336,6 +336,12 @@ export class App {
       openPalette: () => this.openPalette(),
       openCalendar: () => this.openCalendar(),
       openExport: () => this.openExport(),
+      wallOpen: () => this.wall.isOpen,
+      canWall: () => this.lib.works.length > 0 && !this.loading && !this.boardView.isOpen,
+      toggleWall: () => (this.wall.isOpen ? this.wall.leave() : this.openWall()),
+      inBoard: () => this.boardView.isOpen,
+      desktop: this.service.desktop,
+      quit: this.service.desktop ? () => void closeMainWindow() : undefined,
       openBoardReference: (id) => void this.openBoardReference(id),
       confirm: (opts, run) => this.confirmDialog.open(opts, run),
       ai: () => this.ai.status,
@@ -480,11 +486,48 @@ export class App {
     this.hud.statusSlot.append(this.filterChip, this.colorChip, this.aiChip);
     this.cmdPalette = new Palette();
     document.addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
-      e.preventDefault();
-      if (this.cmdPalette.isOpen) this.cmdPalette.close();
-      else this.openPalette();
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'k') {
+        e.preventDefault();
+        if (this.cmdPalette.isOpen) this.cmdPalette.close();
+        else this.openPalette();
+      } else if (k === ',') {
+        if (this.confirmDialog.isOpen || this.about.isOpen) return;
+        e.preventDefault();
+        if (this.cmdPalette.isOpen) this.cmdPalette.close();
+        if (this.ctxMenu.isOpen) this.ctxMenu.close(false);
+        this.menu.openPrefs();
+      }
     });
+    if (!IS_MAC) {
+      let altSolo = false;
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Alt') {
+          if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.shiftKey) altSolo = true;
+        } else {
+          altSolo = false;
+        }
+      });
+      document.addEventListener('pointerdown', () => { altSolo = false; }, true);
+      window.addEventListener('blur', () => { altSolo = false; });
+      document.addEventListener('keyup', (e) => {
+        if (e.key !== 'Alt' || !altSolo) return;
+        altSolo = false;
+        if (
+          e.defaultPrevented ||
+          this.ui.editing ||
+          this.confirmDialog.isOpen ||
+          this.about.isOpen ||
+          this.cmdPalette.isOpen ||
+          e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement
+        ) return;
+        e.preventDefault();
+        if (this.ctxMenu.isOpen) this.ctxMenu.close(false);
+        this.menu.toggle(true);
+      });
+    }
     this.checkBar = new CheckBar((k) => this.toggleCheck(k));
     this.checkChipIcons = el('span', { class: 'status-chip-icons' });
     this.checkChip = el('button', { type: 'button', class: 'status-chip', hidden: true }, [

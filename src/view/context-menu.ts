@@ -39,6 +39,16 @@ export class ContextMenu {
       },
       true,
     );
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (!this.open || e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.close(true);
+      },
+      true,
+    );
     window.addEventListener('blur', () => this.close(false));
     window.addEventListener('resize', () => this.close(false));
     document.addEventListener(

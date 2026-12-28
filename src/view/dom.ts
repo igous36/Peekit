@@ -2,7 +2,7 @@
 
 import {
   ArrowDownWideNarrow, ArrowRightLeft, ArrowUpRight, CalendarDays, CaretsFromAxisDashedVertical, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2,
-  Combine, Contrast, FlipVertical2, LocateFixed, Lock, MousePointerClick, PictureInPicture2, Ratio, RotateCw, ScanSearch, Copy, Download, Droplet, Eraser, Files, Folder, FolderInput, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
+  Combine, Contrast, Eye, FlipVertical2, FolderPlus, ImagePlus, LocateFixed, Lock, LogOut, MousePointerClick, PictureInPicture2, Ratio, RefreshCw, RotateCw, ScanSearch, Copy, Download, Droplet, Eraser, Files, Folder, FolderInput, HandGrab, Image, Info, Layers, Layers2, LayoutDashboard, LayoutGrid,
   LayoutPanelLeft, Maximize2, Menu, Minus, Moon, MousePointer2, MoveDown, MoveHorizontal, MoveUpRight, Palette, PenLine, Pencil, Pin, Plus, Redo2, Rows2, Scan, Search,
   Settings, Shuffle, Slash, Sparkles, Square, Star, StickyNote, Sun, SwatchBook, Trash, Undo2, Ungroup, X, Zap,
   type IconNode,
@@ -117,6 +117,12 @@ export const ICON_THEME_DARK = Moon;
 export const ICON_SORT = ArrowDownWideNarrow;
 export const ICON_SHUFFLE = Shuffle;
 export const ICON_MOVE_TO = FolderInput;
+export const ICON_IMPORT_FILES = ImagePlus;
+export const ICON_IMPORT_FOLDER = FolderPlus;
+export const ICON_VIEW = Eye;
+export const ICON_REFRESH = RefreshCw;
+export const ICON_WALL = LayoutGrid;
+export const ICON_QUIT = LogOut;
 
 export class Styled<E extends HTMLElement = HTMLElement> {
   private last: Record<string, string> = {};

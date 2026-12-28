@@ -42,6 +42,8 @@ export const color = {
   'color-pick-tile': 'rgba(255,255,255,0.40)',
   'color-pick-tile-border': 'rgba(255,255,255,0.78)',
   'color-mark-ink': '#2A2A2A',
+  'color-danger': '#C53929',
+  'color-danger-bg': 'rgba(197,57,41,0.08)',
 } as const;
 
 export type ColorToken = keyof typeof color;
@@ -88,6 +90,8 @@ export const colorDark: Record<ColorToken, string> = {
   'color-pick-tile': 'rgba(255,255,255,0.07)',
   'color-pick-tile-border': 'rgba(255,255,255,0.16)',
   'color-mark-ink': '#ECEBE7',
+  'color-danger': '#F26B5B',
+  'color-danger-bg': 'rgba(242,107,91,0.14)',
 };
 
 export const seriesPalette = ['#C27F4B', '#5FA3C9', '#8E6FB0', '#C2577A'] as const;

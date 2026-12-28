@@ -148,6 +148,12 @@ export async function focusMainWindow(): Promise<void> {
   await w.setFocus();
 }
 
+export async function closeMainWindow(): Promise<void> {
+  if (!isTauri()) return;
+  const w = (await import('@tauri-apps/api/window')).getCurrentWindow();
+  await w.close();
+}
+
 export function notifyBoardsSaved(): void {
   if (!isTauri()) return;
   void import('@tauri-apps/api/event').then((m) => m.emit('peekit:boards-saved')).catch(() => {});
