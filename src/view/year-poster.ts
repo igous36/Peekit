@@ -21,6 +21,7 @@ const EMPTY = '#E7E5DF';
 const PLATE_EMPTY = '#EFECE5';
 const PLATE_NUM_EMPTY = '#CAC7BE';
 const DISPLAY_FONT = '"Artikit Grid Display"';
+const YEAR_FONT = '"Peekit Year Script"';
 
 export interface LoadedPosterImage {
   img: CanvasImageSource;
@@ -177,6 +178,7 @@ export async function drawYearPoster({
       document.fonts.load(F(400, 24)),
       document.fonts.load(`900 64px ${DISPLAY_FONT}`),
       document.fonts.load(`900 20px ${DISPLAY_FONT}`),
+      document.fonts.load(`400 184px ${YEAR_FONT}`, String(stats.year)),
     ]);
   } catch {
   }
@@ -206,7 +208,7 @@ export async function drawYearPoster({
   // Pre-compute dynamic layout coordinates
   const yTop = P;
   const yYear = yTop + 62;
-  const ySub = yYear + 168;
+  const ySub = yYear + 196;
   let curY = ySub + 58;
 
   let yRuleStats = 0, yStats = 0;
@@ -293,14 +295,14 @@ export async function drawYearPoster({
     const topMarkW = drawWordmark(g, P, yTop, topMarkH, SUB);
     text(`·  ${t('calendar.title')}`, P + topMarkW + 14, yTop + 37, F(600, 27), SUB);
 
-    text(String(stats.year), P - 6, yYear + 140, F(600, 168), INK);
+    text(String(stats.year), P - 4, yYear + 158, `400 184px ${YEAR_FONT}, ${family}`, INK);
     text(t('calendar.subtitle', { n: fmt.format(stats.total) }), P, ySub + 8, F(400, 32), SUB);
 
     const profileName = profile.name.trim();
     if (avatarImg || profileName) {
       const avSize = 96;
       const avCx = W - P - avSize / 2;
-      const avCy = yYear + 98;
+      const avCy = yYear + 114;
       if (avatarImg) {
         g.save();
         g.beginPath();

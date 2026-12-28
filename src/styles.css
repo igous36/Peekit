@@ -8,6 +8,14 @@
   font-display: block;
 }
 
+@font-face {
+  font-family: 'Peekit Year Script';
+  src: url('./assets/fonts/PeekitYearScript-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
 :root {
   --u: min(1vh, 0.6vw);
 }
@@ -1921,9 +1929,16 @@ button:focus-visible {
 }
 
 .cal-hero-year {
-  margin: 12px 0 6px;
-  font: 600 88px/1 var(--font-family-sans);
-  letter-spacing: -0.03em;
+  margin: 6px 0 4px;
+  font-family: 'Peekit Year Script', var(--font-family-sans);
+  font-weight: 400;
+  font-size: 98px;
+  line-height: 1.12;
+  letter-spacing: normal;
+  font-feature-settings: 'liga' 1, 'calt' 1;
+  font-variant-ligatures: common-ligatures contextual;
+  font-synthesis: none;
+  white-space: nowrap;
   color: var(--color-text);
 }
 
