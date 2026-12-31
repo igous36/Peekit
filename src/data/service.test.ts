@@ -72,3 +72,45 @@ describe('跨预览集导入', () => {
     expect(r?.lib.works.find((w) => w.id === items[0].path)?.rating).toBe(4);
   });
 });
+
+describe('扫描事务与失效', () => {
+  beforeEach(() => { vi.mocked(scanSources).mockReset(); });
+
+  it('未知目标不扫描，较新的扫描使旧导入失效；重新导入也不自动切换', async () => {
+    const service = new LibraryService(loadSets(null, null), null, true);
+    const current = service.current;
+    const target = service.createSet('target');
+    await expect(service.import([file], 'unknown')).resolves.toBeNull();
+    expect(scanSources).not.toHaveBeenCalled();
+    vi.mocked(scanSources).mockResolvedValue(scan);
+    const old = service.import([file], target.id);
+    await service.rescan();
+    expect(await old).toBeNull();
+    expect(target.library.sources).toEqual([]);
+    expect((await service.import([file], target.id))?.added).toEqual([file.path]);
+    expect(service.current).toBe(current);
+    expect(target.library.sources).toEqual([file]);
+  });
+
+  it('扫描期间冻结服务，迟到结果不写入已保存数据', async () => {
+    const service = new LibraryService(loadSets(null, null), null, true);
+    const current = service.current;
+    vi.mocked(scanSources).mockResolvedValue(scan);
+    const pending = service.import([file], current.id);
+    service.freeze();
+    expect(await pending).toBeNull();
+    expect(current.library.sources).toEqual([]);
+  });
+
+  it('扫描期间切换预览集后，旧导入不会写入仍存在的目标集', async () => {
+    const service = new LibraryService(loadSets(null, null), null, true);
+    const target = service.createSet('target');
+    const other = service.createSet('other');
+    vi.mocked(scanSources).mockResolvedValue(scan);
+    const pending = service.import([file], target.id);
+    service.switchTo(other.id);
+    expect(await pending).toBeNull();
+    expect(target.library.sources).toEqual([]);
+    expect(service.current).toBe(other);
+  });
+});

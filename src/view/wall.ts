@@ -927,7 +927,7 @@ export class WallView {
       const r = clampRating(w.rating);
       return r ? t('wall.stars', { n: r }) : t('wall.unrated');
     }
-    if (o === 'random') return `${(this.L?.order.indexOf(i) ?? 0) + 1} / ${this.works.length}`;
+    if (o === 'random') return `${(this.L?.positions.get(i) ?? 0) + 1} / ${this.works.length}`;
     return yearMonth(monthKey(w.date));
   }
 

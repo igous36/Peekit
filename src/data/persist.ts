@@ -3,6 +3,9 @@
 import { isTauri } from '@tauri-apps/api/core';
 import type { SavedSets } from './sets';
 import type { SavedBoards } from './boards';
+import { loadSets, parseSets } from './sets';
+import { BOARDS_VERSION } from './boards';
+import { parseSaved } from './library';
 import { notifyBoardsSaved } from './tauri-io';
 
 export const STORE_FILE = 'library.json';
@@ -24,6 +27,23 @@ export interface LibraryStore {
   save(data: SavedSets): void;
   saveBoards(data: SavedBoards): void;
   flush(): Promise<void>;
+}
+
+export async function openLibrary(store: LibraryStore) {
+  const stored = await store.load();
+  const boards = stored.boards;
+  if (boards != null && (typeof boards !== 'object' || !('version' in boards) || boards.version !== BOARDS_VERSION ||
+    !('boards' in boards) || !Array.isArray(boards.boards))) {
+    throw new Error('Unsupported board format');
+  }
+  const existing = parseSets(stored.sets);
+  // Only initialize a missing library or migrate a recognized legacy format.
+  if (!existing && (stored.sets != null || (stored.legacy != null && !parseSaved(stored.legacy)))) {
+    throw new Error('Unsupported library format');
+  }
+  const sets = existing ?? loadSets(null, stored.legacy);
+  if (!existing) store.save(sets);
+  return { sets, boards: stored.boards };
 }
 
 class TauriLibraryStore implements LibraryStore {
@@ -73,14 +93,11 @@ class TauriLibraryStore implements LibraryStore {
 class LocalLibraryStore implements LibraryStore {
   async load(): Promise<StoredData> {
     const read = (k: string) => {
-      try {
-        const raw = localStorage.getItem(k);
-        return raw ? JSON.parse(raw) : null;
-      } catch {
-        return null;
-      }
+      const raw = localStorage.getItem(k);
+      return raw === null ? null : JSON.parse(raw);
     };
-    return { sets: read(LOCAL_SETS), legacy: read(LOCAL_LEGACY), boards: read(LOCAL_BOARDS) };
+    const sets = read(LOCAL_SETS);
+    return { sets, legacy: sets == null ? read(LOCAL_LEGACY) : null, boards: read(LOCAL_BOARDS) };
   }
 
   save(data: SavedSets): void {

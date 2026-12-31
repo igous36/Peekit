@@ -76,3 +76,46 @@ describe('SVG 也取主题色（2026-11-18）', () => {
     expect(calls[1]).toEqual([fallbackPalette(svg), false]);
   });
 });
+
+it('samples a late thumbnail and cancels pending work on an empty selection', () => {
+  vi.useFakeTimers();
+  try {
+    const loader = new PaletteLoader(vi.fn());
+    const item = { ...work('a', '#abcd12'), path: 'a.png' };
+    loader.request(item);
+    item.thumb = 'data:,';
+    loader.request(item);
+    expect(vi.getTimerCount()).toBe(1);
+    loader.request(undefined);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('discards stale pixels while continuing to provide the current palette', async () => {
+  vi.useFakeTimers();
+  let complete!: (value: Response) => void;
+  const pending = new Promise<Response>(resolve => { complete = resolve; });
+  const px = new Uint8ClampedArray(48 * 48 * 4).fill(255);
+  vi.stubGlobal('fetch', vi.fn(() => pending));
+  vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close() {} })));
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext() { return { drawImage() {}, getImageData() { return { data: px }; } }; }
+  });
+  try {
+    const onPixels = vi.fn(), onPalette = vi.fn();
+    const p = new PaletteLoader(onPalette, onPixels);
+    const a = work('old', '#102030', 'old.png'), b = work('new', '#608090', 'new.png');
+    p.request(a);
+    await vi.advanceTimersByTimeAsync(150);
+    p.request(b, true);
+    complete({ ok: true, blob: async () => new Blob() } as Response);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onPixels).not.toHaveBeenCalled();
+    expect(onPalette).toHaveBeenLastCalledWith(fallbackPalette(b), true);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

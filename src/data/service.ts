@@ -19,6 +19,7 @@ export interface ScanOutcome {
 
 export class LibraryService {
   private frozen = false;
+  private scanRevision = 0;
 
   constructor(
     readonly data: SavedSets,
@@ -62,7 +63,9 @@ export class LibraryService {
   }
 
   async rescan(): Promise<ScanOutcome> {
-    return this.scan(this.current, []);
+    const result = await this.scan(this.current, []);
+    if (!result) throw new Error('Scan superseded');
+    return result;
   }
 
   // 扫描期间界面和自动保存仍属于原预览集。调用方确认结果仍有效后再切换。
@@ -73,10 +76,14 @@ export class LibraryService {
     return this.sets.includes(target) ? result : null;
   }
 
-  private async scan(set: PreviewSet, add: Source[]): Promise<ScanOutcome> {
+  private async scan(set: PreviewSet, add: Source[]): Promise<ScanOutcome | null> {
+    if (this.frozen) return null;
+    const revision = ++this.scanRevision;
     const staged = { ...set.library, sources: [...set.library.sources] };
     if (add.length) addSources(staged, add);
     const r = await scanSources(staged.sources, knownMeta(set.library));
+    // Never mutate the live set from a superseded or deleted scan, including after freeze.
+    if (this.frozen || revision !== this.scanRevision || !this.sets.includes(set)) return null;
     if (add.length) addSources(set.library, add);
     const back = add.length ? restoreRemoved(set.library, add) : [];
     const m = mergeScan(set.library, r.items);
@@ -127,13 +134,17 @@ export class LibraryService {
 
   deleteSet(id: string): boolean {
     const changed = deleteSet(this.data, id);
+    if (changed) this.scanRevision++;
     this.persist();
     return changed;
   }
 
   switchTo(id: string): boolean {
     const changed = setCurrent(this.data, id);
-    if (changed) this.persist();
+    if (changed) {
+      this.scanRevision++;
+      this.persist();
+    }
     return changed;
   }
 

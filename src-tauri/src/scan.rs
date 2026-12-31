@@ -123,14 +123,17 @@ pub fn folder_series_name(root: &Path, folder: &Path) -> String {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| root.to_string_lossy().trim_end_matches(['\\', '/']).to_string());
-    let mut parts = vec![root_name];
+    let mut parts = Vec::new();
+    if !root_name.is_empty() {
+        parts.push(root_name);
+    }
     if let Ok(rel) = folder.strip_prefix(root) {
         parts.extend(rel.components().filter_map(|c| match c {
             std::path::Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
             _ => None,
         }));
     }
-    parts.join("-")
+    if parts.is_empty() { root.to_string_lossy().into_owned() } else { parts.join("-") }
 }
 
 fn collect(source: &Source) -> Vec<Found> {
@@ -321,10 +324,16 @@ mod tests {
 
     #[test]
     fn folder_series_names_follow_the_tree() {
-        let root = Path::new(r"D:\画\插画");
+        let root = Path::new("画/插画");
         assert_eq!(folder_series_name(root, root), "插画");
         assert_eq!(folder_series_name(root, &root.join("2024")), "插画-2024");
         assert_eq!(folder_series_name(root, &root.join("2024").join("夏")), "插画-2024-夏");
+        #[cfg(windows)]
         assert_eq!(folder_series_name(Path::new(r"D:\"), Path::new(r"D:\草稿")), "D:-草稿");
+        #[cfg(unix)]
+        {
+            assert_eq!(folder_series_name(Path::new("/"), Path::new("/草稿")), "草稿");
+            assert_eq!(folder_series_name(Path::new("/"), Path::new("/")), "/");
+        }
     }
 }

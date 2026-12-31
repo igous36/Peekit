@@ -62,9 +62,7 @@ fn write_webp(img: &DynamicImage, out: &Path, quality: f32) -> Result<(), String
         let rgb = img.to_rgb8();
         webp::Encoder::from_rgb(&rgb, w, h).encode(quality)
     };
-    let tmp = out.with_extension("tmp");
-    std::fs::write(&tmp, &*encoded).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, out).map_err(|e| e.to_string())
+    crate::atomic::write(out, &encoded).map_err(|e| e.to_string())
 }
 
 pub fn generate(src: &Path, out: &Path) -> Result<String, String> {
@@ -105,9 +103,12 @@ pub fn display_cache_name(path: &str, mtime: f64, size: u64, full: bool) -> Stri
 pub fn generate_display(src: &Path, out: &Path, full: bool) -> Result<(), String> {
     let (img, icc) = decode_with_icc(src, if full { None } else { Some(DISPLAY_EDGE) })?;
     if full {
-        let tmp = out.with_extension("tmp");
-        img.save_with_format(&tmp, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-        return std::fs::rename(&tmp, out).map_err(|e| e.to_string());
+        return crate::atomic::publish(out, |file| {
+            use std::io::{BufWriter, Write};
+            let mut writer = BufWriter::new(file);
+            img.write_to(&mut writer, image::ImageFormat::Png).map_err(std::io::Error::other)?;
+            writer.flush()
+        }).map_err(|e| e.to_string());
     }
     let (w, h) = img.dimensions();
     let img = if w.max(h) > DISPLAY_EDGE {

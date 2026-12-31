@@ -384,8 +384,8 @@ export async function bootReference(params: URLSearchParams, mount: HTMLElement)
   const store = createLibraryStore();
   let first = true;
   const load = async () => {
-    const data = parseBoards((await store.load()).boards);
-    const b = data.boards.find((x) => x.id === id);
+    const savedBoards = parseBoards((await store.load()).boards);
+    const b = savedBoards.boards.find((x) => x.id === id);
     if (!b) {
       root.classList.add('is-broken');
       logInfo(`[参考小窗] 找不到情绪板 ${id}`);

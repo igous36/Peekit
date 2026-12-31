@@ -156,6 +156,9 @@ export interface WallLayout {
   height: number;
   boxes: Map<number, WallBox>;
   order: number[];
+  positions: Map<number, number>;
+  maxBottom: number[];
+  minTop: number[];
   heads: WallHead[];
   spans: { y0: number; y1: number }[];
 }
@@ -175,6 +178,8 @@ export function wallLayout(
   const headed = groups.some((g) => g.kind !== 'all');
   const boxes = new Map<number, WallBox>();
   const order: number[] = [];
+  const positions = new Map<number, number>();
+  const maxBottom: number[] = [];
   const heads: WallHead[] = [];
   const spans: { y0: number; y1: number }[] = [];
   let y = WALL_TOP;
@@ -190,13 +195,20 @@ export function wallLayout(
       for (let k = 1; k < cols; k++) if (ch[k] < ch[c] - COLUMN_TOLERANCE) c = k;
       const h = colW * boxRatio(aspectOf(i));
       boxes.set(i, { x: padX + c * (colW + gap), y: ch[c], w: colW, h, col: c });
+      positions.set(i, order.length);
+      maxBottom.push(Math.max(maxBottom[order.length - 1] ?? 0, ch[c] + h));
       order.push(i);
       ch[c] += h + gap;
     }
     y = (g.items.length ? Math.max(...ch) - gap : y) + (headed ? WALL_HEAD_AFTER : 0);
     spans.push({ y0, y1: y });
   });
-  return { width, cols, colW, height: y + WALL_BOTTOM, boxes, order, heads, spans };
+  // Masonry cards can overlap vertically. Search monotone bounds instead of individual coordinates.
+  const minTop = new Array<number>(order.length);
+  for (let j = order.length - 1; j >= 0; j--) {
+    minTop[j] = Math.min(minTop[j + 1] ?? Infinity, boxes.get(order[j])!.y);
+  }
+  return { width, cols, colW, height: y + WALL_BOTTOM, boxes, order, positions, maxBottom, minTop, heads, spans };
 }
 
 export const maxScrollOf = (l: WallLayout, viewH: number): number => Math.max(0, l.height - viewH);
@@ -220,19 +232,15 @@ export function rubberScroll(s: number, maxScroll: number, viewH: number): numbe
 export function visibleItems(l: WallLayout, scroll: number, viewH: number, margin = 0): number[] {
   const top = scroll - margin, bot = scroll + viewH + margin;
   const out: number[] = [];
-  // 最短列优先，列高相差 1px 以内时靠左。二分时多留这 1px 和一张最高卡片，
-  // 跳过上方整段，边界再用实际卡片高度判断。
-  const start = top - l.colW * WALL_TALLEST - COLUMN_TOLERANCE;
   let lo = 0, hi = l.order.length;
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
-    if (l.boxes.get(l.order[mid])!.y < start) lo = mid + 1;
+    if (l.maxBottom[mid] < top) lo = mid + 1;
     else hi = mid;
   }
-  for (let k = lo; k < l.order.length; k++) {
-    const i = l.order[k];
+  for (let j = lo; j < l.order.length && l.minTop[j] <= bot; j++) {
+    const i = l.order[j];
     const b = l.boxes.get(i)!;
-    if (b.y > bot + COLUMN_TOLERANCE) break;
     if (b.y + b.h >= top && b.y <= bot) out.push(i);
   }
   return out;
@@ -276,14 +284,14 @@ export function wallNeighbor(l: WallLayout, from: number, key: WallArrow): numbe
 }
 
 export function orderStep(l: WallLayout, from: number, dir: 1 | -1): number | null {
-  const k = l.order.indexOf(from);
+  const k = l.positions.get(from) ?? -1;
   if (k < 0) return null;
   const j = k + dir;
   return j >= 0 && j < l.order.length ? l.order[j] : null;
 }
 
 export function rangeBetween(l: WallLayout, a: number, b: number): number[] {
-  const i = l.order.indexOf(a), j = l.order.indexOf(b);
+  const i = l.positions.get(a) ?? -1, j = l.positions.get(b) ?? -1;
   if (i < 0 || j < 0) return [];
   return l.order.slice(Math.min(i, j), Math.max(i, j) + 1);
 }

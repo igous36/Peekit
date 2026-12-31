@@ -59,7 +59,7 @@ describe('缩略图队列', () => {
     );
     loader.update(works, 5);
     expect(order.slice(0, 3).sort()).toEqual(['p4', 'p5', 'p6']);
-    await new Promise((r) => setTimeout(r, 50));
+    await vi.waitFor(() => expect(loader.busy).toBe(0));
     expect(maxInflight).toBeLessThanOrEqual(3);
     expect(works.every((w) => w.thumb === `url:${w.id}` && w.bg === '#123456')).toBe(true);
     expect(order.length).toBe(10);
@@ -98,11 +98,11 @@ describe('缩略图队列', () => {
       10,
     );
     loader.update(works, 100);
-    await new Promise((r) => setTimeout(r, 30));
+    await vi.waitFor(() => expect(loader.busy).toBe(0));
     expect(done.length).toBe(21);
     expect(done.every((i) => Math.abs(i - 100) <= 10)).toBe(true);
     loader.update(works, 150);
-    await new Promise((r) => setTimeout(r, 30));
+    await vi.waitFor(() => expect(loader.busy).toBe(0));
     expect(done.filter((i) => Math.abs(i - 150) <= 10).length).toBe(21);
     expect(done.length).toBe(42);
   });
@@ -123,4 +123,19 @@ describe('缩略图队列', () => {
     loader.update(works, 0, [900, 950]);
     expect(order.slice(0, 2)).toEqual([900, 950]);
   });
+});
+
+it('allows a repaired file at the same path after a rescan', async () => {
+  let attempts = 0;
+  const loader = new ThumbLoader(async () => {
+    if (++attempts === 1) throw new Error('offline');
+    return { url: 'ready', color: null };
+  }, () => {});
+  const original = work(1), repaired = work(1);
+  loader.update([original], 0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  loader.update([repaired], 0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(original.broken).toBe(true);
+  expect(repaired.thumb).toBe('ready');
 });

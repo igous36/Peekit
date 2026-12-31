@@ -7,12 +7,12 @@ const CONCURRENCY = 3;
 
 export class ColorIndex {
   private run = 0;
-  private failed = new Set<string>();
+  private failed = new WeakSet<Work>();
 
   constructor(private analyze: (w: Work) => Promise<SwatchAnalysis | null>) {}
 
   missing(works: readonly Work[]): Work[] {
-    return works.filter((w) => (!w.swatches || w.subjectSwatches === undefined) && !this.failed.has(w.id));
+    return works.filter((w) => (!w.swatches || w.subjectSwatches === undefined) && !this.failed.has(w));
   }
 
   cancel(): void {
@@ -39,7 +39,7 @@ export class ColorIndex {
           w.swatches = r.swatches;
           w.subjectSwatches = r.subjectSwatches;
         } else {
-          this.failed.add(w.id);
+          this.failed.add(w);
         }
         done++;
         progress(done, total);

@@ -138,8 +138,9 @@ export async function renderPage(
   const t = plan.type;
 
   let next = 0;
+  let stopped = false;
   const worker = async () => {
-    while (next < page.cells.length) {
+    while (!stopped && next < page.cells.length) {
       if (ctl.cancelled) throw new Error('cancelled');
       const c = page.cells[next++];
       const x = Math.round(c.x), y = Math.round(c.y), w = Math.round(c.x + c.w) - x, h = Math.round(c.y + c.h) - y;
@@ -150,13 +151,16 @@ export async function renderPage(
         drawShapes(g, shapes, x, y, w, h);
       } else {
         const d = await images.load(c.i, w, h).catch(() => null);
-        if (ctl.cancelled) {
+        if (stopped || ctl.cancelled) {
           d?.close();
           throw new Error('cancelled');
         }
         if (d) {
-          g.drawImage(d.img, x, y, w, h);
-          d.close();
+          try {
+            g.drawImage(d.img, x, y, w, h);
+          } finally {
+            d.close();
+          }
         } else {
           g.fillStyle = images.bg(c.i);
           g.fillRect(x, y, w, h);
@@ -178,7 +182,11 @@ export async function renderPage(
       ctl.step?.();
     }
   };
-  await Promise.all(Array.from({ length: Math.min(LOADS, page.cells.length) }, worker));
+  try {
+    await Promise.all(Array.from({ length: Math.min(LOADS, page.cells.length) }, worker));
+  } finally {
+    stopped = true;
+  }
 
   drawChrome(g, page, t, plan.cover, theme, texts);
   return canvas;
